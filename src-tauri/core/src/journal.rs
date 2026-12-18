@@ -1,0 +1,62 @@
+//! The journal remembers what Windows looked like before Astral changed it,
+//! so every change can be undone exactly.
+
+use crate::types::{Hive, RawVal};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Saved {
+    pub hive: Hive,
+    pub key: String,
+    pub name: String,
+    pub prev: Option<RawVal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PowerSaved {
+    /// The scheme that was active before.
+    pub previous: String,
+    /// The scheme Astral activated.
+    pub activated: String,
+    /// True when Astral created `activated` and should delete it again.
+    pub created: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameModeSaved {
+    /// True when Game Mode switched the power plan itself.
+    pub power_by_game: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Journal {
+    #[serde(default)]
+    pub tweaks: BTreeMap<String, Vec<Saved>>,
+    #[serde(default)]
+    pub power: Option<PowerSaved>,
+    #[serde(default)]
+    pub game_mode: Option<GameModeSaved>,
+}
+
+impl Journal {
+    pub fn load(path: &Path) -> Result<Journal, String> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Journal is damaged: {e}")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Journal::default()),
+            Err(e) => Err(format!("Cannot read journal: {e}")),
+        }
+    }
+
+    /// Writes to a temp file first so a crash never leaves a half-written journal.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+        }
+        let tmp: PathBuf = path.with_extension("json.tmp");
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, text).map_err(|e| format!("Cannot write journal: {e}"))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("Cannot save journal: {e}"))
+    }
+}

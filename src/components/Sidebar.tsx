@@ -1,0 +1,101 @@
+import { useState } from "react";
+import Icon, { type IconName } from "./Icon";
+import Logo from "./Logo";
+
+export type Page = "dashboard" | "tweaks" | "benchmark";
+
+const LIVE: { id: Page; label: string; icon: IconName }[] = [
+  { id: "dashboard", label: "Dashboard", icon: "dashboard" },
+  { id: "tweaks", label: "Windows Tweaks", icon: "sliders" },
+  { id: "benchmark", label: "Benchmark", icon: "chart" },
+];
+const SOON: { label: string; icon: IconName }[] = [
+  { label: "Debloat", icon: "trash" },
+  { label: "Startup and services", icon: "power" },
+  { label: "Network", icon: "wifi" },
+  { label: "Settings", icon: "cog" },
+];
+
+interface Props {
+  page: Page;
+  onNavigate: (p: Page) => void;
+  onUndoAll: () => Promise<void>;
+  version: string;
+}
+
+export default function Sidebar({ page, onNavigate, onUndoAll, version }: Props) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function undo() {
+    setBusy(true);
+    try {
+      await onUndoAll();
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  }
+
+  return (
+    <aside className="flex w-[250px] shrink-0 flex-col gap-6 border-r border-white/[.07] bg-[rgba(8,9,13,.72)] px-[18px] pt-7 pb-6">
+      <div className="flex items-center gap-3 px-2">
+        <Logo size={46} />
+        <div>
+          <div className="font-display text-[15px] font-bold tracking-[.16em]">ASTRAL</div>
+          <div className="mt-0.5 text-[10.5px] tracking-[.24em] text-dim">WINDOWS TOOL</div>
+        </div>
+      </div>
+
+      <nav aria-label="Main" className="flex flex-col gap-1">
+        {LIVE.map((n) => {
+          const active = page === n.id;
+          return (
+            <button
+              key={n.id}
+              onClick={() => onNavigate(n.id)}
+              aria-current={active ? "page" : undefined}
+              className="flex items-center gap-3 rounded-xl px-3 py-[11px] text-left text-sm font-medium transition-colors hover:bg-white/[.06] hover:text-white"
+              style={{ background: active ? "rgba(255,255,255,.07)" : undefined, color: active ? "var(--color-ink)" : "var(--color-mute)" }}
+            >
+              <Icon name={n.icon} color={active ? "var(--color-accent)" : "currentColor"} />
+              {n.label}
+            </button>
+          );
+        })}
+        <div className="mt-3 mb-1 px-3 text-[10.5px] font-semibold tracking-[.18em] text-dim">COMING SOON</div>
+        {SOON.map((n) => (
+          <div key={n.label} aria-disabled="true" className="flex items-center gap-3 rounded-xl px-3 py-[10px] text-sm font-medium text-dim/80">
+            <Icon name={n.icon} />
+            {n.label}
+          </div>
+        ))}
+      </nav>
+
+      <div className="flex-1" />
+
+      <div className="flex flex-col gap-2.5 rounded-[18px] border border-white/[.08] bg-white/[.03] p-4">
+        <div className="flex items-center gap-2.5 text-[13px] font-semibold">
+          <Icon name="shieldCheck" size={18} color="var(--color-accent)" />
+          Every change can be undone
+        </div>
+        <div className="text-[12.5px] leading-normal text-mute">Astral remembers what Windows looked like before it touched anything.</div>
+        {confirming ? (
+          <div className="flex gap-2">
+            <button className="btn-primary flex-1 py-2 text-[13px]" disabled={busy} onClick={undo}>
+              {busy ? "Undoing" : "Yes, undo all"}
+            </button>
+            <button className="btn flex-1 py-2 text-[13px]" disabled={busy} onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button className="btn py-2.5 text-[13px] font-medium" onClick={() => setConfirming(true)}>
+            Undo all changes
+          </button>
+        )}
+      </div>
+      <div className="px-2 text-[11.5px] text-dim">Version {version} beta</div>
+    </aside>
+  );
+}

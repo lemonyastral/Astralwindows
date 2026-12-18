@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Run unit tests
+        working-directory: src-tauri
+        run: cargo test -p astral-core
+
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install dependencies
+        run: npm ci
+      - name: Type check and build the interface
+        run: npm run build
+      - name: Build the app
+        run: npx tauri build
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-windows-tool
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/astral-windows-tool.exe
+            src-tauri/target/release/bundle/nsis/*.exe

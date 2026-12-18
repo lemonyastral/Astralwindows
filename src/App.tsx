@@ -1,0 +1,239 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Icon from "./components/Icon";
+import Sidebar, { type Page } from "./components/Sidebar";
+import Splash from "./components/Splash";
+import { api } from "./lib/api";
+import type { AppInfo, Stats, TweakInfo } from "./lib/types";
+import Benchmark from "./pages/Benchmark";
+import Dashboard, { type Activity } from "./pages/Dashboard";
+import Tweaks from "./pages/Tweaks";
+
+interface Notice {
+  kind: "ok" | "error" | "info";
+  text: string;
+}
+
+const HISTORY = 30;
+const push = (arr: number[], v: number) => [...arr, v].slice(-HISTORY);
+
+function loadActivity(): Activity[] {
+  try {
+    const raw = localStorage.getItem("astral.activity");
+    return raw ? (JSON.parse(raw) as Activity[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function App() {
+  const [ready, setReady] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
+  const [splashMsg, setSplashMsg] = useState("Starting up");
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [tweaks, setTweaks] = useState<TweakInfo[]>([]);
+  const [game, setGame] = useState(false);
+  const [page, setPage] = useState<Page>("dashboard");
+  const [recommend, setRecommend] = useState(0);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [history, setHistory] = useState({ cpu: [] as number[], mem: [] as number[], lat: [] as number[] });
+  const [activity, setActivity] = useState<Activity[]>(loadActivity);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const restoreDone = useRef(false);
+  const noticeTimer = useRef<number>();
+
+  const say = useCallback((n: Notice) => {
+    setNotice(n);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), n.kind === "error" ? 9000 : 5000);
+  }, []);
+
+  const log = useCallback((text: string) => {
+    setActivity((prev) => {
+      const next = [{ t: Date.now(), text }, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem("astral.activity", JSON.stringify(next));
+      } catch {
+        /* storage can be unavailable; the log then lasts for this session only */
+      }
+      return next;
+    });
+  }, []);
+
+  // Startup: load everything once, keep the splash for at least 1.8 seconds.
+  useEffect(() => {
+    let alive = true;
+    const minimum = new Promise((r) => setTimeout(r, 1800));
+    (async () => {
+      try {
+        setSplashMsg("Checking your system");
+        const [i, t, g] = await Promise.all([api.appInfo(), api.listTweaks(), api.gameModeStatus()]);
+        if (!alive) return;
+        setInfo(i);
+        setTweaks(t);
+        setGame(g);
+        setSplashMsg("Ready");
+      } catch (e) {
+        if (!alive) return;
+        setInfo({ version: "0.1.0", is_admin: false, os: "Windows" });
+        say({ kind: "error", text: (e as Error).message });
+      }
+      await minimum;
+      if (!alive) return;
+      setReady(true);
+      setSplashDone(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [say]);
+
+  // Live numbers every 2 seconds.
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    let running = false;
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const s = await api.stats();
+        if (!alive) return;
+        setStats(s);
+        setHistory((h) => ({ cpu: push(h.cpu, s.cpu), mem: push(h.mem, s.mem_used_gb), lat: push(h.lat, s.latency_ms ?? 0) }));
+      } catch {
+        /* a missed reading is not worth an error */
+      } finally {
+        running = false;
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [ready]);
+
+  async function createRestorePoint() {
+    try {
+      const r = await api.createRestorePoint();
+      restoreDone.current = true;
+      log(r.created ? "Restore point created" : "Restore point skipped by Windows");
+      say({ kind: r.created ? "ok" : "info", text: r.message });
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    }
+  }
+
+  async function applyChanges(changes: { id: string; enabled: boolean }[]) {
+    if (changes.length === 0) return;
+    if (!restoreDone.current) {
+      try {
+        const r = await api.createRestorePoint();
+        restoreDone.current = true;
+        log(r.created ? "Restore point created" : "Restore point skipped by Windows");
+        if (!r.created) say({ kind: "info", text: r.message });
+      } catch (e) {
+        // Astral's own journal still makes every change reversible, so carry on and say so.
+        say({ kind: "info", text: `${(e as Error).message} Continuing: every change can still be undone from Astral.` });
+      }
+    }
+    const failed: string[] = [];
+    const notes = new Set<string>();
+    let done = 0;
+    for (const c of changes) {
+      const t = tweaks.find((x) => x.id === c.id);
+      try {
+        setTweaks(await api.setTweak(c.id, c.enabled));
+        done++;
+        log(`${t?.title ?? c.id} ${c.enabled ? "turned on" : "turned off"}`);
+        if (c.enabled && t?.note) notes.add(t.note);
+      } catch (e) {
+        failed.push(`${t?.title ?? c.id}: ${(e as Error).message}`);
+      }
+    }
+    if (failed.length) say({ kind: "error", text: failed.join(" ") });
+    else say({ kind: "ok", text: `${done} ${done === 1 ? "change" : "changes"} applied.${notes.size ? " " + [...notes].join(" ") : ""}` });
+  }
+
+  async function setGameMode(active: boolean) {
+    try {
+      const now = await api.gameMode(active);
+      setGame(now);
+      setTweaks(await api.listTweaks());
+      log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    }
+  }
+
+  async function undoAll() {
+    try {
+      const undone = await api.revertAll();
+      setGame(false);
+      setTweaks(await api.listTweaks());
+      log("Everything undone");
+      say({ kind: "ok", text: undone.length ? `Undid ${undone.length} ${undone.length === 1 ? "change" : "changes"}. Windows is back to how it was.` : "Nothing to undo. Windows is already as Astral found it." });
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    }
+  }
+
+  const recommended = () => {
+    setRecommend((n) => n + 1);
+    setPage("tweaks");
+  };
+
+  return (
+    <div className="relative flex h-full overflow-hidden bg-void">
+      <div className="stars" aria-hidden="true" />
+      <svg aria-hidden="true" width="720" height="720" viewBox="0 0 720 720" fill="none" className="pointer-events-none absolute -top-60 -right-64" style={{ animation: "orbitSpin 160s linear infinite" }}>
+        <ellipse cx="360" cy="360" rx="340" ry="120" transform="rotate(-24 360 360)" stroke="rgba(157,176,255,.12)" strokeWidth="1.2" />
+        <ellipse cx="360" cy="360" rx="260" ry="90" transform="rotate(-24 360 360)" stroke="rgba(255,255,255,.06)" strokeWidth="1" />
+        <circle cx="640" cy="260" r="4" fill="rgba(157,176,255,.6)" />
+      </svg>
+
+      {info && (
+        <div className="relative flex h-full w-full">
+          <Sidebar page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            <AnimatePresence mode="wait">
+              <motion.div key={page} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="min-h-full">
+                {page === "dashboard" && (
+                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
+                )}
+                {page === "tweaks" && <Tweaks tweaks={tweaks} recommend={recommend} onApply={applyChanges} />}
+                {page === "benchmark" && <Benchmark />}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </div>
+      )}
+
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            key={notice.text}
+            role="status"
+            initial={{ opacity: 0, y: 20, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12 }}
+            className="fixed right-6 bottom-6 z-40 flex max-w-[460px] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[18px] py-4 text-[13.5px] leading-relaxed shadow-2xl"
+            style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(157,176,255,.35)" }}
+          >
+            <span className="mt-0.5 shrink-0">
+              <Icon name={notice.kind === "error" ? "alert" : notice.kind === "ok" ? "shieldCheck" : "info"} size={18} color={notice.kind === "error" ? "var(--color-amber)" : "var(--color-accent)"} />
+            </span>
+            <span className="flex-1">{notice.text}</span>
+            <button aria-label="Dismiss" className="shrink-0 text-dim hover:text-white" onClick={() => setNotice(null)}>
+              <Icon name="x" size={16} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>{!splashDone && <Splash message={splashMsg} />}</AnimatePresence>
+    </div>
+  );
+}
