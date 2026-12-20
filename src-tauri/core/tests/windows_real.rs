@@ -119,3 +119,124 @@ fn restore_point_reports_honestly() {
         }
     }
 }
+
+// ---------- cleaner and sensors ----------
+
+use astral_core::junk::Cleaner;
+use astral_core::regclean::RegCleaner;
+use astral_core::sensors;
+use std::time::{Duration, SystemTime};
+
+fn real_env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+fn real_exists(p: &str) -> bool {
+    std::path::Path::new(p).exists()
+}
+
+#[test]
+fn junk_cleaner_on_a_real_folder_and_a_real_scan() {
+    // Sandbox: point %TEMP% at our own folder so the runner's real temp files are not touched.
+    let root = std::env::temp_dir().join(format!("astral-it-junk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let temp = root.join("temp");
+    std::fs::create_dir_all(temp.join("sub")).unwrap();
+    let old = SystemTime::now() - Duration::from_secs(3 * 86_400);
+    let mk = |p: std::path::PathBuf, size: u64, t: SystemTime| {
+        let f = std::fs::File::create(&p).unwrap();
+        f.set_len(size).unwrap();
+        f.set_modified(t).unwrap();
+        p
+    };
+    let a = mk(temp.join("old.tmp"), 1000, old);
+    let b = mk(temp.join("sub").join("deep.tmp"), 500, old);
+    let fresh = mk(temp.join("fresh.tmp"), 700, SystemTime::now());
+    let ro = mk(temp.join("readonly.tmp"), 10, old);
+    let mut perm = std::fs::metadata(&ro).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&ro, perm).unwrap();
+    let target = root.join("precious");
+    std::fs::create_dir_all(&target).unwrap();
+    let precious = mk(target.join("keep.txt"), 5, old);
+    // A junction must not be followed. mklink /J needs no special rights.
+    let status = std::process::Command::new("cmd").args(["/C", "mklink", "/J", temp.join("junction").to_str().unwrap(), target.to_str().unwrap()]).output().unwrap();
+    assert!(status.status.success(), "could not create a junction for the test");
+
+    let env = |n: &str| if n == "TEMP" { Some(temp.to_string_lossy().into_owned()) } else { real_env(n) };
+    let c = Cleaner::new(&env, &WinShell);
+    let scan = c.scan();
+    let item = scan.iter().find(|i| i.id == "user-temp").unwrap();
+    assert_eq!((item.files, item.bytes), (3, 1510), "old, deep and read-only files count; the fresh one and the junction do not");
+
+    let r = c.clean(&["user-temp".to_string()]).unwrap();
+    assert_eq!(r.removed_files, 3, "{r:?}");
+    assert!(!a.exists() && !b.exists() && !ro.exists());
+    assert!(fresh.exists());
+    assert!(precious.exists(), "the junction target must never be touched");
+    println!("junk: {:?}", r);
+
+    // The real scan over this machine's own folders must work and must not crash. It only counts.
+    let real = Cleaner::new(&real_env, &WinShell).scan();
+    for i in &real {
+        println!("junk scan: {:<18} {:>8} files {:>12} bytes", i.id, i.files, i.bytes);
+    }
+    assert_eq!(real.len(), astral_core::junk::CATEGORIES.len());
+    let _ = std::process::Command::new("cmd").args(["/C", "rmdir", temp.join("junction").to_str().unwrap()]).output();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn registry_cleaner_finds_removes_and_restores_on_real_registry() {
+    const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const APPS: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\astral-test-gone.exe";
+    const MUI: &str = "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache";
+    let mui_name = "C:\\AstralTestGone\\old.exe.FriendlyAppName";
+    let mut reg = WinRegistry;
+    reg.write(Hive::Hkcu, RUN, "AstralTestDead", &RawVal::ExpandStr("C:\\AstralTestGone\\dead.exe /x".into())).unwrap();
+    reg.write(Hive::Hkcu, APPS, "", &RawVal::Str("C:\\AstralTestGone\\gone.exe".into())).unwrap();
+    reg.write(Hive::Hkcu, APPS, "Path", &RawVal::ExpandStr("%SystemRoot%\\x".into())).unwrap();
+    reg.write(Hive::Hkcu, MUI, mui_name, &RawVal::Str("Old".into())).unwrap();
+
+    let dir = std::env::temp_dir().join(format!("astral-it-regbackup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let c = RegCleaner { env: &real_env, exists: &real_exists, backup_dir: dir.clone(), now_secs: 1_700_000_000 };
+    let found = c.scan(&reg).unwrap();
+    println!("registry scan found {} real issue(s) on this machine", found.len());
+    let mine: Vec<_> = found.iter().filter(|i| i.missing.contains("AstralTestGone")).collect();
+    assert_eq!(mine.len(), 3, "should find the three test entries, found: {mine:?}");
+
+    let ids: Vec<String> = mine.iter().map(|i| i.id.clone()).collect();
+    let r = c.clean(&mut reg, &ids).unwrap();
+    assert_eq!(r.removed, 3);
+    assert_eq!(reg.read(Hive::Hkcu, RUN, "AstralTestDead").unwrap(), None);
+    assert_eq!(reg.read(Hive::Hkcu, APPS, "").unwrap(), None);
+    assert_eq!(reg.read(Hive::Hkcu, MUI, mui_name).unwrap(), None);
+    assert!(reg.list_subkeys(Hive::Hkcu, "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths").unwrap().iter().all(|k| k != "astral-test-gone.exe"), "the whole key must be gone");
+
+    let backups = c.backups();
+    assert_eq!(backups.len(), 1);
+    assert_eq!(c.restore(&mut reg, &backups[0].file).unwrap(), 3);
+    assert_eq!(reg.read(Hive::Hkcu, RUN, "AstralTestDead").unwrap(), Some(RawVal::ExpandStr("C:\\AstralTestGone\\dead.exe /x".into())), "expandable string must come back with its type");
+    assert_eq!(reg.read(Hive::Hkcu, APPS, "").unwrap(), Some(RawVal::Str("C:\\AstralTestGone\\gone.exe".into())));
+    assert_eq!(reg.read(Hive::Hkcu, APPS, "Path").unwrap(), Some(RawVal::ExpandStr("%SystemRoot%\\x".into())));
+    assert_eq!(reg.read(Hive::Hkcu, MUI, mui_name).unwrap(), Some(RawVal::Str("Old".into())));
+
+    // Tidy up the test entries.
+    reg.delete(Hive::Hkcu, RUN, "AstralTestDead").unwrap();
+    reg.delete(Hive::Hkcu, MUI, mui_name).unwrap();
+    reg.delete(Hive::Hkcu, APPS, "").unwrap();
+    reg.delete(Hive::Hkcu, APPS, "Path").unwrap();
+    reg.delete_key(Hive::Hkcu, APPS).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn sensors_report_what_this_machine_has_without_crashing() {
+    let info = sensors::read_hardware_info(&WinShell).expect("hardware info must be readable");
+    println!("hardware: {info:?}");
+    assert!(!info.cpu.name.is_empty(), "CPU name missing");
+    assert!(info.cpu.threads > 0);
+    println!("cpu temp: {:?}", sensors::read_cpu_temp(&WinShell));
+    println!("gpus: {:?}", sensors::read_gpus(&WinShell));
+}

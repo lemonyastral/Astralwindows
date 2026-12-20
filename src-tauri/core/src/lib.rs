@@ -5,6 +5,9 @@
 
 pub mod engine;
 pub mod journal;
+pub mod junk;
+pub mod regclean;
+pub mod sensors;
 pub mod tweaks;
 pub mod types;
 

@@ -24,6 +24,9 @@ pub enum RawVal {
     Dword(u32),
     #[serde(rename = "sz", alias = "Str")]
     Str(String),
+    /// A string that Windows expands, such as `%SystemRoot%\\notepad.exe` (REG_EXPAND_SZ).
+    #[serde(rename = "expand_sz")]
+    ExpandStr(String),
     #[serde(rename = "qword")]
     Qword(u64),
     /// Written in the catalogue as a hex string, for example "90 12 03 80".
@@ -54,6 +57,19 @@ pub trait Registry {
     fn write(&mut self, hive: Hive, key: &str, name: &str, value: &RawVal) -> Result<(), String>;
     /// Deleting something that does not exist is not an error.
     fn delete(&mut self, hive: Hive, key: &str, name: &str) -> Result<(), String>;
+
+    /// Names of the subkeys of `key`. A key that does not exist has none.
+    fn list_subkeys(&self, _hive: Hive, _key: &str) -> Result<Vec<String>, String> {
+        Err("Listing registry keys is not supported here".into())
+    }
+    /// Every value in `key`. A value of a type Astral cannot restore exactly is `None`, so callers can leave it alone.
+    fn list_values(&self, _hive: Hive, _key: &str) -> Result<Vec<(String, Option<RawVal>)>, String> {
+        Err("Listing registry values is not supported here".into())
+    }
+    /// Deletes a key that has no subkeys. Deleting a key that does not exist is not an error.
+    fn delete_key(&mut self, _hive: Hive, _key: &str) -> Result<(), String> {
+        Err("Deleting registry keys is not supported here".into())
+    }
 }
 
 #[derive(Clone, Debug, Default)]
