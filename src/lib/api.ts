@@ -1,4 +1,4 @@
-import type { AppInfo, Listing, OptionInfo, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
+import type { AppInfo, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -46,6 +46,27 @@ const demoTweaks: TweakInfo[] = [
   ...base.map((b) => mk(...b)),
   ...Array.from({ length: 107 }, (_, i) => mk(`demo-${i}`, `Demo tweak ${i + 1}`, "Placeholder to test the layout with a long list", CATS[i % CATS.length], i % 7 === 0, i % 5 === 0 ? "restart" : "none", "toggle")),
 ];
+
+// Sample data for the browser preview of the cleaner pages.
+const demoJunk: JunkItem[] = [
+  { id: "user-temp", title: "Your temporary files", sub: "Leftovers from apps and installers", group: "Windows", files: 1243, bytes: 1_840_000_000 },
+  { id: "windows-temp", title: "Windows temporary files", sub: "System-wide temp folder", group: "Windows", files: 312, bytes: 210_000_000 },
+  { id: "thumbnail-cache", title: "Thumbnail cache", sub: "Picture previews, rebuilt when needed", group: "Windows", files: 6, bytes: 96_000_000 },
+  { id: "update-cache", title: "Windows Update downloads", sub: "Already installed update files", group: "Windows", files: 88, bytes: 3_200_000_000 },
+  { id: "recycle-bin", title: "Recycle Bin", sub: "Deleted files waiting to be removed for good", group: "Windows", files: 41, bytes: 720_000_000 },
+  { id: "shader-cache", title: "Graphics shader caches", sub: "DirectX, NVIDIA and AMD caches, rebuilt by your games", group: "Gaming", files: 904, bytes: 1_100_000_000 },
+  { id: "chrome-cache", title: "Google Chrome cache", sub: "Cached pages and images. Passwords and history are kept", group: "Browsers", files: 5120, bytes: 940_000_000 },
+  { id: "edge-cache", title: "Microsoft Edge cache", sub: "Cached pages and images. Passwords and history are kept", group: "Browsers", files: 0, bytes: 0 },
+];
+const demoIssues: RegIssue[] = [
+  { id: "startup|HKCU|Run|OldUpdater", check: "startup", hive: "HKCU", key: "Software\\Microsoft\\Windows\\CurrentVersion\\Run", value: "OldUpdater", missing: "C:\\Program Files\\OldApp\\updater.exe" },
+  { id: "app-paths|HKLM|gone.exe|", check: "app-paths", hive: "HKLM", key: "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\gone.exe", value: null, missing: "C:\\Games\\Gone\\gone.exe" },
+  { id: "uninstall|HKLM|Broken|", check: "uninstall", hive: "HKLM", key: "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Broken", value: null, missing: "C:\\Program Files\\Broken\\unins000.exe" },
+  { id: "mui-cache|HKCU|a|1", check: "mui-cache", hive: "HKCU", key: "MuiCache", value: "C:\\Old\\tool.exe.FriendlyAppName", missing: "C:\\Old\\tool.exe" },
+  { id: "shared-dlls|HKLM|x|1", check: "shared-dlls", hive: "HKLM", key: "SharedDLLs", value: "C:\\Old\\helper.dll", missing: "C:\\Old\\helper.dll" },
+];
+let demoBackups: BackupInfo[] = [];
+let demoTick = 0;
 let demoGame = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const demoListing = (): Listing => ({ categories: CATS, tweaks: demoTweaks.map((t) => ({ ...t })) });
@@ -105,5 +126,52 @@ export const api = {
     if (inTauri) return call("system_stats");
     const j = (n: number) => n + (Math.random() - 0.5) * 6;
     return { cpu: Math.max(2, j(14)), mem_used_gb: 6.1, mem_total_gb: 16, latency_ms: Math.round(j(11)) };
+  },
+  async hardwareInfo(): Promise<HardwareInfo | null> {
+    if (inTauri) return call("hardware_info");
+    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"] };
+  },
+  async liveHardware(): Promise<LiveHardware> {
+    if (inTauri) return call("live_hardware");
+    demoTick++;
+    const w = (base: number, amp: number) => base + Math.sin(demoTick / 3) * amp + Math.random() * amp * 0.4;
+    return {
+      cpu_mhz: Math.round(w(4200, 250)),
+      cpu_temp_c: Math.round(w(56, 4) * 10) / 10,
+      gpus: [{ name: "NVIDIA GeForce RTX 3070", temp_c: Math.round(w(61, 3)), usage_pct: Math.round(w(34, 12)), core_mhz: Math.round(w(1905, 60)), mem_mhz: 7001, vram_used_mb: 2310, vram_total_mb: 8192 }],
+    };
+  },
+  async scanJunk(): Promise<JunkItem[]> {
+    if (inTauri) return call("scan_junk");
+    await wait(900);
+    return demoJunk.map((j) => ({ ...j }));
+  },
+  async cleanJunk(ids: string[]): Promise<CleanReport> {
+    if (inTauri) return call("clean_junk", { ids });
+    await wait(900);
+    const hit = demoJunk.filter((j) => ids.includes(j.id));
+    return { freed_bytes: hit.reduce((a, j) => a + j.bytes, 0), removed_files: hit.reduce((a, j) => a + j.files, 0), skipped_files: 3 };
+  },
+  async scanRegistry(): Promise<RegIssue[]> {
+    if (inTauri) return call("scan_registry");
+    await wait(900);
+    return demoIssues.map((i) => ({ ...i }));
+  },
+  async cleanRegistry(ids: string[]): Promise<RegCleanReport> {
+    if (inTauri) return call("clean_registry", { ids });
+    await wait(700);
+    demoBackups = [{ file: "registry-1700000000.json", created: Math.floor(Date.now() / 1000), items: ids.length }, ...demoBackups];
+    return { removed: ids.length, backup_file: demoBackups[0].file };
+  },
+  async registryBackups(): Promise<BackupInfo[]> {
+    if (inTauri) return call("registry_backups");
+    return demoBackups;
+  },
+  async restoreRegistry(file: string): Promise<number> {
+    if (inTauri) return call("restore_registry", { file });
+    await wait(500);
+    const n = demoBackups.find((b) => b.file === file)?.items ?? 0;
+    demoBackups = demoBackups.filter((b) => b.file !== file);
+    return n;
   },
 };

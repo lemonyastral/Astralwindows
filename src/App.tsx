@@ -5,9 +5,10 @@ import Sidebar, { type Page } from "./components/Sidebar";
 import Splash from "./components/Splash";
 import { api } from "./lib/api";
 import { loadSettings, saveSettings } from "./lib/settings";
-import type { AppInfo, Change, Listing, Settings, Stats } from "./lib/types";
+import type { AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
+import Cleaner from "./pages/Cleaner";
 import Debloat from "./pages/Debloat";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/SettingsPage";
@@ -43,7 +44,9 @@ export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
   const [recommend, setRecommend] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [history, setHistory] = useState({ cpu: [] as number[], mem: [] as number[], lat: [] as number[] });
+  const [history, setHistory] = useState({ cpu: [] as number[], mem: [] as number[], lat: [] as number[], gpu: [] as number[] });
+  const [live, setLive] = useState<LiveHardware | null>(null);
+  const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [activity, setActivity] = useState<Activity[]>(loadActivity);
   const [notice, setNotice] = useState<Notice | null>(null);
   const restoreDone = useRef(false);
@@ -107,7 +110,7 @@ export default function App() {
         const s = await api.stats();
         if (!alive) return;
         setStats(s);
-        setHistory((h) => ({ cpu: push(h.cpu, s.cpu), mem: push(h.mem, s.mem_used_gb), lat: push(h.lat, s.latency_ms ?? 0) }));
+        setHistory((h) => ({ ...h, cpu: push(h.cpu, s.cpu), mem: push(h.mem, s.mem_used_gb), lat: push(h.lat, s.latency_ms ?? 0) }));
       } catch {
         /* a missed reading is not worth an error */
       } finally {
@@ -116,6 +119,34 @@ export default function App() {
     };
     tick();
     const id = window.setInterval(tick, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [ready]);
+
+  // Hardware: facts once, then temperatures, GPU load and speeds every 4 seconds.
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    let running = false;
+    api.hardwareInfo().then((h) => alive && setHw(h)).catch(() => {});
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const l = await api.liveHardware();
+        if (!alive) return;
+        setLive(l);
+        setHistory((h) => ({ ...h, gpu: push(h.gpu, l.gpus[0]?.usage_pct ?? 0) }));
+      } catch {
+        /* a missed reading is not worth an error */
+      } finally {
+        running = false;
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 4000);
     return () => {
       alive = false;
       window.clearInterval(id);
@@ -220,9 +251,10 @@ export default function App() {
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="min-h-full">
                 {page === "dashboard" && (
-                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
+                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
                 )}
                 {page === "tweaks" && <Tweaks listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
+                {page === "cleaner" && <Cleaner say={say} log={log} />}
                 {page === "debloat" && <Debloat />}
                 {page === "startup" && <Startup />}
                 {page === "network" && <Network />}

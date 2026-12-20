@@ -2,11 +2,12 @@ import { useState } from "react";
 import Icon, { type IconName } from "./Icon";
 import Logo from "./Logo";
 
-export type Page = "dashboard" | "tweaks" | "benchmark" | "debloat" | "startup" | "network" | "settings";
+export type Page = "dashboard" | "tweaks" | "benchmark" | "cleaner" | "debloat" | "startup" | "network" | "settings";
 
 const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
   { id: "tweaks", label: "Windows Tweaks", icon: "sliders" },
+  { id: "cleaner", label: "Cleaner", icon: "sparkle" },
   { id: "benchmark", label: "Benchmark", icon: "chart", preview: true },
   { id: "debloat", label: "Debloat", icon: "trash", preview: true },
   { id: "startup", label: "Startup and services", icon: "power", preview: true },

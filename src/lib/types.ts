@@ -57,3 +57,60 @@ export interface Settings {
 
 /** One change the user queued on the Tweaks page. */
 export type Change = { id: string; enabled: boolean } | { id: string; option: string };
+
+export interface GpuReading {
+  name: string;
+  temp_c: number | null;
+  usage_pct: number | null;
+  core_mhz: number | null;
+  mem_mhz: number | null;
+  vram_used_mb: number | null;
+  vram_total_mb: number | null;
+}
+
+export interface LiveHardware {
+  cpu_mhz: number | null;
+  cpu_temp_c: number | null;
+  gpus: GpuReading[];
+}
+
+export interface HardwareInfo {
+  cpu: { name: string; cores: number; threads: number; max_mhz: number };
+  ram: { kind: string; speed_mts: number | null; modules: number };
+  gpus: string[];
+}
+
+export interface JunkItem {
+  id: string;
+  title: string;
+  sub: string;
+  group: string;
+  files: number;
+  bytes: number;
+}
+
+export interface CleanReport {
+  freed_bytes: number;
+  removed_files: number;
+  skipped_files: number;
+}
+
+export interface RegIssue {
+  id: string;
+  check: string;
+  hive: "HKLM" | "HKCU";
+  key: string;
+  value: string | null;
+  missing: string;
+}
+
+export interface RegCleanReport {
+  removed: number;
+  backup_file: string | null;
+}
+
+export interface BackupInfo {
+  file: string;
+  created: number;
+  items: number;
+}

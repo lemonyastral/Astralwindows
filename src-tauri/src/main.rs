@@ -1,13 +1,17 @@
 // Hides the console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use astral_core::junk::{CleanReport, Cleaner, JunkItem};
+use astral_core::regclean::{BackupInfo, RegCleanReport, RegCleaner, RegIssue};
+use astral_core::sensors::{self, GpuReading, HardwareInfo};
 use astral_core::tweaks::Catalogue;
 use astral_core::{Engine, Listing, RestoreOutcome};
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use sysinfo::System;
+use sysinfo::{CpuRefreshKind, System};
 use tauri::State;
 
 #[cfg(windows)]
@@ -40,10 +44,45 @@ mod unsupported {
 #[cfg(not(windows))]
 type Eng = Engine<unsupported::Nope, unsupported::Nope>;
 
+#[cfg(windows)]
+fn new_reg() -> astral_core::real::WinRegistry {
+    astral_core::real::WinRegistry
+}
+#[cfg(windows)]
+fn new_sh() -> astral_core::real::WinShell {
+    astral_core::real::WinShell
+}
+#[cfg(not(windows))]
+fn new_reg() -> unsupported::Nope {
+    unsupported::Nope
+}
+#[cfg(not(windows))]
+fn new_sh() -> unsupported::Nope {
+    unsupported::Nope
+}
+
+fn env_var(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+fn path_exists(path: &str) -> bool {
+    std::path::Path::new(path).exists()
+}
+
+fn backup_dir() -> PathBuf {
+    journal_path().with_file_name("registry-backups")
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
 struct AppState {
     /// `Err` holds the problems found in the tweak catalogue, such as a duplicate.
     engine: Mutex<Result<Eng, Vec<String>>>,
     sys: Mutex<System>,
+    /// Counts calls where the CPU temperature was unavailable, so a PC without the sensor is not polled every few seconds.
+    cpu_temp_misses: AtomicU32,
 }
 
 fn busy<T>(_: T) -> String {
@@ -176,6 +215,89 @@ async fn system_stats(state: State<'_, AppState>) -> Result<Stats, String> {
     Ok(Stats { cpu, mem_used_gb: gb(used), mem_total_gb: gb(total), latency_ms: latency })
 }
 
+#[derive(Serialize)]
+struct LiveHardware {
+    cpu_mhz: Option<u32>,
+    cpu_temp_c: Option<f32>,
+    gpus: Vec<GpuReading>,
+}
+
+/// Fixed facts about this PC (CPU model, RAM type and speed, graphics cards). Asked once.
+#[tauri::command]
+async fn hardware_info() -> Result<Option<HardwareInfo>, String> {
+    Ok(tauri::async_runtime::spawn_blocking(|| sensors::read_hardware_info(&new_sh())).await.map_err(|e| e.to_string())?)
+}
+
+/// Temperatures, GPU load and clock speeds. Anything Windows cannot tell us is left empty, never guessed.
+#[tauri::command]
+async fn live_hardware(state: State<'_, AppState>) -> Result<LiveHardware, String> {
+    let cpu_mhz = {
+        let mut sys = state.sys.lock().map_err(busy)?;
+        sys.refresh_cpu_specifics(CpuRefreshKind::nothing().with_frequency());
+        let n = sys.cpus().len() as u64;
+        (n > 0).then(|| (sys.cpus().iter().map(|c| c.frequency()).sum::<u64>() / n) as u32).filter(|m| *m > 0)
+    };
+    // After three misses in a row, look again only every twelfth call.
+    let misses = state.cpu_temp_misses.load(Ordering::Relaxed);
+    let try_temp = misses < 3 || misses % 12 == 0;
+    let (temp, gpus) = tauri::async_runtime::spawn_blocking(move || {
+        let sh = new_sh();
+        (if try_temp { sensors::read_cpu_temp(&sh) } else { None }, sensors::read_gpus(&sh))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if temp.is_some() {
+        state.cpu_temp_misses.store(0, Ordering::Relaxed);
+    } else {
+        state.cpu_temp_misses.fetch_add(1, Ordering::Relaxed);
+    }
+    Ok(LiveHardware { cpu_mhz, cpu_temp_c: temp, gpus })
+}
+
+#[tauri::command]
+async fn scan_junk() -> Result<Vec<JunkItem>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let sh = new_sh();
+        Cleaner::new(&env_var, &sh).scan()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn clean_junk(ids: Vec<String>) -> Result<CleanReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let sh = new_sh();
+        Cleaner::new(&env_var, &sh).clean(&ids)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn reg_cleaner() -> RegCleaner<'static> {
+    RegCleaner { env: &env_var, exists: &path_exists, backup_dir: backup_dir(), now_secs: now_secs() }
+}
+
+#[tauri::command]
+async fn scan_registry() -> Result<Vec<RegIssue>, String> {
+    tauri::async_runtime::spawn_blocking(|| reg_cleaner().scan(&new_reg())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn clean_registry(ids: Vec<String>) -> Result<RegCleanReport, String> {
+    tauri::async_runtime::spawn_blocking(move || reg_cleaner().clean(&mut new_reg(), &ids)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn registry_backups() -> Result<Vec<BackupInfo>, String> {
+    tauri::async_runtime::spawn_blocking(|| reg_cleaner().backups()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn restore_registry(file: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || reg_cleaner().restore(&mut new_reg(), &file)).await.map_err(|e| e.to_string())?
+}
+
 fn make_engine() -> Result<Eng, Vec<String>> {
     let catalogue = Catalogue::embedded()?;
     #[cfg(windows)]
@@ -194,7 +316,7 @@ fn main() {
     sys.refresh_memory();
 
     tauri::Builder::default()
-        .manage(AppState { engine: Mutex::new(make_engine()), sys: Mutex::new(sys) })
+        .manage(AppState { engine: Mutex::new(make_engine()), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_tweaks,
@@ -204,7 +326,15 @@ fn main() {
             game_mode_status,
             game_mode,
             revert_all,
-            system_stats
+            system_stats,
+            hardware_info,
+            live_hardware,
+            scan_junk,
+            clean_junk,
+            scan_registry,
+            clean_registry,
+            registry_backups,
+            restore_registry
         ])
         .run(tauri::generate_context!())
         .expect("error while running Astral Windows Tool");

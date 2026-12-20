@@ -4,7 +4,8 @@ import AnimatedNumber from "../components/AnimatedNumber";
 import Icon, { FALLBACK_TWEAK_ICON, TWEAK_ICON } from "../components/Icon";
 import type { Page } from "../components/Sidebar";
 import Sparkline from "../components/Sparkline";
-import type { AppInfo, Stats, TweakInfo } from "../lib/types";
+import HardwareCards from "../components/HardwareCards";
+import type { AppInfo, HardwareInfo, LiveHardware, Stats, TweakInfo } from "../lib/types";
 
 export interface Activity {
   t: number;
@@ -17,7 +18,9 @@ interface Props {
   game: boolean;
   onGame: (active: boolean) => Promise<void>;
   stats: Stats | null;
-  history: { cpu: number[]; mem: number[]; lat: number[] };
+  history: { cpu: number[]; mem: number[]; lat: number[]; gpu: number[] };
+  live: LiveHardware | null;
+  hw: HardwareInfo | null;
   onRestorePoint: () => Promise<void>;
   activity: Activity[];
   onNavigate: (p: Page) => void;
@@ -33,7 +36,7 @@ function timeLabel(t: number) {
   return d.toDateString() === today.toDateString() ? `Today, ${hm}` : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${hm}`;
 }
 
-export default function Dashboard({ info, tweaks, game, onGame, stats, history, onRestorePoint, activity, onNavigate, onRecommended }: Props) {
+export default function Dashboard({ info, tweaks, game, onGame, stats, history, live, hw, onRestorePoint, activity, onNavigate, onRecommended }: Props) {
   const [gameBusy, setGameBusy] = useState(false);
   const [rpBusy, setRpBusy] = useState(false);
   const impl = tweaks.filter((t) => t.implemented);
@@ -58,10 +61,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
     }
   }
 
-  const memPct = stats ? (stats.mem_used_gb / Math.max(0.1, stats.mem_total_gb)) * 100 : 0;
   const cards = [
-    { label: "CPU load", icon: "cpu" as const, value: stats?.cpu ?? 0, unit: "%", dec: 0, note: stats ? (stats.cpu < 60 ? "Normal" : "Busy") : "Reading", data: history.cpu, max: 100 },
-    { label: "Memory", icon: "ram" as const, value: stats?.mem_used_gb ?? 0, unit: "GB", dec: 1, note: stats ? `of ${stats.mem_total_gb.toFixed(0)} GB in use (${memPct.toFixed(0)}%)` : "Reading", data: history.mem, max: stats?.mem_total_gb ?? 16 },
     { label: "Network latency", icon: "wifi" as const, value: stats?.latency_ms ?? 0, unit: "ms", dec: 0, note: stats ? (stats.latency_ms == null ? "No connection" : stats.latency_ms < 40 ? "Stable" : "Slow") : "Reading", data: history.lat, max: undefined },
   ];
 
@@ -159,9 +159,11 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
         </motion.div>
       </section>
 
+      <HardwareCards stats={stats} live={live} hw={hw} history={history} />
+
       <section className="flex flex-wrap gap-4">
         {cards.map((c, i) => (
-          <motion.div key={c.label} {...rise(3 + i)} className="card min-w-[200px] flex-1 !rounded-[20px] px-5 py-[18px]">
+          <motion.div key={c.label} {...rise(6 + i)} className="card min-w-[200px] flex-1 !rounded-[20px] px-5 py-[18px]">
             <div className="flex items-center justify-between text-[13px] text-mute">
               <span>{c.label}</span>
               <Icon name={c.icon} size={18} color="var(--color-dim)" />
@@ -174,7 +176,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
             <div className="mt-3"><Sparkline values={c.data} max={c.max} /></div>
           </motion.div>
         ))}
-        <motion.div {...rise(6)} className="card min-w-[200px] flex-1 !rounded-[20px] px-5 py-[18px]">
+        <motion.div {...rise(7)} className="card min-w-[200px] flex-1 !rounded-[20px] px-5 py-[18px]">
           <div className="flex items-center justify-between text-[13px] text-mute">
             <span>Your PC</span>
             <Icon name="monitor" size={18} color="var(--color-dim)" />
