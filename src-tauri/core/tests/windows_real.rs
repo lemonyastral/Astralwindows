@@ -203,6 +203,9 @@ fn registry_cleaner_finds_removes_and_restores_on_real_registry() {
     let c = RegCleaner { env: &real_env, exists: &real_exists, backup_dir: dir.clone(), now_secs: 1_700_000_000 };
     let found = c.scan(&reg).unwrap();
     println!("registry scan found {} real issue(s) on this machine", found.len());
+    for i in &found {
+        println!("  issue [{}] {}\\{} value={:?} -> missing {}", i.check, i.hive.short(), i.key, i.value, i.missing);
+    }
     let mine: Vec<_> = found.iter().filter(|i| i.missing.contains("AstralTestGone")).collect();
     assert_eq!(mine.len(), 3, "should find the three test entries, found: {mine:?}");
 
