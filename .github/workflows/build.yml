@@ -23,6 +23,19 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p astral-core
 
+  windows-real-tests:
+    name: Windows real tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Run tests against the real registry and powercfg
+        working-directory: src-tauri
+        run: cargo test -p astral-core --test windows_real -- --nocapture --test-threads=1
+
   windows:
     name: Windows build
     runs-on: windows-latest
