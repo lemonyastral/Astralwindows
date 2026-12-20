@@ -2,18 +2,16 @@ import { useState } from "react";
 import Icon, { type IconName } from "./Icon";
 import Logo from "./Logo";
 
-export type Page = "dashboard" | "tweaks" | "benchmark";
+export type Page = "dashboard" | "tweaks" | "benchmark" | "debloat" | "startup" | "network" | "settings";
 
-const LIVE: { id: Page; label: string; icon: IconName }[] = [
+const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
   { id: "tweaks", label: "Windows Tweaks", icon: "sliders" },
-  { id: "benchmark", label: "Benchmark", icon: "chart" },
-];
-const SOON: { label: string; icon: IconName }[] = [
-  { label: "Debloat", icon: "trash" },
-  { label: "Startup and services", icon: "power" },
-  { label: "Network", icon: "wifi" },
-  { label: "Settings", icon: "cog" },
+  { id: "benchmark", label: "Benchmark", icon: "chart", preview: true },
+  { id: "debloat", label: "Debloat", icon: "trash", preview: true },
+  { id: "startup", label: "Startup and services", icon: "power", preview: true },
+  { id: "network", label: "Network", icon: "wifi", preview: true },
+  { id: "settings", label: "Settings", icon: "cog" },
 ];
 
 interface Props {
@@ -48,7 +46,7 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version }: Props)
       </div>
 
       <nav aria-label="Main" className="flex flex-col gap-1">
-        {LIVE.map((n) => {
+        {ITEMS.map((n) => {
           const active = page === n.id;
           return (
             <button
@@ -59,17 +57,11 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version }: Props)
               style={{ background: active ? "rgba(255,255,255,.07)" : undefined, color: active ? "var(--color-ink)" : "var(--color-mute)" }}
             >
               <Icon name={n.icon} color={active ? "var(--color-accent)" : "currentColor"} />
-              {n.label}
+              <span className="flex-1">{n.label}</span>
+              {n.preview && <span className="rounded-full border border-white/15 px-[7px] py-[1px] text-[10px] tracking-wide text-dim">Preview</span>}
             </button>
           );
         })}
-        <div className="mt-3 mb-1 px-3 text-[10.5px] font-semibold tracking-[.18em] text-dim">COMING SOON</div>
-        {SOON.map((n) => (
-          <div key={n.label} aria-disabled="true" className="flex items-center gap-3 rounded-xl px-3 py-[10px] text-sm font-medium text-dim/80">
-            <Icon name={n.icon} />
-            {n.label}
-          </div>
-        ))}
       </nav>
 
       <div className="flex-1" />

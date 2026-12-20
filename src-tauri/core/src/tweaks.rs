@@ -1,237 +1,362 @@
-//! The tweak catalogue. This is the single source of truth: the UI reads it from here.
+//! The tweak catalogue: loaded from `catalogue/tweaks.json` and checked for duplicates.
+//!
+//! The catalogue is the single source of truth. The interface reads it from here, and the tests
+//! refuse to build when it contains a duplicate.
 
 use crate::types::{Hive, RawVal};
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug)]
-pub enum Val {
-    D(u32),
-    S(&'static str),
-}
+pub const EMBEDDED: &str = include_str!("../catalogue/tweaks.json");
 
-impl Val {
-    pub fn to_raw(self) -> RawVal {
-        match self {
-            Val::D(n) => RawVal::Dword(n),
-            Val::S(s) => RawVal::Str(s.to_string()),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RegOp {
     pub hive: Hive,
-    pub key: &'static str,
-    pub name: &'static str,
+    pub key: String,
+    pub name: String,
     /// The value that turns the tweak on.
-    pub value: Val,
-    /// What Windows uses by default. `None` means "the value does not exist by default".
-    pub default: Option<Val>,
+    pub value: RawVal,
+    /// What Windows uses by default. Leave out when the value does not exist by default.
+    #[serde(default)]
+    pub default: Option<RawVal>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChoiceOption {
+    pub id: String,
+    pub label: String,
+    pub ops: Vec<RegOp>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Requires {
+    #[default]
+    None,
+    Signout,
+    Restart,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTweak {
+    id: String,
+    title: String,
+    sub: String,
+    category: String,
+    kind: String,
+    #[serde(default)]
+    advanced: bool,
+    #[serde(default)]
+    requires: Requires,
+    #[serde(default)]
+    note: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    ops: Vec<RegOp>,
+    #[serde(default)]
+    options: Vec<ChoiceOption>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCatalogue {
+    categories: Vec<String>,
+    tweaks: Vec<RawTweak>,
+}
+
+#[derive(Clone, Debug)]
 pub enum Action {
-    Registry(&'static [RegOp]),
+    Registry(Vec<RegOp>),
+    Choice(Vec<ChoiceOption>),
     PowerPlan,
-    /// Listed in the UI but not built yet.
+    /// Listed in the interface but not built yet.
     Planned,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct TweakDef {
-    pub id: &'static str,
-    pub title: &'static str,
-    pub sub: &'static str,
-    pub category: &'static str,
+    pub id: String,
+    pub title: String,
+    pub sub: String,
+    pub category: String,
     pub advanced: bool,
-    pub note: Option<&'static str>,
+    pub requires: Requires,
+    pub note: Option<String>,
+    pub tags: Vec<String>,
     pub action: Action,
 }
 
-const TELEMETRY: &[RegOp] = &[RegOp {
-    hive: Hive::Hklm,
-    key: r"SOFTWARE\Policies\Microsoft\Windows\DataCollection",
-    name: "AllowTelemetry",
-    value: Val::D(0),
-    default: None,
-}];
+#[derive(Clone, Debug)]
+pub struct Catalogue {
+    pub categories: Vec<String>,
+    pub tweaks: Vec<TweakDef>,
+}
 
-const ADS: &[RegOp] = &[RegOp {
-    hive: Hive::Hkcu,
-    key: r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo",
-    name: "Enabled",
-    value: Val::D(0),
-    default: Some(Val::D(1)),
-}];
+/// "Disable Telemetry!" and "disable  telemetry" count as the same title.
+pub fn normalize(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
 
-const AI: &[RegOp] = &[
-    RegOp {
-        hive: Hive::Hklm,
-        key: r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI",
-        name: "DisableAIDataAnalysis",
-        value: Val::D(1),
-        default: None,
-    },
-    RegOp {
-        hive: Hive::Hkcu,
-        key: r"Software\Policies\Microsoft\Windows\WindowsCopilot",
-        name: "TurnOffWindowsCopilot",
-        value: Val::D(1),
-        default: None,
-    },
-];
+fn target(hive: Hive, key: &str, name: &str) -> String {
+    format!("{}\\{}\\{}", hive.short(), key.trim_matches('\\'), name).to_lowercase()
+}
 
-const MOUSE: &[RegOp] = &[
-    RegOp {
-        hive: Hive::Hkcu,
-        key: r"Control Panel\Mouse",
-        name: "MouseSpeed",
-        value: Val::S("0"),
-        default: Some(Val::S("1")),
-    },
-    RegOp {
-        hive: Hive::Hkcu,
-        key: r"Control Panel\Mouse",
-        name: "MouseThreshold1",
-        value: Val::S("0"),
-        default: Some(Val::S("6")),
-    },
-    RegOp {
-        hive: Hive::Hkcu,
-        key: r"Control Panel\Mouse",
-        name: "MouseThreshold2",
-        value: Val::S("0"),
-        default: Some(Val::S("10")),
-    },
-];
+impl Catalogue {
+    pub fn embedded() -> Result<Catalogue, Vec<String>> {
+        Catalogue::parse(EMBEDDED)
+    }
 
-const GAMEBAR: &[RegOp] = &[
-    RegOp {
-        hive: Hive::Hkcu,
-        key: r"System\GameConfigStore",
-        name: "GameDVR_Enabled",
-        value: Val::D(0),
-        default: Some(Val::D(1)),
-    },
-    RegOp {
-        hive: Hive::Hkcu,
-        key: r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
-        name: "AppCaptureEnabled",
-        value: Val::D(0),
-        default: Some(Val::D(1)),
-    },
-];
+    /// Parses and checks a catalogue. Returns every problem found, not just the first.
+    pub fn parse(text: &str) -> Result<Catalogue, Vec<String>> {
+        let raw: RawCatalogue = serde_json::from_str(text).map_err(|e| vec![format!("tweaks.json is not valid: {e}")])?;
+        let mut errors = Vec::new();
 
-pub const TWEAKS: &[TweakDef] = &[
-    TweakDef {
-        id: "telemetry",
-        title: "Disable telemetry",
-        sub: "Limits diagnostic data sent to Microsoft",
-        category: "Privacy",
-        advanced: false,
-        note: Some("Home and Pro editions keep the minimum level Windows requires."),
-        action: Action::Registry(TELEMETRY),
-    },
-    TweakDef {
-        id: "ads",
-        title: "Remove advertising ID",
-        sub: "No personalised ads inside apps",
-        category: "Privacy",
-        advanced: false,
-        note: None,
-        action: Action::Registry(ADS),
-    },
-    TweakDef {
-        id: "recall",
-        title: "Disable Recall and Copilot",
-        sub: "No AI indexing running in the background",
-        category: "Privacy",
-        advanced: false,
-        note: Some("Sign out and back in for this to take effect."),
-        action: Action::Registry(AI),
-    },
-    TweakDef {
-        id: "power",
-        title: "Ultimate Performance power plan",
-        sub: "Keeps the CPU at full speed",
-        category: "Performance",
-        advanced: false,
-        note: Some("Uses more power. Best for desktops."),
-        action: Action::PowerPlan,
-    },
-    TweakDef {
-        id: "visual",
-        title: "Reduce visual effects",
-        sub: "Snappier menus and windows",
-        category: "Performance",
-        advanced: false,
-        note: None,
-        action: Action::Planned,
-    },
-    TweakDef {
-        id: "services",
-        title: "Pause unused services",
-        sub: "Frees memory and CPU time",
-        category: "Performance",
-        advanced: true,
-        note: None,
-        action: Action::Planned,
-    },
-    TweakDef {
-        id: "mouse",
-        title: "Disable mouse acceleration",
-        sub: "Raw, consistent aim",
-        category: "Gaming",
-        advanced: false,
-        note: Some("Sign out and back in for this to take effect."),
-        action: Action::Registry(MOUSE),
-    },
-    TweakDef {
-        id: "prio",
-        title: "Prioritise game processes",
-        sub: "Gives your game more CPU time",
-        category: "Gaming",
-        advanced: false,
-        note: None,
-        action: Action::Planned,
-    },
-    TweakDef {
-        id: "gamebar",
-        title: "Turn off Xbox Game Bar capture",
-        sub: "Stops background game recording",
-        category: "Gaming",
-        advanced: true,
-        note: Some("Sign out and back in for this to take effect."),
-        action: Action::Registry(GAMEBAR),
-    },
-    TweakDef {
-        id: "taskbar",
-        title: "Classic taskbar layout",
-        sub: "Left-aligned icons, no widgets",
-        category: "Appearance",
-        advanced: false,
-        note: None,
-        action: Action::Planned,
-    },
-    TweakDef {
-        id: "dns",
-        title: "Faster DNS servers",
-        sub: "Switches to Cloudflare 1.1.1.1",
-        category: "Network",
-        advanced: false,
-        note: None,
-        action: Action::Planned,
-    },
-    TweakDef {
-        id: "latency",
-        title: "Lower network latency",
-        sub: "Turns off packet batching",
-        category: "Network",
-        advanced: true,
-        note: None,
-        action: Action::Planned,
-    },
-];
+        let mut seen_cat = BTreeSet::new();
+        for c in &raw.categories {
+            if c.trim().is_empty() {
+                errors.push("A category name is empty.".to_string());
+            } else if !seen_cat.insert(normalize(c)) {
+                errors.push(format!("Duplicate category: {c}"));
+            }
+        }
 
-pub fn find(id: &str) -> Option<&'static TweakDef> {
-    TWEAKS.iter().find(|t| t.id == id)
+        let mut ids: BTreeMap<String, usize> = BTreeMap::new();
+        let mut titles: BTreeMap<String, String> = BTreeMap::new();
+        let mut targets: BTreeMap<String, String> = BTreeMap::new();
+        let mut power_owner: Option<String> = None;
+        let mut tweaks = Vec::new();
+
+        for (i, t) in raw.tweaks.into_iter().enumerate() {
+            let label = if t.id.is_empty() { format!("#{}", i + 1) } else { t.id.clone() };
+
+            if t.id.is_empty() || !t.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+                errors.push(format!("{label}: id must be lowercase letters, digits and dashes."));
+            }
+            if let Some(first) = ids.insert(t.id.clone(), i + 1) {
+                errors.push(format!("Duplicate id \"{}\" (entries #{} and #{}).", t.id, first, i + 1));
+            }
+            if t.title.trim().is_empty() || t.sub.trim().is_empty() {
+                errors.push(format!("{label}: title and sub must not be empty."));
+            }
+            let nt = normalize(&t.title);
+            if let Some(other) = titles.insert(nt, t.id.clone()) {
+                errors.push(format!("Duplicate title: \"{}\" is the same as the title of \"{}\".", t.title, other));
+            }
+            if !seen_cat.contains(&normalize(&t.category)) {
+                errors.push(format!("{label}: unknown category \"{}\".", t.category));
+            }
+
+            // Every thing a tweak changes must belong to one tweak only.
+            let mut own: BTreeSet<String> = BTreeSet::new();
+            let mut note_op = |op: &RegOp, errors: &mut Vec<String>, own: &mut BTreeSet<String>, allow_repeat: bool| {
+                if op.key.trim().is_empty() || op.key.starts_with('\\') {
+                    errors.push(format!("{label}: registry key \"{}\" is empty or starts with a backslash.", op.key));
+                }
+                let tg = target(op.hive, &op.key, &op.name);
+                if own.contains(&tg) {
+                    if !allow_repeat {
+                        errors.push(format!("{label}: changes {tg} twice."));
+                    }
+                } else {
+                    own.insert(tg.clone());
+                    if let Some(other) = targets.insert(tg.clone(), t.id.clone()) {
+                        errors.push(format!("Duplicate target {tg}: used by both \"{other}\" and \"{}\".", t.id));
+                    }
+                }
+            };
+
+            let action = match t.kind.as_str() {
+                "registry" => {
+                    if t.ops.is_empty() {
+                        errors.push(format!("{label}: a registry tweak needs at least one op."));
+                    }
+                    if !t.options.is_empty() {
+                        errors.push(format!("{label}: a registry tweak cannot have options."));
+                    }
+                    for op in &t.ops {
+                        note_op(op, &mut errors, &mut own, false);
+                    }
+                    Action::Registry(t.ops)
+                }
+                "choice" => {
+                    if t.options.len() < 2 {
+                        errors.push(format!("{label}: a choice tweak needs at least two options."));
+                    }
+                    if !t.ops.is_empty() {
+                        errors.push(format!("{label}: put ops inside the options of a choice tweak."));
+                    }
+                    let mut opt_ids = BTreeSet::new();
+                    let mut opt_labels = BTreeSet::new();
+                    for o in &t.options {
+                        if !opt_ids.insert(o.id.clone()) {
+                            errors.push(format!("{label}: duplicate option id \"{}\".", o.id));
+                        }
+                        if !opt_labels.insert(normalize(&o.label)) {
+                            errors.push(format!("{label}: duplicate option label \"{}\".", o.label));
+                        }
+                        if o.ops.is_empty() {
+                            errors.push(format!("{label}: option \"{}\" has no ops.", o.id));
+                        }
+                        let mut in_option = BTreeSet::new();
+                        for op in &o.ops {
+                            let tg = target(op.hive, &op.key, &op.name);
+                            if !in_option.insert(tg.clone()) {
+                                errors.push(format!("{label}: option \"{}\" changes {tg} twice.", o.id));
+                            }
+                            // Options of one tweak may share targets: that is how a choice works.
+                            note_op(op, &mut errors, &mut own, true);
+                        }
+                    }
+                    Action::Choice(t.options)
+                }
+                "power" => {
+                    if let Some(other) = power_owner.replace(t.id.clone()) {
+                        errors.push(format!("Duplicate power plan tweak: \"{other}\" and \"{}\".", t.id));
+                    }
+                    Action::PowerPlan
+                }
+                "planned" => Action::Planned,
+                other => {
+                    errors.push(format!("{label}: unknown kind \"{other}\" (use registry, choice, power or planned)."));
+                    Action::Planned
+                }
+            };
+
+            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, action });
+        }
+
+        if errors.is_empty() {
+            Ok(Catalogue { categories: raw.categories, tweaks })
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub fn find(&self, id: &str) -> Option<&TweakDef> {
+        self.tweaks.iter().find(|t| t.id == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn one(extra: &str) -> String {
+        format!(r#"{{ "categories": ["Privacy", "Gaming"], "tweaks": [ {extra} ] }}"#)
+    }
+    fn reg(id: &str, title: &str, name: &str) -> String {
+        format!(
+            r#"{{ "id": "{id}", "title": "{title}", "sub": "s", "category": "Privacy", "kind": "registry",
+               "ops": [ {{ "hive": "HKLM", "key": "SOFTWARE\\Test", "name": "{name}", "value": {{ "dword": 0 }} }} ] }}"#
+        )
+    }
+    fn errors(text: &str) -> String {
+        Catalogue::parse(text).err().map(|e| e.join(" | ")).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_shipped_catalogue_is_valid_and_has_no_duplicates() {
+        if let Err(e) = Catalogue::embedded() {
+            panic!("tweaks.json has problems:\n{}", e.join("\n"));
+        }
+    }
+
+    #[test]
+    fn a_clean_catalogue_passes() {
+        assert!(Catalogue::parse(&one(&format!("{}, {}", reg("a", "Alpha", "A"), reg("b", "Beta", "B")))).is_ok());
+    }
+
+    #[test]
+    fn duplicate_ids_are_rejected() {
+        let e = errors(&one(&format!("{}, {}", reg("same", "Alpha", "A"), reg("same", "Beta", "B"))));
+        assert!(e.contains("Duplicate id"), "{e}");
+    }
+
+    #[test]
+    fn duplicate_titles_are_rejected_even_with_different_spelling() {
+        let e = errors(&one(&format!("{}, {}", reg("a", "Disable Telemetry", "A"), reg("b", "disable  telemetry!", "B"))));
+        assert!(e.contains("Duplicate title"), "{e}");
+    }
+
+    #[test]
+    fn the_same_registry_value_in_two_tweaks_is_rejected() {
+        let e = errors(&one(&format!("{}, {}", reg("a", "Alpha", "Same"), reg("b", "Beta", "same"))));
+        assert!(e.contains("Duplicate target"), "{e}");
+    }
+
+    #[test]
+    fn the_same_value_twice_inside_one_tweak_is_rejected() {
+        let t = r#"{ "id": "a", "title": "Alpha", "sub": "s", "category": "Privacy", "kind": "registry", "ops": [
+            { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 0 } },
+            { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 1 } } ] }"#;
+        assert!(errors(&one(t)).contains("twice"));
+    }
+
+    #[test]
+    fn options_of_one_choice_may_share_a_value() {
+        let t = r#"{ "id": "c", "title": "Pick", "sub": "s", "category": "Gaming", "kind": "choice", "options": [
+            { "id": "x", "label": "X", "ops": [ { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 0 } } ] },
+            { "id": "y", "label": "Y", "ops": [ { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 1 } } ] } ] }"#;
+        assert!(Catalogue::parse(&one(t)).is_ok());
+    }
+
+    #[test]
+    fn a_choice_cannot_share_a_value_with_another_tweak() {
+        let t = r#"{ "id": "c", "title": "Pick", "sub": "s", "category": "Gaming", "kind": "choice", "options": [
+            { "id": "x", "label": "X", "ops": [ { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 0 } } ] },
+            { "id": "y", "label": "Y", "ops": [ { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 1 } } ] } ] }"#;
+        let other = r#"{ "id": "o", "title": "Other", "sub": "s", "category": "Privacy", "kind": "registry", "ops": [
+            { "hive": "HKCU", "key": "k", "name": "n", "value": { "dword": 5 } } ] }"#;
+        assert!(errors(&one(&format!("{t}, {other}"))).contains("Duplicate target"));
+    }
+
+    #[test]
+    fn duplicate_option_ids_and_labels_are_rejected() {
+        let t = r#"{ "id": "c", "title": "Pick", "sub": "s", "category": "Gaming", "kind": "choice", "options": [
+            { "id": "x", "label": "Same", "ops": [ { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 0 } } ] },
+            { "id": "x", "label": "same", "ops": [ { "hive": "HKCU", "key": "K", "name": "N", "value": { "dword": 1 } } ] } ] }"#;
+        let e = errors(&one(t));
+        assert!(e.contains("duplicate option id") && e.contains("duplicate option label"), "{e}");
+    }
+
+    #[test]
+    fn two_power_plan_tweaks_are_rejected() {
+        let p = |id: &str, title: &str| format!(r#"{{ "id": "{id}", "title": "{title}", "sub": "s", "category": "Gaming", "kind": "power" }}"#);
+        assert!(errors(&one(&format!("{}, {}", p("p1", "Plan one"), p("p2", "Plan two")))).contains("Duplicate power plan"));
+    }
+
+    #[test]
+    fn unknown_category_kind_and_fields_are_rejected() {
+        let bad_cat = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Nope", "kind": "planned" }"#;
+        assert!(errors(&one(bad_cat)).contains("unknown category"));
+        let bad_kind = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "magic" }"#;
+        assert!(errors(&one(bad_kind)).contains("unknown kind"));
+        let typo = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "planned", "advnced": true }"#;
+        assert!(errors(&one(typo)).contains("advnced"));
+    }
+
+    #[test]
+    fn duplicate_categories_are_rejected() {
+        assert!(errors(r#"{ "categories": ["Gaming", "gaming"], "tweaks": [] }"#).contains("Duplicate category"));
+    }
+
+    #[test]
+    fn binary_values_use_hex_text() {
+        let v: RawVal = serde_json::from_str(r#"{ "binary": "90 12 03 80" }"#).unwrap();
+        assert_eq!(v, RawVal::Binary(vec![0x90, 0x12, 0x03, 0x80]));
+        let back = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<RawVal>(&back).unwrap(), v);
+    }
+
+    #[test]
+    fn journals_from_version_one_still_load() {
+        let v: RawVal = serde_json::from_str(r#"{ "Dword": 1 }"#).unwrap();
+        assert_eq!(v, RawVal::Dword(1));
+        let h: Hive = serde_json::from_str(r#""Hkcu""#).unwrap();
+        assert_eq!(h, Hive::Hkcu);
+    }
 }

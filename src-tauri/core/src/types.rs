@@ -2,20 +2,54 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Hive {
+    #[serde(rename = "HKLM", alias = "Hklm")]
     Hklm,
+    #[serde(rename = "HKCU", alias = "Hkcu")]
     Hkcu,
 }
 
-/// The only registry value types Astral reads or writes.
+impl Hive {
+    pub fn short(self) -> &'static str {
+        match self {
+            Hive::Hklm => "HKLM",
+            Hive::Hkcu => "HKCU",
+        }
+    }
+}
+
+/// Registry value types Astral reads and writes. Anything else is refused, so we never overwrite what we cannot restore.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RawVal {
+    #[serde(rename = "dword", alias = "Dword")]
     Dword(u32),
+    #[serde(rename = "sz", alias = "Str")]
     Str(String),
+    #[serde(rename = "qword")]
+    Qword(u64),
+    /// Written in the catalogue as a hex string, for example "90 12 03 80".
+    #[serde(rename = "binary", with = "hex_bytes")]
+    Binary(Vec<u8>),
+}
+
+mod hex_bytes {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        let text: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        s.serialize_str(&text.join(" "))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(d)?;
+        text.split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|t| !t.is_empty())
+            .map(|t| u8::from_str_radix(t.trim_start_matches("0x"), 16).map_err(|_| serde::de::Error::custom(format!("not a hex byte: {t}"))))
+            .collect()
+    }
 }
 
 pub trait Registry {
     /// `Ok(None)` means the key or value does not exist.
-    /// Values of any other type than DWORD/SZ are an error, so we never overwrite what we cannot restore.
     fn read(&self, hive: Hive, key: &str, name: &str) -> Result<Option<RawVal>, String>;
     fn write(&mut self, hive: Hive, key: &str, name: &str, value: &RawVal) -> Result<(), String>;
     /// Deleting something that does not exist is not an error.

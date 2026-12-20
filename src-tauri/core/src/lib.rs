@@ -11,5 +11,5 @@ pub mod types;
 #[cfg(windows)]
 pub mod real;
 
-pub use engine::{Engine, RestoreOutcome, TweakInfo};
+pub use engine::{Engine, Listing, OptionInfo, RestoreOutcome, TweakInfo};
 pub use types::{Hive, RawVal, Registry, Shell, ShellOutput};

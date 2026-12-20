@@ -4,8 +4,8 @@ use crate::types::{Hive, RawVal, Registry, Shell, ShellOutput};
 use std::io::ErrorKind;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
-use winreg::RegKey;
+use winreg::enums::{RegType, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
+use winreg::{RegKey, RegValue};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -25,15 +25,26 @@ impl Registry for WinRegistry {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(format!("Cannot open {key}: {e}")),
         };
-        match k.get_value::<u32, _>(name) {
-            Ok(n) => return Ok(Some(RawVal::Dword(n))),
+        let raw = match k.get_raw_value(name) {
+            Ok(v) => v,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(_) => {}
-        }
-        match k.get_value::<String, _>(name) {
-            Ok(s) => Ok(Some(RawVal::Str(s))),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(_) => Err(format!("{name} has a value type Astral will not overwrite")),
+            Err(e) => return Err(format!("Cannot read {name}: {e}")),
+        };
+        match raw.vtype {
+            RegType::REG_DWORD => {
+                let b: [u8; 4] = raw.bytes.get(..4).and_then(|s| s.try_into().ok()).ok_or_else(|| format!("{name} is not a valid DWORD"))?;
+                Ok(Some(RawVal::Dword(u32::from_le_bytes(b))))
+            }
+            RegType::REG_QWORD => {
+                let b: [u8; 8] = raw.bytes.get(..8).and_then(|s| s.try_into().ok()).ok_or_else(|| format!("{name} is not a valid QWORD"))?;
+                Ok(Some(RawVal::Qword(u64::from_le_bytes(b))))
+            }
+            RegType::REG_SZ => k
+                .get_value::<String, _>(name)
+                .map(|s| Some(RawVal::Str(s)))
+                .map_err(|e| format!("Cannot read {name}: {e}")),
+            RegType::REG_BINARY => Ok(Some(RawVal::Binary(raw.bytes))),
+            _ => Err(format!("{name} has a value type Astral will not overwrite")),
         }
     }
 
@@ -44,6 +55,8 @@ impl Registry for WinRegistry {
         let result = match value {
             RawVal::Dword(n) => k.set_value(name, n),
             RawVal::Str(s) => k.set_value(name, s),
+            RawVal::Qword(n) => k.set_value(name, n),
+            RawVal::Binary(b) => k.set_raw_value(name, &RegValue { bytes: b.clone(), vtype: RegType::REG_BINARY }),
         };
         result.map_err(|e| format!("Cannot write {name}: {e}"))
     }

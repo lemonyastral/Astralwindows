@@ -1,0 +1,147 @@
+{
+  "categories": ["Privacy", "Performance", "Gaming", "Appearance", "Network"],
+  "tweaks": [
+    {
+      "id": "telemetry",
+      "title": "Disable telemetry",
+      "sub": "Limits diagnostic data sent to Microsoft",
+      "category": "Privacy",
+      "kind": "registry",
+      "note": "Home and Pro editions keep the minimum level Windows requires.",
+      "tags": ["diagnostics", "data collection", "privacy"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "advertising-id",
+      "title": "Remove advertising ID",
+      "sub": "No personalised ads inside apps",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["ads", "tracking"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "name": "Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "recall-copilot",
+      "title": "Disable Recall and Copilot",
+      "sub": "No AI indexing running in the background",
+      "category": "Privacy",
+      "kind": "registry",
+      "requires": "signout",
+      "tags": ["ai", "recall", "copilot"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableAIDataAnalysis", "value": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "ultimate-power-plan",
+      "title": "Ultimate Performance power plan",
+      "sub": "Keeps the CPU at full speed",
+      "category": "Performance",
+      "kind": "power",
+      "note": "Uses more power. Best for desktops.",
+      "tags": ["power", "cpu", "battery"]
+    },
+    {
+      "id": "visual-effects",
+      "title": "Reduce visual effects",
+      "sub": "Snappier menus and windows",
+      "category": "Performance",
+      "kind": "planned",
+      "tags": ["animations", "transparency"]
+    },
+    {
+      "id": "pause-services",
+      "title": "Pause unused services",
+      "sub": "Frees memory and CPU time",
+      "category": "Performance",
+      "kind": "planned",
+      "advanced": true,
+      "tags": ["services", "memory"]
+    },
+    {
+      "id": "menu-delay",
+      "title": "Menu open delay",
+      "sub": "How long Windows waits before opening a menu",
+      "category": "Performance",
+      "kind": "choice",
+      "requires": "signout",
+      "tags": ["menu", "speed", "responsiveness"],
+      "options": [
+        { "id": "default", "label": "Default", "ops": [ { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "400" }, "default": { "sz": "400" } } ] },
+        { "id": "fast", "label": "Fast", "ops": [ { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "150" }, "default": { "sz": "400" } } ] },
+        { "id": "instant", "label": "Instant", "ops": [ { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "0" }, "default": { "sz": "400" } } ] }
+      ]
+    },
+    {
+      "id": "mouse-acceleration",
+      "title": "Disable mouse acceleration",
+      "sub": "Raw, consistent aim",
+      "category": "Gaming",
+      "kind": "registry",
+      "requires": "signout",
+      "tags": ["mouse", "aim", "pointer precision"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseSpeed", "value": { "sz": "0" }, "default": { "sz": "1" } },
+        { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseThreshold1", "value": { "sz": "0" }, "default": { "sz": "6" } },
+        { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseThreshold2", "value": { "sz": "0" }, "default": { "sz": "10" } }
+      ]
+    },
+    {
+      "id": "game-priority",
+      "title": "Prioritise game processes",
+      "sub": "Gives your game more CPU time",
+      "category": "Gaming",
+      "kind": "planned",
+      "tags": ["cpu", "priority"]
+    },
+    {
+      "id": "game-bar-capture",
+      "title": "Turn off Xbox Game Bar capture",
+      "sub": "Stops background game recording",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": ["xbox", "recording", "overlay"],
+      "ops": [
+        { "hive": "HKCU", "key": "System\\GameConfigStore", "name": "GameDVR_Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "name": "AppCaptureEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "taskbar-alignment",
+      "title": "Taskbar alignment",
+      "sub": "Left-aligned or centered icons",
+      "category": "Appearance",
+      "kind": "choice",
+      "requires": "signout",
+      "tags": ["taskbar", "start menu", "layout"],
+      "options": [
+        { "id": "center", "label": "Center", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": { "dword": 1 }, "default": { "dword": 1 } } ] },
+        { "id": "left", "label": "Left", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": { "dword": 0 }, "default": { "dword": 1 } } ] }
+      ]
+    },
+    {
+      "id": "dns-servers",
+      "title": "Faster DNS servers",
+      "sub": "Switches to Cloudflare 1.1.1.1",
+      "category": "Network",
+      "kind": "planned",
+      "tags": ["dns", "cloudflare"]
+    },
+    {
+      "id": "network-latency",
+      "title": "Lower network latency",
+      "sub": "Turns off packet batching",
+      "category": "Network",
+      "kind": "planned",
+      "advanced": true,
+      "tags": ["nagle", "tcp", "ping"]
+    }
+  ]
+}

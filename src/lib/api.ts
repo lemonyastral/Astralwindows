@@ -1,4 +1,4 @@
-import type { AppInfo, RestoreOutcome, Stats, TweakInfo } from "./types";
+import type { AppInfo, Listing, OptionInfo, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -13,41 +13,68 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 // ---------- demo data (browser only) ----------
+// Only used when the interface runs in a plain browser. It mimics a large catalogue so the layout can be judged at scale.
+const CATS = ["Privacy", "Performance", "Gaming", "Appearance", "Network"];
+const base: [string, string, string, string, boolean, Requires, TweakInfo["kind"]][] = [
+  ["telemetry", "Disable telemetry", "Limits diagnostic data sent to Microsoft", "Privacy", false, "none", "toggle"],
+  ["advertising-id", "Remove advertising ID", "No personalised ads inside apps", "Privacy", false, "none", "toggle"],
+  ["recall-copilot", "Disable Recall and Copilot", "No AI indexing running in the background", "Privacy", false, "signout", "toggle"],
+  ["ultimate-power-plan", "Ultimate Performance power plan", "Keeps the CPU at full speed", "Performance", false, "none", "toggle"],
+  ["visual-effects", "Reduce visual effects", "Snappier menus and windows", "Performance", false, "none", "planned"],
+  ["pause-services", "Pause unused services", "Frees memory and CPU time", "Performance", true, "none", "planned"],
+  ["menu-delay", "Menu open delay", "How long Windows waits before opening a menu", "Performance", false, "signout", "choice"],
+  ["mouse-acceleration", "Disable mouse acceleration", "Raw, consistent aim", "Gaming", false, "signout", "toggle"],
+  ["game-priority", "Prioritise game processes", "Gives your game more CPU time", "Gaming", false, "none", "planned"],
+  ["game-bar-capture", "Turn off Xbox Game Bar capture", "Stops background game recording", "Gaming", true, "signout", "toggle"],
+  ["taskbar-alignment", "Taskbar alignment", "Left-aligned or centered icons", "Appearance", false, "signout", "choice"],
+  ["dns-servers", "Faster DNS servers", "Switches to Cloudflare 1.1.1.1", "Network", false, "none", "planned"],
+  ["network-latency", "Lower network latency", "Turns off packet batching", "Network", true, "none", "planned"],
+];
+const choiceOptions: Record<string, { options: OptionInfo[]; baseline: string }> = {
+  "menu-delay": { options: [{ id: "default", label: "Default" }, { id: "fast", label: "Fast" }, { id: "instant", label: "Instant" }], baseline: "default" },
+  "taskbar-alignment": { options: [{ id: "center", label: "Center" }, { id: "left", label: "Left" }], baseline: "center" },
+};
+const mk = (id: string, title: string, sub: string, category: string, advanced: boolean, requires: Requires, kind: TweakInfo["kind"]): TweakInfo => {
+  const c = choiceOptions[id];
+  return {
+    id, title, sub, category, advanced, requires, note: null, tags: [], kind,
+    options: c?.options ?? [], selected: c?.baseline ?? null, baseline: c?.baseline ?? null,
+    implemented: kind !== "planned", applied: false,
+  };
+};
 const demoTweaks: TweakInfo[] = [
-  ["telemetry", "Disable telemetry", "Limits diagnostic data sent to Microsoft", "Privacy", false, true],
-  ["ads", "Remove advertising ID", "No personalised ads inside apps", "Privacy", false, true],
-  ["recall", "Disable Recall and Copilot", "No AI indexing running in the background", "Privacy", false, true],
-  ["power", "Ultimate Performance power plan", "Keeps the CPU at full speed", "Performance", false, true],
-  ["visual", "Reduce visual effects", "Snappier menus and windows", "Performance", false, false],
-  ["services", "Pause unused services", "Frees memory and CPU time", "Performance", true, false],
-  ["mouse", "Disable mouse acceleration", "Raw, consistent aim", "Gaming", false, true],
-  ["prio", "Prioritise game processes", "Gives your game more CPU time", "Gaming", false, false],
-  ["gamebar", "Turn off Xbox Game Bar capture", "Stops background game recording", "Gaming", true, true],
-  ["taskbar", "Classic taskbar layout", "Left-aligned icons, no widgets", "Appearance", false, false],
-  ["dns", "Faster DNS servers", "Switches to Cloudflare 1.1.1.1", "Network", false, false],
-  ["latency", "Lower network latency", "Turns off packet batching", "Network", true, false],
-].map(([id, title, sub, category, advanced, implemented]) => ({
-  id: id as string, title: title as string, sub: sub as string, category: category as string,
-  advanced: advanced as boolean, note: null, implemented: implemented as boolean, applied: false,
-}));
+  ...base.map((b) => mk(...b)),
+  ...Array.from({ length: 107 }, (_, i) => mk(`demo-${i}`, `Demo tweak ${i + 1}`, "Placeholder to test the layout with a long list", CATS[i % CATS.length], i % 7 === 0, i % 5 === 0 ? "restart" : "none", "toggle")),
+];
 let demoGame = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const demoListing = (): Listing => ({ categories: CATS, tweaks: demoTweaks.map((t) => ({ ...t })) });
 
 export const api = {
   async appInfo(): Promise<AppInfo> {
     if (inTauri) return call("app_info");
-    return { version: "0.1.0", is_admin: true, os: "Windows 11 (demo data)" };
+    return { version: "0.1.0", is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json" };
   },
-  async listTweaks(): Promise<TweakInfo[]> {
+  async listTweaks(): Promise<Listing> {
     if (inTauri) return call("list_tweaks");
-    return demoTweaks.map((t) => ({ ...t }));
+    return demoListing();
   },
-  async setTweak(id: string, enabled: boolean): Promise<TweakInfo[]> {
+  async setTweak(id: string, enabled: boolean): Promise<Listing> {
     if (inTauri) return call("set_tweak", { id, enabled });
-    await wait(250);
+    await wait(120);
     const t = demoTweaks.find((x) => x.id === id);
     if (t) t.applied = enabled;
-    return demoTweaks.map((x) => ({ ...x }));
+    return demoListing();
+  },
+  async setChoice(id: string, option: string): Promise<Listing> {
+    if (inTauri) return call("set_choice", { id, option });
+    await wait(120);
+    const t = demoTweaks.find((x) => x.id === id);
+    if (t) {
+      t.selected = option;
+      t.applied = option !== t.baseline;
+    }
+    return demoListing();
   },
   async createRestorePoint(): Promise<RestoreOutcome> {
     if (inTauri) return call("create_restore_point");
@@ -67,7 +94,10 @@ export const api = {
   async revertAll(): Promise<string[]> {
     if (inTauri) return call("revert_all");
     await wait(400);
-    demoTweaks.forEach((t) => (t.applied = false));
+    demoTweaks.forEach((t) => {
+      t.applied = false;
+      t.selected = t.baseline;
+    });
     demoGame = false;
     return [];
   },

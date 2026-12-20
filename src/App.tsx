@@ -4,9 +4,14 @@ import Icon from "./components/Icon";
 import Sidebar, { type Page } from "./components/Sidebar";
 import Splash from "./components/Splash";
 import { api } from "./lib/api";
-import type { AppInfo, Stats, TweakInfo } from "./lib/types";
+import { loadSettings, saveSettings } from "./lib/settings";
+import type { AppInfo, Change, Listing, Settings, Stats } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
+import Debloat from "./pages/Debloat";
+import Network from "./pages/Network";
+import SettingsPage from "./pages/SettingsPage";
+import Startup from "./pages/Startup";
 import Tweaks from "./pages/Tweaks";
 
 interface Notice {
@@ -31,7 +36,9 @@ export default function App() {
   const [splashDone, setSplashDone] = useState(false);
   const [splashMsg, setSplashMsg] = useState("Starting up");
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [tweaks, setTweaks] = useState<TweakInfo[]>([]);
+  const [listing, setListing] = useState<Listing>({ categories: [], tweaks: [] });
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const tweaks = listing.tweaks;
   const [game, setGame] = useState(false);
   const [page, setPage] = useState<Page>("dashboard");
   const [recommend, setRecommend] = useState(0);
@@ -70,12 +77,12 @@ export default function App() {
         const [i, t, g] = await Promise.all([api.appInfo(), api.listTweaks(), api.gameModeStatus()]);
         if (!alive) return;
         setInfo(i);
-        setTweaks(t);
+        setListing(t);
         setGame(g);
         setSplashMsg("Ready");
       } catch (e) {
         if (!alive) return;
-        setInfo({ version: "0.1.0", is_admin: false, os: "Windows" });
+        setInfo({ version: "0.1.0", is_admin: false, os: "Windows", journal_path: "" });
         say({ kind: "error", text: (e as Error).message });
       }
       await minimum;
@@ -126,9 +133,9 @@ export default function App() {
     }
   }
 
-  async function applyChanges(changes: { id: string; enabled: boolean }[]) {
+  async function applyChanges(changes: Change[]) {
     if (changes.length === 0) return;
-    if (!restoreDone.current) {
+    if (settings.restorePointFirst && !restoreDone.current) {
       try {
         const r = await api.createRestorePoint();
         restoreDone.current = true;
@@ -144,24 +151,36 @@ export default function App() {
     let done = 0;
     for (const c of changes) {
       const t = tweaks.find((x) => x.id === c.id);
+      const name = t?.title ?? c.id;
       try {
-        setTweaks(await api.setTweak(c.id, c.enabled));
+        if ("option" in c) {
+          setListing(await api.setChoice(c.id, c.option));
+          log(`${name}: ${t?.options.find((o) => o.id === c.option)?.label ?? c.option}`);
+          if (c.option !== t?.baseline && t?.note) notes.add(t.note);
+        } else {
+          setListing(await api.setTweak(c.id, c.enabled));
+          log(`${name} ${c.enabled ? "turned on" : "turned off"}`);
+          if (c.enabled && t?.note) notes.add(t.note);
+        }
         done++;
-        log(`${t?.title ?? c.id} ${c.enabled ? "turned on" : "turned off"}`);
-        if (c.enabled && t?.note) notes.add(t.note);
       } catch (e) {
-        failed.push(`${t?.title ?? c.id}: ${(e as Error).message}`);
+        failed.push(`${name}: ${(e as Error).message}`);
       }
     }
     if (failed.length) say({ kind: "error", text: failed.join(" ") });
     else say({ kind: "ok", text: `${done} ${done === 1 ? "change" : "changes"} applied.${notes.size ? " " + [...notes].join(" ") : ""}` });
   }
 
+  function changeSettings(s: Settings) {
+    setSettings(s);
+    saveSettings(s);
+  }
+
   async function setGameMode(active: boolean) {
     try {
       const now = await api.gameMode(active);
       setGame(now);
-      setTweaks(await api.listTweaks());
+      setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
     } catch (e) {
       say({ kind: "error", text: (e as Error).message });
@@ -172,7 +191,7 @@ export default function App() {
     try {
       const undone = await api.revertAll();
       setGame(false);
-      setTweaks(await api.listTweaks());
+      setListing(await api.listTweaks());
       log("Everything undone");
       say({ kind: "ok", text: undone.length ? `Undid ${undone.length} ${undone.length === 1 ? "change" : "changes"}. Windows is back to how it was.` : "Nothing to undo. Windows is already as Astral found it." });
     } catch (e) {
@@ -186,7 +205,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative flex h-full overflow-hidden bg-void">
+    <div className="relative flex h-full overflow-hidden bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
       <div className="stars" aria-hidden="true" />
       <svg aria-hidden="true" width="720" height="720" viewBox="0 0 720 720" fill="none" className="pointer-events-none absolute -top-60 -right-64" style={{ animation: "orbitSpin 160s linear infinite" }}>
         <ellipse cx="360" cy="360" rx="340" ry="120" transform="rotate(-24 360 360)" stroke="rgba(157,176,255,.12)" strokeWidth="1.2" />
@@ -203,7 +222,11 @@ export default function App() {
                 {page === "dashboard" && (
                   <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
                 )}
-                {page === "tweaks" && <Tweaks tweaks={tweaks} recommend={recommend} onApply={applyChanges} />}
+                {page === "tweaks" && <Tweaks listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
+                {page === "debloat" && <Debloat />}
+                {page === "startup" && <Startup />}
+                {page === "network" && <Network />}
+                {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} />}
                 {page === "benchmark" && <Benchmark />}
               </motion.div>
             </AnimatePresence>

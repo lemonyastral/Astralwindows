@@ -1,7 +1,8 @@
 // Hides the console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use astral_core::{Engine, RestoreOutcome, TweakInfo};
+use astral_core::tweaks::Catalogue;
+use astral_core::{Engine, Listing, RestoreOutcome};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -40,12 +41,22 @@ mod unsupported {
 type Eng = Engine<unsupported::Nope, unsupported::Nope>;
 
 struct AppState {
-    engine: Mutex<Eng>,
+    /// `Err` holds the problems found in the tweak catalogue, such as a duplicate.
+    engine: Mutex<Result<Eng, Vec<String>>>,
     sys: Mutex<System>,
 }
 
 fn busy<T>(_: T) -> String {
     "Astral is busy, try again in a moment.".to_string()
+}
+
+/// Runs `f` on the engine, or explains why the tweak catalogue could not be loaded.
+fn with_engine<T>(state: &State<'_, AppState>, f: impl FnOnce(&mut Eng) -> Result<T, String>) -> Result<T, String> {
+    let mut guard = state.engine.lock().map_err(busy)?;
+    match guard.as_mut() {
+        Ok(eng) => f(eng),
+        Err(problems) => Err(format!("The tweak list has problems and was not loaded: {}", problems.join(" | "))),
+    }
 }
 
 fn journal_path() -> PathBuf {
@@ -58,6 +69,7 @@ struct AppInfo {
     version: String,
     is_admin: bool,
     os: String,
+    journal_path: String,
 }
 
 #[derive(Serialize)]
@@ -99,45 +111,56 @@ async fn app_info() -> Result<AppInfo, String> {
         version: env!("CARGO_PKG_VERSION").to_string(),
         is_admin: is_admin(),
         os: System::long_os_version().unwrap_or_else(|| "Windows".to_string()),
+        journal_path: journal_path().display().to_string(),
     })
 }
 
 #[tauri::command]
-async fn list_tweaks(state: State<'_, AppState>) -> Result<Vec<TweakInfo>, String> {
-    state.engine.lock().map_err(busy)?.list()
+async fn list_tweaks(state: State<'_, AppState>) -> Result<Listing, String> {
+    with_engine(&state, |e| e.list())
 }
 
 #[tauri::command]
-async fn set_tweak(state: State<'_, AppState>, id: String, enabled: bool) -> Result<Vec<TweakInfo>, String> {
-    let mut eng = state.engine.lock().map_err(busy)?;
-    eng.set(&id, enabled)?;
-    eng.list()
+async fn set_tweak(state: State<'_, AppState>, id: String, enabled: bool) -> Result<Listing, String> {
+    with_engine(&state, |e| {
+        e.set(&id, enabled)?;
+        e.list()
+    })
+}
+
+#[tauri::command]
+async fn set_choice(state: State<'_, AppState>, id: String, option: String) -> Result<Listing, String> {
+    with_engine(&state, |e| {
+        e.set_choice(&id, &option)?;
+        e.list()
+    })
 }
 
 #[tauri::command]
 async fn create_restore_point(state: State<'_, AppState>) -> Result<RestoreOutcome, String> {
-    state.engine.lock().map_err(busy)?.create_restore_point()
+    with_engine(&state, |e| e.create_restore_point())
 }
 
 #[tauri::command]
 async fn game_mode_status(state: State<'_, AppState>) -> Result<bool, String> {
-    state.engine.lock().map_err(busy)?.game_mode_active()
+    with_engine(&state, |e| e.game_mode_active())
 }
 
 #[tauri::command]
 async fn game_mode(state: State<'_, AppState>, active: bool) -> Result<bool, String> {
-    let mut eng = state.engine.lock().map_err(busy)?;
-    if active {
-        eng.game_mode_start()?;
-    } else {
-        eng.game_mode_stop()?;
-    }
-    eng.game_mode_active()
+    with_engine(&state, |e| {
+        if active {
+            e.game_mode_start()?;
+        } else {
+            e.game_mode_stop()?;
+        }
+        e.game_mode_active()
+    })
 }
 
 #[tauri::command]
 async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    state.engine.lock().map_err(busy)?.revert_all()
+    with_engine(&state, |e| e.revert_all())
 }
 
 #[tauri::command]
@@ -153,14 +176,15 @@ async fn system_stats(state: State<'_, AppState>) -> Result<Stats, String> {
     Ok(Stats { cpu, mem_used_gb: gb(used), mem_total_gb: gb(total), latency_ms: latency })
 }
 
-fn make_engine() -> Eng {
+fn make_engine() -> Result<Eng, Vec<String>> {
+    let catalogue = Catalogue::embedded()?;
     #[cfg(windows)]
     {
-        Engine::new(astral_core::real::WinRegistry, astral_core::real::WinShell, journal_path())
+        Ok(Engine::new(astral_core::real::WinRegistry, astral_core::real::WinShell, journal_path(), catalogue))
     }
     #[cfg(not(windows))]
     {
-        Engine::new(unsupported::Nope, unsupported::Nope, journal_path())
+        Ok(Engine::new(unsupported::Nope, unsupported::Nope, journal_path(), catalogue))
     }
 }
 
@@ -175,6 +199,7 @@ fn main() {
             app_info,
             list_tweaks,
             set_tweak,
+            set_choice,
             create_restore_point,
             game_mode_status,
             game_mode,
