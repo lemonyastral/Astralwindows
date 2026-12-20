@@ -106,15 +106,27 @@ fn text(v: &RawVal) -> Option<&str> {
 }
 
 impl<'a> RegCleaner<'a> {
-    /// `Some(path)` only when the file is certainly gone: absolute, on a drive that is present, not found.
-    fn missing(&self, command: &str) -> Option<String> {
-        let exe = extract_exe(command)?;
-        let full = expand_vars(&exe, self.env)?;
+    /// Files inside the Windows folder belong to Windows. 32-bit entries there also point at SysWOW64 through
+    /// file system redirection, so a "missing" file is often not missing at all. Never touch these.
+    fn in_windows_dir(&self, full: &str) -> bool {
+        let windir = (self.env)("SystemRoot").or_else(|| (self.env)("WINDIR")).unwrap_or_else(|| "C:\\Windows".to_string());
+        let windir = windir.trim_end_matches(['\\', '/']).to_lowercase();
+        full.to_lowercase().replace('/', "\\").starts_with(&format!("{windir}\\"))
+    }
+
+    /// `Some(path)` only when the file is certainly gone: absolute, outside Windows' own folder,
+    /// on a drive that is present, and not found.
+    fn missing_path(&self, path: &str) -> Option<String> {
+        let full = expand_vars(path, self.env)?;
         let root = drive_root(&full)?;
-        if !(self.exists)(&root) || (self.exists)(&full) {
+        if self.in_windows_dir(&full) || !(self.exists)(&root) || (self.exists)(&full) {
             return None;
         }
         Some(full)
+    }
+
+    fn missing(&self, command: &str) -> Option<String> {
+        self.missing_path(&extract_exe(command)?)
     }
 
     fn issue(check: &str, hive: Hive, key: &str, value: Option<&str>, missing: String) -> RegIssue {
@@ -149,10 +161,8 @@ impl<'a> RegCleaner<'a> {
                 if !(lower.ends_with(".dll") || lower.ends_with(".ocx") || lower.ends_with(".exe")) {
                     continue;
                 }
-                if let (Some(full), Some(root)) = (expand_vars(&name, self.env), drive_root(&name)) {
-                    if (self.exists)(&root) && !(self.exists)(&full) {
-                        out.push(Self::issue("shared-dlls", Hive::Hklm, base, Some(&name), full));
-                    }
+                if let Some(full) = self.missing_path(&name) {
+                    out.push(Self::issue("shared-dlls", Hive::Hklm, base, Some(&name), full));
                 }
             }
         }
@@ -366,7 +376,11 @@ mod tests {
     const APP_PATHS: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths";
 
     fn env(n: &str) -> Option<String> {
-        (n == "SystemRoot").then(|| "C:\\Windows".to_string())
+        match n {
+            "SystemRoot" => Some("C:\\Windows".to_string()),
+            "ProgramFiles" => Some("C:\\Program Files".to_string()),
+            _ => None,
+        }
     }
 
     #[test]
@@ -385,7 +399,7 @@ mod tests {
         reg.put(Hive::Hklm, &format!("{APP_PATHS}\\gone.exe"), "", s("C:\\Gone\\gone.exe"));
         reg.put(Hive::Hklm, &format!("{APP_PATHS}\\here.exe"), "", s("C:\\Here\\here.exe"));
         reg.put(Hive::Hklm, &format!("{APP_PATHS}\\usb.exe"), "", s("E:\\Tools\\usb.exe"));
-        reg.put(Hive::Hklm, &format!("{APP_PATHS}\\expand.exe"), "", RawVal::ExpandStr("%SystemRoot%\\expand.exe".into()));
+        reg.put(Hive::Hklm, &format!("{APP_PATHS}\\expand.exe"), "", RawVal::ExpandStr("%ProgramFiles%\\Gone\\expand.exe".into()));
         let ex = present(&["C:\\", "C:\\Here\\here.exe"]);
         let c = cleaner("find", &env, &ex);
         let found = c.scan(&reg).unwrap();
@@ -394,6 +408,20 @@ mod tests {
         assert!(keys.iter().any(|k| k.ends_with("expand.exe")), "variables are expanded before checking");
         assert!(!keys.iter().any(|k| k.ends_with("here.exe")), "existing program must not be reported");
         assert!(!keys.iter().any(|k| k.ends_with("usb.exe")), "an unplugged drive is not proof the file is gone");
+    }
+
+    #[test]
+    fn windows_own_folder_is_never_touched() {
+        let mut reg = MemReg::default();
+        // Found on a real Windows machine: 32-bit entries that point at system32 really live in SysWOW64.
+        reg.put(Hive::Hklm, "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\SharedDLLs", "C:\\Windows\\system32\\libomp140.i386.dll", RawVal::Dword(1));
+        reg.put(Hive::Hklm, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SharedDLLs", "C:\\WINDOWS\\Microsoft.NET\\Framework\\v1.0.3705\\x.dll", RawVal::Dword(1));
+        reg.put(Hive::Hkcu, &format!("{CV}\\Run"), "Sys", s("%SystemRoot%\\system32\\gone.exe"));
+        reg.put(Hive::Hkcu, &format!("{CV}\\Run"), "Other", s("C:\\Gone\\gone.exe"));
+        let ex = present(&["C:\\"]);
+        let found = cleaner("windir", &env, &ex).scan(&reg).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].value.as_deref(), Some("Other"));
     }
 
     #[test]

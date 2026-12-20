@@ -206,6 +206,8 @@ fn registry_cleaner_finds_removes_and_restores_on_real_registry() {
     for i in &found {
         println!("  issue [{}] {}\\{} value={:?} -> missing {}", i.check, i.hive.short(), i.key, i.value, i.missing);
     }
+    let windir = std::env::var("SystemRoot").unwrap().to_lowercase();
+    assert!(found.iter().all(|i| !i.missing.to_lowercase().starts_with(&windir)), "nothing inside the Windows folder may ever be reported");
     let mine: Vec<_> = found.iter().filter(|i| i.missing.contains("AstralTestGone")).collect();
     assert_eq!(mine.len(), 3, "should find the three test entries, found: {mine:?}");
 
