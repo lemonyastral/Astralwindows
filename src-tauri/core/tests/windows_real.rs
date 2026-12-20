@@ -109,6 +109,13 @@ fn power_plan_and_game_mode_on_real_windows() {
 #[test]
 fn restore_point_reports_honestly() {
     let eng = engine("restore");
-    let r = eng.create_restore_point().expect("must return an outcome, not crash");
-    println!("restore point created={} message={}", r.created, r.message);
+    // CI runners are Windows Server, which has no System Restore, so an explained error is correct there.
+    // On a normal Windows 11 PC this should create a point. Either way it must not crash.
+    match eng.create_restore_point() {
+        Ok(r) => println!("restore point created={} message={}", r.created, r.message),
+        Err(e) => {
+            println!("restore point not available here: {e}");
+            assert!(!e.trim().is_empty());
+        }
+    }
 }

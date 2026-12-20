@@ -245,7 +245,13 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             self.save(&j)
         } else {
             // Applied by something else: fall back to the Windows default.
+            // Touch only what differs from the default. A missing value already means "default",
+            // and writing it would hide the fact that the value did not exist before.
             for op in union_ops(t) {
+                let now = self.reg.read(op.hive, &op.key, &op.name)?;
+                if now.clone().or_else(|| op.default.clone()) == op.default {
+                    continue;
+                }
                 match &op.default {
                     Some(d) => self.reg.write(op.hive, &op.key, &op.name, d)?,
                     None => self.reg.delete(op.hive, &op.key, &op.name)?,
@@ -585,6 +591,17 @@ mod tests {
     fn planned_tweaks_are_refused() {
         let mut r = rig("planned", true, None);
         assert!(r.eng.set("dns-servers", true).is_err());
+    }
+
+    #[test]
+    fn picking_the_default_first_does_not_hide_the_original() {
+        let mut r = rig("default-first", true, None);
+        // Windows has no TaskbarAl value. Picking "center" (the default) must not create one.
+        r.eng.set_choice("taskbar-alignment", "center").unwrap();
+        assert_eq!(get(&r, "TaskbarAl"), None);
+        r.eng.set_choice("taskbar-alignment", "left").unwrap();
+        r.eng.revert_all().unwrap();
+        assert_eq!(get(&r, "TaskbarAl"), None);
     }
 
     #[test]
