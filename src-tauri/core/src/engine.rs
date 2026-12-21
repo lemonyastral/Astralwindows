@@ -95,12 +95,13 @@ fn split_task(path: &str) -> (String, String) {
     }
 }
 
+/// Tasks as plain `'dir|name'` strings. Nested PowerShell arrays collapse when there is only one task, so they are avoided.
 fn task_list(tasks: &[String]) -> String {
     tasks
         .iter()
         .map(|t| {
             let (d, n) = split_task(t);
-            format!("@('{}','{}')", ps_quote(&d), ps_quote(&n))
+            format!("'{}|{}'", ps_quote(&d), ps_quote(&n))
         })
         .collect::<Vec<_>>()
         .join(",")
@@ -109,14 +110,17 @@ fn task_list(tasks: &[String]) -> String {
 /// PowerShell that prints `TASK|<path>|<State>` for each task that exists.
 pub fn task_query_script(tasks: &[String]) -> String {
     format!(
-        "$ErrorActionPreference='SilentlyContinue'; foreach ($t in @({})) {{ $x = Get-ScheduledTask -TaskPath $t[0] -TaskName $t[1]; if ($x) {{ 'TASK|' + $t[0] + $t[1] + '|' + $x.State }} }}; exit 0",
+        "$ErrorActionPreference='SilentlyContinue'; foreach ($p in @({})) {{ $d, $n = $p -split '\\|', 2; $x = Get-ScheduledTask -TaskPath $d -TaskName $n; if ($x) {{ 'TASK|' + $d + $n + '|' + $x.State }} }}; exit 0",
         task_list(tasks)
     )
 }
 
 pub fn task_set_script(tasks: &[String], enable: bool) -> String {
     let verb = if enable { "Enable" } else { "Disable" };
-    format!("$ErrorActionPreference='Stop'; foreach ($t in @({})) {{ {verb}-ScheduledTask -TaskPath $t[0] -TaskName $t[1] | Out-Null }}", task_list(tasks))
+    format!(
+        "$ErrorActionPreference='Stop'; foreach ($p in @({})) {{ $d, $n = $p -split '\\|', 2; {verb}-ScheduledTask -TaskPath $d -TaskName $n | Out-Null }}",
+        task_list(tasks)
+    )
 }
 
 /// Reads the output of [`task_query_script`]. A task is enabled unless Windows says Disabled.
@@ -1020,7 +1024,7 @@ mod tests {
                         .into_iter()
                         .filter(|p| {
                             let (d, n) = split_task(p);
-                            script.contains(&format!("@('{d}','{n}')"))
+                            script.contains(&format!("'{d}|{n}'"))
                         })
                         .collect();
                     if script.contains("Get-ScheduledTask") {
@@ -1170,6 +1174,9 @@ mod tests {
     fn task_script_helpers_are_quoted_safely() {
         assert_eq!(split_task("\\A\\B\\Name"), ("\\A\\B\\".to_string(), "Name".to_string()));
         assert!(task_query_script(&["\\A\\O'Brien".to_string()]).contains("O''Brien"));
+        // One task must stay a plain string, not a nested array that PowerShell flattens.
+        let one = task_set_script(&["\\A\\B".to_string()], false);
+        assert!(one.contains("@('\\A\\|B')"), "{one}");
         let parsed = parse_task_states("noise\nTASK|\\A\\B|Ready\nTASK|\\A\\C|Disabled\n");
         assert_eq!(parsed["\\A\\B"], true);
         assert_eq!(parsed["\\A\\C"], false);
