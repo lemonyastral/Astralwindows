@@ -305,7 +305,7 @@ impl<'a> Cleaner<'a> {
     }
 
     fn recycle_scan(&self) -> (u64, u64) {
-        let script = "$ErrorActionPreference='SilentlyContinue'; $n=0; $s=0; (New-Object -ComObject Shell.Application).NameSpace(0xA).Items() | ForEach-Object { $n++; $s += [int64]$_.ExtendedProperty('Size') }; \"RB:$n:$s\"";
+        let script = "$ErrorActionPreference='SilentlyContinue'; $n=0; $s=0; (New-Object -ComObject Shell.Application).NameSpace(0xA).Items() | ForEach-Object { $n++; $s += [int64]$_.ExtendedProperty('Size') }; \"RB:$n:$s\"; exit 0";
         match self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", script]) {
             Ok(o) if o.ok => parse_recycle(&o.stdout).unwrap_or((0, 0)),
             _ => (0, 0),

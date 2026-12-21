@@ -109,7 +109,7 @@ fn task_list(tasks: &[String]) -> String {
 /// PowerShell that prints `TASK|<path>|<State>` for each task that exists.
 pub fn task_query_script(tasks: &[String]) -> String {
     format!(
-        "$ErrorActionPreference='SilentlyContinue'; foreach ($t in @({})) {{ $x = Get-ScheduledTask -TaskPath $t[0] -TaskName $t[1]; if ($x) {{ 'TASK|' + $t[0] + $t[1] + '|' + $x.State }} }}",
+        "$ErrorActionPreference='SilentlyContinue'; foreach ($t in @({})) {{ $x = Get-ScheduledTask -TaskPath $t[0] -TaskName $t[1]; if ($x) {{ 'TASK|' + $t[0] + $t[1] + '|' + $x.State }} }}; exit 0",
         task_list(tasks)
     )
 }
@@ -1282,5 +1282,10 @@ mod tests {
         let mut e = ext("cmd-offfail3", CMD, None, &["powercfg /hibernate on"]);
         e.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(0));
         assert!(e.eng.set("hib", false).is_err());
+    }
+
+    #[test]
+    fn task_query_script_exits_cleanly_even_if_the_last_task_is_missing() {
+        assert!(task_query_script(&["\\A\\B".to_string()]).trim_end().ends_with("exit 0"));
     }
 }

@@ -115,7 +115,7 @@ pub fn parse_gpu_fallback(text: &str) -> Vec<GpuReading> {
 pub const FALLBACK_GPU_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
 Get-CimInstance Win32_VideoController | ForEach-Object { 'GPUNAME:' + $_.Name }; \
 $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | Measure-Object CookedValue -Sum; \
-if ($s.Count -gt 0) { 'GPUUSE:' + [math]::Round($s.Sum,1) }";
+if ($s.Count -gt 0) { 'GPUUSE:' + [math]::Round($s.Sum,1) }; exit 0";
 
 /// All graphics cards: full readings for NVIDIA, name and load for the rest.
 pub fn read_gpus(sh: &dyn Shell) -> Vec<GpuReading> {
@@ -151,7 +151,7 @@ pub fn parse_cpu_temp(text: &str) -> Option<f32> {
 
 pub const CPU_TEMP_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
 Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | ForEach-Object { 'ACPI:' + $_.CurrentTemperature }; \
-Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | ForEach-Object { 'PERF:' + $_.Temperature }";
+Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | ForEach-Object { 'PERF:' + $_.Temperature }; exit 0";
 
 /// CPU temperature from the ACPI thermal zones. Many PCs expose none, and then this is `None`.
 pub fn read_cpu_temp(sh: &dyn Shell) -> Option<f32> {
@@ -210,7 +210,7 @@ pub const INFO_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
 $o = @{ cpu = @(Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed); \
 ram = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType); \
 gpu = @(Get-CimInstance Win32_VideoController | Select-Object Name) }; \
-ConvertTo-Json -Compress -Depth 4 -InputObject $o";
+ConvertTo-Json -Compress -Depth 4 -InputObject $o; exit 0";
 
 pub fn read_hardware_info(sh: &dyn Shell) -> Option<HardwareInfo> {
     match sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", INFO_SCRIPT]) {
@@ -297,5 +297,13 @@ mod tests {
     fn hardware_info_survives_garbage_and_bom() {
         assert!(parse_hardware_info("not json").is_none());
         assert!(parse_hardware_info("\u{feff}{\"cpu\":[],\"ram\":[],\"gpu\":[]}").is_some());
+    }
+
+    #[test]
+    fn read_only_scripts_always_exit_cleanly() {
+        // PowerShell exits with 1 when the LAST command found nothing, which would throw away earlier good readings.
+        for script in [FALLBACK_GPU_SCRIPT, CPU_TEMP_SCRIPT, INFO_SCRIPT] {
+            assert!(script.trim_end().ends_with("exit 0"), "{script}");
+        }
     }
 }
