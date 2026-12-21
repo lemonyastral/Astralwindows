@@ -1,7 +1,11 @@
 // Hides the console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use astral_core::bench::{self, BenchResult, Plan};
+use astral_core::debloat::{self, AppItem, Apps, RemoveReport};
 use astral_core::junk::{CleanReport, Cleaner, JunkItem};
+use astral_core::network::NetworkInfo;
+use astral_core::startup::StartupItem;
 use astral_core::regclean::{BackupInfo, RegCleanReport, RegCleaner, RegIssue};
 use astral_core::sensors::{self, GpuReading, HardwareInfo};
 use astral_core::tweaks::Catalogue;
@@ -298,6 +302,77 @@ async fn restore_registry(file: String) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || reg_cleaner().restore(&mut new_reg(), &file)).await.map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn startup_list(state: State<'_, AppState>) -> Result<Vec<StartupItem>, String> {
+    with_engine(&state, |e| e.startup_list(&env_var))
+}
+
+#[tauri::command]
+async fn startup_set(state: State<'_, AppState>, id: String, enabled: bool) -> Result<Vec<StartupItem>, String> {
+    with_engine(&state, |e| e.startup_set(&env_var, &id, enabled))
+}
+
+#[tauri::command]
+async fn network_info(state: State<'_, AppState>) -> Result<NetworkInfo, String> {
+    with_engine(&state, |e| e.network_info())
+}
+
+#[tauri::command]
+async fn dns_set(state: State<'_, AppState>, preset: String) -> Result<NetworkInfo, String> {
+    with_engine(&state, |e| e.dns_set(&preset))
+}
+
+#[tauri::command]
+async fn network_repair(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    with_engine(&state, |e| e.network_repair(&id))
+}
+
+fn app_list() -> Result<Apps, String> {
+    Apps::embedded().map_err(|e| e.join("\n"))
+}
+
+#[tauri::command]
+async fn scan_apps() -> Result<Vec<AppItem>, String> {
+    tauri::async_runtime::spawn_blocking(|| debloat::scan(&app_list()?, &new_sh())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn remove_apps(ids: Vec<String>) -> Result<RemoveReport, String> {
+    tauri::async_runtime::spawn_blocking(move || debloat::remove(&app_list()?, &new_sh(), &ids)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn app_store_url(id: String) -> Result<String, String> {
+    debloat::store_url(&app_list()?, &id).ok_or_else(|| "Unknown app.".to_string())
+}
+
+fn bench_path() -> PathBuf {
+    journal_path().with_file_name("benchmarks.json")
+}
+
+#[tauri::command]
+async fn run_benchmark(label: String) -> Result<Vec<BenchResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let samples: Vec<f64> = (0..3).filter_map(|_| latency_ms().map(|m| m as f64)).collect();
+        let latency = if samples.is_empty() { None } else { Some(samples.iter().sum::<f64>() / samples.len() as f64) };
+        let label: String = label.chars().take(40).collect();
+        let r = bench::run(Plan::FULL, &std::env::temp_dir(), &label, now_secs(), latency)?;
+        bench::save_run(&bench_path(), r)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn benchmark_history() -> Result<Vec<BenchResult>, String> {
+    Ok(bench::load_history(&bench_path()))
+}
+
+#[tauri::command]
+async fn clear_benchmarks() -> Result<(), String> {
+    bench::clear_history(&bench_path())
+}
+
 fn make_engine() -> Result<Eng, Vec<String>> {
     let catalogue = Catalogue::embedded()?;
     #[cfg(windows)]
@@ -334,7 +409,18 @@ fn main() {
             scan_registry,
             clean_registry,
             registry_backups,
-            restore_registry
+            restore_registry,
+            startup_list,
+            startup_set,
+            network_info,
+            dns_set,
+            network_repair,
+            scan_apps,
+            remove_apps,
+            app_store_url,
+            run_benchmark,
+            benchmark_history,
+            clear_benchmarks
         ])
         .run(tauri::generate_context!())
         .expect("error while running Astral Windows Tool");

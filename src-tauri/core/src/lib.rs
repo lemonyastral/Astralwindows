@@ -3,10 +3,16 @@
 //! Everything that touches Windows goes through two small traits
 //! ([`Registry`] and [`Shell`]) so the logic can be tested on any OS.
 
+pub mod bench;
+pub mod debloat;
 pub mod engine;
 pub mod journal;
 pub mod junk;
+pub mod network;
 pub mod regclean;
+pub mod startup;
+#[cfg(test)]
+pub(crate) mod testutil;
 pub mod sensors;
 pub mod tweaks;
 pub mod types;

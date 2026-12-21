@@ -1,4 +1,4 @@
-import type { AppInfo, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
+import type { AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -66,6 +66,24 @@ const demoIssues: RegIssue[] = [
   { id: "shared-dlls|HKLM|x|1", check: "shared-dlls", hive: "HKLM", key: "SharedDLLs", value: "C:\\Old\\helper.dll", missing: "C:\\Old\\helper.dll" },
 ];
 let demoBackups: BackupInfo[] = [];
+let demoStartup: StartupItem[] = [
+  { id: "hkcu-run|Discord", name: "Discord", command: "C:\\Users\\you\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", source: "Your account (Run)", enabled: true },
+  { id: "hkcu-run|Spotify", name: "Spotify", command: "C:\\Users\\you\\AppData\\Roaming\\Spotify\\Spotify.exe --autostart", source: "Your account (Run)", enabled: true },
+  { id: "hklm-run|SecurityHealth", name: "SecurityHealth", command: "C:\\Windows\\system32\\SecurityHealthSystray.exe", source: "All users (Run)", enabled: true },
+  { id: "folder|Steam.lnk", name: "Steam", command: "C:\\Program Files (x86)\\Steam\\steam.exe -silent", source: "Startup folder", enabled: false },
+];
+const demoPresets: Record<string, string[]> = { auto: [], cloudflare: ["1.1.1.1", "1.0.0.1"], google: ["8.8.8.8", "8.8.4.4"], quad9: ["9.9.9.9", "149.112.112.112"] };
+let demoDns = "auto";
+const demoNet = (): NetworkInfo => ({ current: demoDns, adapters: [{ name: "Ethernet", guid: "{00000000-0000-0000-0000-000000000000}", servers: demoPresets[demoDns], automatic: demoDns === "auto" }] });
+const demoApps: AppItem[] = [
+  { id: "clipchamp", title: "Clipchamp", sub: "Video editor", group: "Microsoft apps", bytes: 210_000_000 },
+  { id: "news", title: "Microsoft News", sub: "News feed", group: "Microsoft apps", bytes: 64_000_000 },
+  { id: "solitaire", title: "Solitaire Collection", sub: "Card games with ads", group: "Microsoft apps", bytes: 180_000_000 },
+  { id: "xbox-overlay", title: "Xbox Game Bar overlay", sub: "In-game overlay", group: "Gaming", bytes: 9_000_000 },
+  { id: "tiktok", title: "TikTok", sub: "Preinstalled by some PC makers", group: "Preinstalled by PC makers", bytes: 90_000_000 },
+];
+let demoBench: BenchResult[] = [];
+let demoAppsLeft = [...demoApps];
 let demoTick = 0;
 // One tweak that this "PC" cannot use, to show how the interface explains it.
 demoTweaks[4] = { ...demoTweaks[4], kind: "toggle", implemented: false, unsupported_reason: "Needs Windows 11 24H2 (build 26100) or newer. This PC has Windows 11 23H2 (build 22631)." };
@@ -175,5 +193,63 @@ export const api = {
     const n = demoBackups.find((b) => b.file === file)?.items ?? 0;
     demoBackups = demoBackups.filter((b) => b.file !== file);
     return n;
+  },
+  async startupList(): Promise<StartupItem[]> {
+    if (inTauri) return call("startup_list");
+    await wait(200);
+    return demoStartup.map((i) => ({ ...i }));
+  },
+  async startupSet(id: string, enabled: boolean): Promise<StartupItem[]> {
+    if (inTauri) return call("startup_set", { id, enabled });
+    await wait(150);
+    demoStartup = demoStartup.map((i) => (i.id === id ? { ...i, enabled } : i));
+    return demoStartup.map((i) => ({ ...i }));
+  },
+  async networkInfo(): Promise<NetworkInfo> {
+    if (inTauri) return call("network_info");
+    await wait(200);
+    return demoNet();
+  },
+  async dnsSet(preset: string): Promise<NetworkInfo> {
+    if (inTauri) return call("dns_set", { preset });
+    await wait(500);
+    demoDns = preset;
+    return demoNet();
+  },
+  async networkRepair(id: string): Promise<string> {
+    if (inTauri) return call("network_repair", { id });
+    await wait(600);
+    return id === "reset-winsock" ? "Reset Winsock done. Restart your PC to finish." : "Done.";
+  },
+  async scanApps(): Promise<AppItem[]> {
+    if (inTauri) return call("scan_apps");
+    await wait(700);
+    return demoAppsLeft.map((a) => ({ ...a }));
+  },
+  async removeApps(ids: string[]): Promise<RemoveReport> {
+    if (inTauri) return call("remove_apps", { ids });
+    await wait(900);
+    demoAppsLeft = demoAppsLeft.filter((a) => !ids.includes(a.id));
+    return { removed: ids, failed: [] };
+  },
+  async appStoreUrl(id: string): Promise<string> {
+    if (inTauri) return call("app_store_url", { id });
+    return `ms-windows-store://search/?query=${id}`;
+  },
+  async runBenchmark(label: string): Promise<BenchResult[]> {
+    if (inTauri) return call("run_benchmark", { label });
+    await wait(2500);
+    const k = demoBench.length === 0 ? 1 : 1.12;
+    const j = (v: number) => v * k * (0.97 + Math.random() * 0.06);
+    demoBench = [{ taken: Math.floor(Date.now() / 1000), label, cpu_single: j(310), cpu_multi: j(2400), memory_mbs: j(9800), disk_write_mbs: j(780), disk_read_mbs: j(2600), latency_ms: demoBench.length === 0 ? 24 : 19 }, ...demoBench].slice(0, 20);
+    return demoBench;
+  },
+  async benchmarkHistory(): Promise<BenchResult[]> {
+    if (inTauri) return call("benchmark_history");
+    return demoBench;
+  },
+  async clearBenchmarks(): Promise<void> {
+    if (inTauri) return call("clear_benchmarks");
+    demoBench = [];
   },
 };

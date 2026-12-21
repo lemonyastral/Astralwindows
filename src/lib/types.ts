@@ -116,3 +116,47 @@ export interface BackupInfo {
   created: number;
   items: number;
 }
+
+export interface StartupItem {
+  id: string;
+  name: string;
+  command: string;
+  source: string;
+  enabled: boolean;
+}
+
+export interface Adapter {
+  name: string;
+  guid: string;
+  servers: string[];
+  automatic: boolean;
+}
+
+export interface NetworkInfo {
+  adapters: Adapter[];
+  current: string;
+}
+
+export interface AppItem {
+  id: string;
+  title: string;
+  sub: string;
+  group: string;
+  bytes: number;
+}
+
+export interface RemoveReport {
+  removed: string[];
+  failed: string[];
+}
+
+export interface BenchResult {
+  taken: number;
+  label: string;
+  cpu_single: number;
+  cpu_multi: number;
+  memory_mbs: number;
+  disk_write_mbs: number;
+  disk_read_mbs: number;
+  latency_ms: number | null;
+}

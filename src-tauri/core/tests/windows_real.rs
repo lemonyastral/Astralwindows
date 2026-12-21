@@ -334,3 +334,82 @@ fn a_real_service_can_be_disabled_stopped_and_restored() {
 
     ps(&format!("sc.exe delete {name} | Out-Null"));
 }
+
+// ---------- startup apps, DNS, debloat scan and benchmark ----------
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+#[test]
+fn startup_app_can_be_switched_off_and_on_and_undone_for_real() {
+    use astral_core::startup;
+    const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const APPROVED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+    let name = "AstralTestStartup";
+    let mut reg = WinRegistry;
+    reg.write(Hive::Hkcu, RUN, name, &RawVal::Str("C:\\Windows\\System32\\notepad.exe".into())).unwrap();
+    let approved_before = reg.read(Hive::Hkcu, APPROVED, name).unwrap();
+    assert_eq!(approved_before, None);
+
+    let mut eng = engine("startup");
+    let id = format!("run-user|{name}");
+    let items = eng.startup_list(&env).unwrap();
+    let me = items.iter().find(|i| i.id == id).expect("test entry must be listed");
+    assert!(me.enabled);
+
+    let items = eng.startup_set(&env, &id, false).unwrap();
+    assert!(!items.iter().find(|i| i.id == id).unwrap().enabled);
+    match reg.read(Hive::Hkcu, APPROVED, name).unwrap() {
+        Some(RawVal::Binary(b)) => assert_eq!(b[0], 3, "Windows reads a first byte of 3 as disabled"),
+        other => panic!("expected binary StartupApproved value, got {other:?}"),
+    }
+    let items = eng.startup_set(&env, &id, true).unwrap();
+    assert!(items.iter().find(|i| i.id == id).unwrap().enabled);
+
+    eng.startup_set(&env, &id, false).unwrap();
+    eng.revert_all().unwrap();
+    assert_eq!(reg.read(Hive::Hkcu, APPROVED, name).unwrap(), None, "undo must restore the original (absent) value");
+    assert!(!startup::is_disabled(&None));
+
+    reg.delete(Hive::Hkcu, RUN, name).unwrap();
+}
+
+#[test]
+fn dns_can_be_read_changed_and_restored_on_real_adapters() {
+    let mut eng = engine("dns");
+    let before = eng.network_info().expect("network info must be readable");
+    println!("adapters: {before:?}");
+    if before.adapters.is_empty() {
+        println!("no connected adapter on this machine, nothing to change");
+        return;
+    }
+    let after = eng.dns_set("cloudflare").expect("dns must be settable");
+    assert_eq!(after.current, "cloudflare");
+    eng.revert_all().unwrap();
+    let restored = eng.network_info().unwrap();
+    assert_eq!(restored.adapters.iter().map(|a| (a.guid.clone(), a.automatic, a.servers.clone())).collect::<Vec<_>>(), before.adapters.iter().map(|a| (a.guid.clone(), a.automatic, a.servers.clone())).collect::<Vec<_>>(), "DNS must be exactly as before");
+}
+
+#[test]
+fn debloat_scan_runs_on_real_windows_and_only_lists_catalogue_apps() {
+    use astral_core::debloat::{scan, Apps};
+    let apps = Apps::embedded().unwrap();
+    let found = scan(&apps, &WinShell).expect("scan must work");
+    println!("removable apps found: {:?}", found.iter().map(|a| &a.id).collect::<Vec<_>>());
+    for f in &found {
+        assert!(apps.apps.iter().any(|a| a.id == f.id));
+    }
+}
+
+#[test]
+fn benchmark_runs_for_real_and_leaves_no_file_behind() {
+    use astral_core::bench::{run, Plan};
+    let dir = std::env::temp_dir().join(format!("astral-bench-it-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let r = run(Plan::QUICK, &dir, "it", 1, None).unwrap();
+    println!("bench: {r:?}");
+    assert!(r.cpu_single > 0.0 && r.disk_write_mbs > 0.0);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    std::fs::remove_dir_all(&dir).ok();
+}

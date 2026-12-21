@@ -56,6 +56,12 @@ pub struct Journal {
     pub game_mode: Option<GameModeSaved>,
     #[serde(default)]
     pub tasks: BTreeMap<String, Vec<SavedTask>>,
+    /// Startup app on/off values as they were before Astral changed them, keyed by startup item id.
+    /// DNS servers per network adapter (keyed by adapter GUID) as they were before Astral changed them.
+    #[serde(default)]
+    pub dns: BTreeMap<String, crate::network::SavedDns>,
+    #[serde(default)]
+    pub startup: BTreeMap<String, Vec<Saved>>,
     /// Command tweaks Astral turned on itself, so "undo all" knows which `off` steps to run.
     #[serde(default)]
     pub commands: BTreeMap<String, SavedCommand>,

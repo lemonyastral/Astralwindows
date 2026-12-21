@@ -421,6 +421,73 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
     }
 
+    // ---------- network ----------
+
+    pub fn network_info(&self) -> Result<crate::network::NetworkInfo, String> {
+        let adapters = crate::network::read_adapters(&self.reg, &self.sh)?;
+        let current = crate::network::current_preset(&adapters);
+        Ok(crate::network::NetworkInfo { adapters, current })
+    }
+
+    fn run_dns(&self, guid: &str, servers: &[String]) -> Result<(), String> {
+        let script = crate::network::set_script(guid, servers)?;
+        let out = self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script])?;
+        if out.ok {
+            Ok(())
+        } else {
+            Err(format!("Windows would not change the DNS servers: {}", out.stderr.trim()))
+        }
+    }
+
+    /// Sets the DNS servers of every connected adapter. The original of each adapter is saved the first time.
+    pub fn dns_set(&mut self, preset: &str) -> Result<crate::network::NetworkInfo, String> {
+        let p = crate::network::PRESETS.iter().find(|p| p.id == preset).ok_or_else(|| "Unknown DNS choice.".to_string())?;
+        let adapters = crate::network::read_adapters(&self.reg, &self.sh)?;
+        if adapters.is_empty() {
+            return Err("No connected network adapter was found.".into());
+        }
+        let wanted: Vec<String> = p.servers.iter().map(|s| s.to_string()).collect();
+        let mut j = self.load()?;
+        for a in &adapters {
+            j.dns.entry(a.guid.clone()).or_insert_with(|| crate::network::SavedDns { name: a.name.clone(), manual: if a.automatic { Vec::new() } else { a.servers.clone() } });
+        }
+        self.save(&j)?;
+        for a in &adapters {
+            self.run_dns(&a.guid, &wanted).map_err(|e| format!("{}: {e}", a.name))?;
+        }
+        self.network_info()
+    }
+
+    pub fn network_repair(&self, id: &str) -> Result<String, String> {
+        crate::network::repair(&self.sh, id)
+    }
+
+    // ---------- startup apps ----------
+
+    pub fn startup_list(&self, env: crate::junk::EnvFn) -> Result<Vec<crate::startup::StartupItem>, String> {
+        crate::startup::scan(&self.reg, env)
+    }
+
+    /// Switches one startup app on or off. The original on/off values are saved first, once, so "undo all" restores them.
+    pub fn startup_set(&mut self, env: crate::junk::EnvFn, id: &str, enabled: bool) -> Result<Vec<crate::startup::StartupItem>, String> {
+        let items = crate::startup::scan(&self.reg, env)?;
+        let item = items.iter().find(|i| i.id == id).ok_or_else(|| "That startup app is no longer there. Refresh the list.".to_string())?;
+        let mut j = self.load()?;
+        if !j.startup.contains_key(id) {
+            let mut saved = Vec::new();
+            for (h, k, n) in &item.targets {
+                saved.push(Saved { hive: *h, key: k.clone(), name: n.clone(), prev: self.reg.read(*h, k, n)? });
+            }
+            j.startup.insert(id.to_string(), saved);
+            self.save(&j)?;
+        }
+        let bytes = crate::startup::approved_bytes(enabled, crate::startup::filetime_now());
+        for (h, k, n) in &item.targets {
+            self.reg.write(*h, k, n, &RawVal::Binary(bytes.clone()))?;
+        }
+        crate::startup::scan(&self.reg, env)
+    }
+
     // ---------- scheduled tasks ----------
 
     fn all_task_paths(&self) -> Vec<String> {
@@ -668,6 +735,25 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 self.restore_and_start(s)?;
             }
             j.tweaks.remove(&id);
+            self.save(&j)?;
+            undone.push(id);
+        }
+        let dns_ids: Vec<String> = j.dns.keys().cloned().collect();
+        for guid in dns_ids {
+            let saved = j.dns[&guid].clone();
+            // An adapter that is unplugged right now cannot be changed: its saved state stays until it is back.
+            if self.run_dns(&guid, &saved.manual).is_ok() {
+                j.dns.remove(&guid);
+                self.save(&j)?;
+                undone.push(format!("DNS: {}", saved.name));
+            }
+        }
+        let startup_ids: Vec<String> = j.startup.keys().cloned().collect();
+        for id in startup_ids {
+            for sv in j.startup[&id].clone() {
+                self.restore_one(&sv)?;
+            }
+            j.startup.remove(&id);
             self.save(&j)?;
             undone.push(id);
         }

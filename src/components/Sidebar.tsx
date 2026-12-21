@@ -8,10 +8,10 @@ const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = 
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
   { id: "tweaks", label: "Windows Tweaks", icon: "sliders" },
   { id: "cleaner", label: "Cleaner", icon: "sparkle" },
-  { id: "benchmark", label: "Benchmark", icon: "chart", preview: true },
-  { id: "debloat", label: "Debloat", icon: "trash", preview: true },
-  { id: "startup", label: "Startup and services", icon: "power", preview: true },
-  { id: "network", label: "Network", icon: "wifi", preview: true },
+  { id: "benchmark", label: "Benchmark", icon: "chart" },
+  { id: "debloat", label: "Debloat", icon: "trash" },
+  { id: "startup", label: "Startup apps", icon: "power" },
+  { id: "network", label: "Network", icon: "wifi" },
   { id: "settings", label: "Settings", icon: "cog" },
 ];
 

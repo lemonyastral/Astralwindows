@@ -255,11 +255,11 @@ export default function App() {
                 )}
                 {page === "tweaks" && <Tweaks listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
-                {page === "debloat" && <Debloat />}
-                {page === "startup" && <Startup />}
-                {page === "network" && <Network />}
+                {page === "debloat" && <Debloat say={say} log={log} />}
+                {page === "startup" && <Startup say={say} log={log} />}
+                {page === "network" && <Network say={say} log={log} />}
                 {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} />}
-                {page === "benchmark" && <Benchmark />}
+                {page === "benchmark" && <Benchmark say={say} log={log} />}
               </motion.div>
             </AnimatePresence>
           </main>

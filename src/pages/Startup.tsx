@@ -1,36 +1,59 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Toggle from "../components/Toggle";
-import { PageHeader, PreviewBanner } from "../components/PageHeader";
+import { PageHeader } from "../components/PageHeader";
+import { api } from "../lib/api";
+import type { StartupItem } from "../lib/types";
 
-type Impact = "High" | "Medium" | "Low";
-const ITEMS: { name: string; by: string; impact: Impact; on: boolean }[] = [
-  { name: "Microsoft Teams", by: "Microsoft", impact: "High", on: true },
-  { name: "Spotify", by: "Spotify AB", impact: "High", on: true },
-  { name: "Discord", by: "Discord Inc.", impact: "Medium", on: true },
-  { name: "OneDrive", by: "Microsoft", impact: "Medium", on: true },
-  { name: "Steam Client", by: "Valve", impact: "Medium", on: false },
-  { name: "Realtek Audio", by: "Realtek", impact: "Low", on: true },
-];
-const COLOR: Record<Impact, string> = { High: "var(--color-amber)", Medium: "var(--color-accent)", Low: "var(--color-dim)" };
+interface Props {
+  say: (n: { kind: "ok" | "error" | "info"; text: string }) => void;
+  log: (text: string) => void;
+}
 
-export default function Startup() {
-  const [items, setItems] = useState(ITEMS);
+export default function Startup({ say, log }: Props) {
+  const [items, setItems] = useState<StartupItem[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.startupList().then(setItems).catch((e) => { setItems([]); say({ kind: "error", text: (e as Error).message }); });
+  }, [say]);
+
+  async function set(i: StartupItem, on: boolean) {
+    setBusy(i.id);
+    try {
+      setItems(await api.startupSet(i.id, on));
+      log(`${on ? "Enabled" : "Disabled"} startup of ${i.name}`);
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const sources = [...new Set((items ?? []).map((i) => i.source))];
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-10">
-      <PageHeader eyebrow="Startup and services" title="Make Windows start faster" />
-      <PreviewBanner>The list below is sample data. Toggles move on screen only and change nothing on your PC yet.</PreviewBanner>
-      <div className="card divide-y divide-white/[.06] !rounded-[20px] px-5">
-        {items.map((a, i) => (
-          <div key={a.name} className="flex items-center gap-4 py-4">
-            <div className="flex-1">
-              <div className="text-[15px] font-medium">{a.name}</div>
-              <div className="text-[12.5px] text-mute">{a.by}</div>
-            </div>
-            <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: "rgba(255,255,255,.15)", color: COLOR[a.impact] }}>{a.impact} impact</span>
-            <Toggle on={a.on} label={`Start ${a.name} with Windows`} onChange={(v) => setItems((l) => l.map((x, j) => (j === i ? { ...x, on: v } : x)))} />
+      <PageHeader eyebrow="Startup apps" title="Make Windows start faster" />
+      <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
+        Turn off what you do not need right after sign-in. Nothing is deleted: the program stays installed and you can switch it back on here. Undo all in Settings restores the original choices.
+      </p>
+      {items === null && <div className="text-sm text-mute">Reading your startup apps</div>}
+      {items?.length === 0 && <div className="card !rounded-[20px] px-6 py-8 text-sm text-mute">No startup apps were found.</div>}
+      {sources.map((src) => (
+        <section key={src} className="flex flex-col gap-3">
+          <h2 className="font-display text-[17px] font-semibold">{src}</h2>
+          <div className="card divide-y divide-white/[.06] !rounded-[20px] px-5">
+            {(items ?? []).filter((i) => i.source === src).map((i) => (
+              <div key={i.id} className="flex items-center gap-4 py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15px] font-medium">{i.name}</div>
+                  <div className="truncate text-[12.5px] text-mute" title={i.command}>{i.command}</div>
+                </div>
+                <Toggle on={i.enabled} disabled={busy === i.id} label={`Start ${i.name} with Windows`} onChange={(v) => set(i, v)} />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </section>
+      ))}
     </div>
   );
 }
