@@ -263,3 +263,74 @@ fn sensors_report_what_this_machine_has_without_crashing() {
     println!("cpu temp: {:?}", sensors::read_cpu_temp(&WinShell));
     println!("gpus: {:?}", sensors::read_gpus(&WinShell));
 }
+
+// ---------- scheduled tasks and services, on tasks and services we create ourselves ----------
+
+fn ps(script: &str) -> String {
+    let out = std::process::Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", script]).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn task_state(name: &str) -> String {
+    ps(&format!("(Get-ScheduledTask -TaskPath '\\AstralTest\\' -TaskName '{name}').State"))
+}
+
+#[test]
+fn scheduled_tasks_can_be_disabled_and_restored_for_real() {
+    ps("foreach ($n in 'On','Off') { Unregister-ScheduledTask -TaskPath '\\AstralTest\\' -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }");
+    ps("$a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit'; $t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddYears(1); \
+        Register-ScheduledTask -TaskPath '\\AstralTest\\' -TaskName 'On' -Action $a -Trigger $t | Out-Null; \
+        Register-ScheduledTask -TaskPath '\\AstralTest\\' -TaskName 'Off' -Action $a -Trigger $t | Out-Null; \
+        Disable-ScheduledTask -TaskPath '\\AstralTest\\' -TaskName 'Off' | Out-Null");
+    assert_eq!(task_state("On"), "Ready");
+    assert_eq!(task_state("Off"), "Disabled");
+
+    let json = r#"{ "categories": ["Privacy"], "tweaks": [ { "id": "astral-test", "title": "Astral test tasks", "sub": "s", "category": "Privacy", "kind": "tasks",
+        "tasks": [ "\\AstralTest\\On", "\\AstralTest\\Off", "\\AstralTest\\DoesNotExist" ] } ] }"#;
+    let mut eng = Engine::new(WinRegistry, WinShell, journal("tasks"), Catalogue::parse(json).unwrap());
+    let info = |e: &Engine<WinRegistry, WinShell>| e.list().unwrap().tweaks.remove(0);
+    assert!(info(&eng).implemented, "{:?}", info(&eng).unsupported_reason);
+    assert!(!info(&eng).applied);
+
+    eng.set("astral-test", true).expect("disable tasks");
+    assert_eq!(task_state("On"), "Disabled", "the task must really be disabled in Windows");
+    assert!(info(&eng).applied);
+
+    eng.set("astral-test", false).expect("enable tasks");
+    assert_eq!(task_state("On"), "Ready", "enabled before, so enabled again");
+    assert_eq!(task_state("Off"), "Disabled", "disabled by the user before Astral, so it stays disabled");
+
+    // And through "undo all", from the journal alone.
+    eng.set("astral-test", true).unwrap();
+    assert_eq!(eng.revert_all().unwrap(), vec!["astral-test".to_string()]);
+    assert_eq!(task_state("On"), "Ready");
+    assert_eq!(task_state("Off"), "Disabled");
+
+    ps("foreach ($n in 'On','Off') { Unregister-ScheduledTask -TaskPath '\\AstralTest\\' -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }");
+}
+
+#[test]
+fn a_real_service_can_be_disabled_stopped_and_restored() {
+    // A throwaway service that runs for a while, so stopping it is observable.
+    let name = "AstralTestSvc";
+    ps(&format!("sc.exe stop {name} | Out-Null; sc.exe delete {name} | Out-Null"));
+    let create = ps(&format!("sc.exe create {name} binPath= \"C:\\Windows\\System32\\svchost.exe\" start= demand | Out-String"));
+    println!("create: {create}");
+    let json = format!(r#"{{ "categories": ["Performance"], "tweaks": [ {{ "id": "astral-svc", "title": "Astral test service", "sub": "s", "category": "Performance", "kind": "service",
+        "services": [ {{ "name": "{name}", "start": "disabled", "default": "manual" }} ] }} ] }}"#);
+    let mut eng = Engine::new(WinRegistry, WinShell, journal("svc"), Catalogue::parse(&json).unwrap());
+    let start = || WinRegistry.read(Hive::Hklm, &format!("SYSTEM\\CurrentControlSet\\Services\\{name}"), "Start").unwrap();
+    assert_eq!(start(), Some(RawVal::Dword(3)));
+    assert!(eng.list().unwrap().tweaks[0].implemented);
+
+    eng.set("astral-svc", true).expect("disable service");
+    assert_eq!(start(), Some(RawVal::Dword(4)));
+    assert!(eng.list().unwrap().tweaks[0].applied);
+    assert!(ps(&format!("(Get-CimInstance Win32_Service -Filter \"Name='{name}'\").StartMode")).eq_ignore_ascii_case("Disabled"), "Windows itself must see it as disabled");
+
+    eng.set("astral-svc", false).expect("restore service");
+    assert_eq!(start(), Some(RawVal::Dword(3)));
+    assert!(ps(&format!("(Get-CimInstance Win32_Service -Filter \"Name='{name}'\").StartMode")).eq_ignore_ascii_case("Manual"));
+
+    ps(&format!("sc.exe delete {name} | Out-Null"));
+}
