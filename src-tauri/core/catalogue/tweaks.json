@@ -57,11 +57,43 @@
     {
       "id": "pause-services",
       "title": "Pause unused services",
-      "sub": "Frees memory and CPU time",
+      "sub": "Stops background services most PCs never use",
       "category": "Performance",
-      "kind": "planned",
+      "kind": "service",
       "advanced": true,
-      "tags": ["services", "memory"]
+      "tags": ["services", "memory"],
+      "services": [
+        { "name": "Fax", "start": "disabled", "default": "manual" },
+        { "name": "MapsBroker", "start": "disabled", "default": "automatic" },
+        { "name": "RetailDemo", "start": "disabled", "default": "manual" },
+        { "name": "WMPNetworkSvc", "start": "disabled", "default": "manual" }
+      ]
+    },
+    {
+      "id": "telemetry-tasks",
+      "title": "Turn off telemetry tasks",
+      "sub": "Stops scheduled tasks that collect usage data",
+      "category": "Privacy",
+      "kind": "tasks",
+      "tags": ["telemetry", "tasks"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
+        "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip"
+      ]
+    },
+    {
+      "id": "hibernation",
+      "title": "Turn off hibernation",
+      "sub": "Frees disk space equal to part of your RAM",
+      "category": "Performance",
+      "kind": "command",
+      "note": "This also turns off Fast Startup.",
+      "tags": ["disk", "hibernate"],
+      "on": [ { "program": "powercfg", "args": ["/hibernate", "off"] } ],
+      "off": [ { "program": "powercfg", "args": ["/hibernate", "on"] } ],
+      "state": { "reg": { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "HibernateEnabled", "value": { "dword": 0 } } }
     },
     {
       "id": "menu-delay",

@@ -5,6 +5,9 @@ All tweaks live in `src-tauri/core/catalogue/tweaks.json`. The app reads this fi
 ## Kinds
 - `registry`: an on/off switch. Lists registry operations with an `on` value, an optional `default`, and a type (`Dword`, `Str`, `Qword`, `Binary` as hex like `"90 12 03 80"`).
 - `choice`: several options, each with its own operations. One option is the Windows default (`baseline`).
+- `service`: sets the start type of Windows services (`automatic`, `manual`, `disabled`) and stops them when disabled. Services that do not exist on a PC are skipped, and Astral never creates one. Undo restores the saved start type and starts the service again if it was automatic.
+- `tasks`: disables scheduled tasks, written as full paths like `\\Microsoft\\Windows\\Folder\\Name`. Undo only re-enables tasks that were enabled before.
+- `command`: runs `on` steps, and **requires** `off` steps as the way back plus a `state` that tells Astral whether it is on. Prefer a registry `state`, because command output changes with the Windows language. Steps run without a shell, and only these programs are allowed: powercfg, bcdedit, netsh, fsutil, sc, net, wevtutil, ipconfig, dism, w32tm, lodctr. If the setting was already on before Astral, Astral does nothing and will not undo it later.
 - `power`: the Ultimate Performance power plan (only one allowed).
 - `planned`: shown as "Coming soon", changes nothing.
 
@@ -13,6 +16,8 @@ All tweaks live in `src-tauri/core/catalogue/tweaks.json`. The app reads this fi
 2. Every title is unique (ignoring case, spacing and punctuation).
 3. No two tweaks may write the same registry value (hive, key and name, ignoring case). Options inside one `choice` may share a target.
 4. Categories, and option ids and labels inside a choice, are unique.
-5. Unknown fields are rejected, so typos do not silently do nothing.
+5. A service, a scheduled task or a command can belong to one tweak only. Services count as registry targets, so a service tweak and a registry tweak cannot change the same service.
+6. `min_build` and `max_build` (optional) limit a tweak to Windows builds, for example `"min_build": 26100` for 24H2 and newer. Windows 11 builds: 22000 (21H2), 22621 (22H2), 22631 (23H2), 26100 (24H2), 26200 (25H2). On other builds the tweak is shown switched off with the reason.
+7. Unknown fields are rejected, so typos do not silently do nothing.
 
 All problems are reported together, so one run shows everything to fix.

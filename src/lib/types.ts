@@ -21,6 +21,8 @@ export interface TweakInfo {
   /** Choices: the option that equals the Windows default. */
   baseline: string | null;
   implemented: boolean;
+  /** Why a tweak that exists cannot be used on this PC, for example a Windows version limit. */
+  unsupported_reason: string | null;
   /** On for toggles; for choices, set to something other than the default. */
   applied: boolean;
 }

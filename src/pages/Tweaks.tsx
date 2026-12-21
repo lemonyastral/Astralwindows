@@ -246,6 +246,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
       <div className="min-w-0 flex-1">
         <div className="text-[15px] font-medium">{t.title}</div>
         <div className="mt-[3px] text-[13px] leading-snug text-mute">{t.sub}</div>
+        {t.unsupported_reason && <div className="mt-1.5 text-[12.5px] leading-snug text-amber">{t.unsupported_reason}</div>}
         {t.kind === "choice" && (
           <div role="radiogroup" aria-label={t.title} className="mt-2.5 inline-flex flex-wrap rounded-lg border border-white/10 bg-white/[.03] p-[3px]">
             {t.options.map((o) => {
@@ -255,7 +256,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
                   key={o.id}
                   role="radio"
                   aria-checked={sel}
-                  disabled={busy}
+                  disabled={busy || soon}
                   onClick={() => onWant(o.id)}
                   className="rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors"
                   style={{ background: sel ? "rgba(157,176,255,.2)" : "transparent", color: sel ? "#e3e8ff" : "var(--color-mute)" }}
@@ -268,7 +269,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
         )}
         <div className="mt-[9px] flex flex-wrap items-center gap-2">
           {soon ? (
-            <span className="rounded-full border border-white/20 px-[9px] py-[3px] text-[11px] text-mute">Coming soon</span>
+            <span className="rounded-full border border-white/20 px-[9px] py-[3px] text-[11px] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
           ) : (
             <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(157,176,255,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
               {t.advanced ? "Advanced" : "Safe"}
@@ -279,7 +280,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
           )}
         </div>
       </div>
-      {t.kind === "toggle" && <Toggle on={want === true} label={t.title} disabled={busy} onChange={onWant} />}
+      {t.kind === "toggle" && <Toggle on={want === true} label={t.title} disabled={busy || soon} onChange={onWant} />}
       {t.kind === "planned" && <Toggle on={false} label={t.title} disabled onChange={() => {}} />}
     </div>
   );

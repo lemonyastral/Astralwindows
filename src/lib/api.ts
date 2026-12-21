@@ -39,7 +39,7 @@ const mk = (id: string, title: string, sub: string, category: string, advanced: 
   return {
     id, title, sub, category, advanced, requires, note: null, tags: [], kind,
     options: c?.options ?? [], selected: c?.baseline ?? null, baseline: c?.baseline ?? null,
-    implemented: kind !== "planned", applied: false,
+    implemented: kind !== "planned", unsupported_reason: null, applied: false,
   };
 };
 const demoTweaks: TweakInfo[] = [
@@ -67,6 +67,8 @@ const demoIssues: RegIssue[] = [
 ];
 let demoBackups: BackupInfo[] = [];
 let demoTick = 0;
+// One tweak that this "PC" cannot use, to show how the interface explains it.
+demoTweaks[4] = { ...demoTweaks[4], kind: "toggle", implemented: false, unsupported_reason: "Needs Windows 11 24H2 (build 26100) or newer. This PC has Windows 11 23H2 (build 22631)." };
 let demoGame = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const demoListing = (): Listing => ({ categories: CATS, tweaks: demoTweaks.map((t) => ({ ...t })) });

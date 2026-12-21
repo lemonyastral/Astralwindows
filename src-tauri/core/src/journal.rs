@@ -3,7 +3,7 @@
 
 use crate::types::{Hive, RawVal};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +30,13 @@ pub struct GameModeSaved {
     pub power_by_game: bool,
 }
 
+/// A scheduled task and whether it was enabled before Astral disabled it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedTask {
+    pub task: String,
+    pub was_enabled: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Journal {
     #[serde(default)]
@@ -38,6 +45,11 @@ pub struct Journal {
     pub power: Option<PowerSaved>,
     #[serde(default)]
     pub game_mode: Option<GameModeSaved>,
+    #[serde(default)]
+    pub tasks: BTreeMap<String, Vec<SavedTask>>,
+    /// Command tweaks Astral turned on itself, so "undo all" knows which `off` steps to run.
+    #[serde(default)]
+    pub commands: BTreeSet<String>,
 }
 
 impl Journal {

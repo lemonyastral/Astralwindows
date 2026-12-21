@@ -3,7 +3,7 @@
 #![cfg(windows)]
 
 use astral_core::real::{WinRegistry, WinShell};
-use astral_core::tweaks::{Action, Catalogue, RegOp};
+use astral_core::tweaks::{service_ops, Action, Catalogue, RegOp};
 use astral_core::{Engine, Hive, RawVal, Registry};
 use std::path::PathBuf;
 
@@ -23,6 +23,7 @@ fn all_ops(cat: &Catalogue) -> Vec<RegOp> {
         match &t.action {
             Action::Registry(ops) => v.extend(ops.iter().cloned()),
             Action::Choice(opts) => opts.iter().for_each(|o| v.extend(o.ops.iter().cloned())),
+            Action::Service(defs) => v.extend(service_ops(defs)),
             _ => {}
         }
     }
@@ -61,6 +62,23 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
                         assert_eq!(effective.as_ref(), Some(&op.value), "{}/{}: {} wrong", t.id, o.id, op.name);
                     }
                 }
+            }
+            Action::Service(_) | Action::Tasks(_) | Action::Command(_) => {
+                let info = eng.list().unwrap().tweaks.into_iter().find(|x| x.id == t.id).unwrap();
+                if !info.implemented {
+                    println!("{}: skipped on this PC: {:?}", t.id, info.unsupported_reason);
+                    continue;
+                }
+                if info.applied {
+                    // Already on before Astral touched it: switching it off would change the machine for good.
+                    println!("{}: already on, left alone", t.id);
+                    continue;
+                }
+                eng.set(&t.id, true).unwrap_or_else(|e| panic!("{}: apply failed: {e}", t.id));
+                assert!(eng.list().unwrap().tweaks.into_iter().find(|x| x.id == t.id).unwrap().applied, "{}: should report as applied", t.id);
+                println!("{}: applied", t.id);
+                eng.set(&t.id, false).unwrap_or_else(|e| panic!("{}: undo failed: {e}", t.id));
+                assert!(!eng.list().unwrap().tweaks.into_iter().find(|x| x.id == t.id).unwrap().applied, "{}: should be off after undo", t.id);
             }
             _ => {}
         }

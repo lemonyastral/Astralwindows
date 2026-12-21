@@ -30,6 +30,92 @@ pub struct ChoiceOption {
     pub ops: Vec<RegOp>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawService {
+    name: String,
+    /// What the tweak sets: "disabled", "manual" or "automatic".
+    start: String,
+    /// What Windows uses by default.
+    default: String,
+}
+
+/// One Windows service whose start type the tweak changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceDef {
+    pub name: String,
+    /// Registry number: 2 automatic, 3 manual, 4 disabled.
+    pub start: u32,
+    pub default: u32,
+}
+
+/// One command to run. Never goes through a shell, so nothing in `args` can be misread as extra commands.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawStateReg {
+    hive: Hive,
+    key: String,
+    name: String,
+    value: RawVal,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawStateOutput {
+    program: String,
+    #[serde(default)]
+    args: Vec<String>,
+    contains: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawState {
+    reg: Option<RawStateReg>,
+    output: Option<RawStateOutput>,
+}
+
+/// How to tell whether a command tweak is currently on. A registry value is best: it does not depend on Windows' language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StateCheck {
+    Reg { hive: Hive, key: String, name: String, value: RawVal },
+    Output { step: Step, contains: String },
+}
+
+#[derive(Clone, Debug)]
+pub struct CommandDef {
+    pub on: Vec<Step>,
+    /// Required: a command tweak without a way back is not allowed.
+    pub off: Vec<Step>,
+    pub state: StateCheck,
+}
+
+/// Programs a command tweak may run. No shells, no scripting hosts, no `reg`.
+pub const ALLOWED_PROGRAMS: &[&str] = &["powercfg", "bcdedit", "netsh", "fsutil", "sc", "net", "wevtutil", "ipconfig", "dism", "w32tm", "lodctr"];
+
+pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
+
+/// The registry values behind a set of services, so services use the same journal, undo and duplicate rules as any registry tweak.
+pub fn service_ops(defs: &[ServiceDef]) -> Vec<RegOp> {
+    defs.iter()
+        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)) })
+        .collect()
+}
+
+/// `SYSTEM\CurrentControlSet\Services\Name` and `Start` mean a service. Returns the name.
+pub fn service_of(hive: Hive, key: &str, name: &str) -> Option<String> {
+    let rest = key.strip_prefix(&format!("{SERVICES_KEY}\\"))?;
+    (hive == Hive::Hklm && name == "Start" && !rest.contains('\\')).then(|| rest.to_string())
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Requires {
@@ -59,6 +145,21 @@ struct RawTweak {
     ops: Vec<RegOp>,
     #[serde(default)]
     options: Vec<ChoiceOption>,
+    #[serde(default)]
+    services: Vec<RawService>,
+    #[serde(default)]
+    tasks: Vec<String>,
+    #[serde(default)]
+    on: Vec<Step>,
+    #[serde(default)]
+    off: Vec<Step>,
+    #[serde(default)]
+    state: Option<RawState>,
+    /// Oldest Windows build the tweak works on, for example 26100 for 24H2.
+    #[serde(default)]
+    min_build: Option<u32>,
+    #[serde(default)]
+    max_build: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -73,6 +174,11 @@ pub enum Action {
     Registry(Vec<RegOp>),
     Choice(Vec<ChoiceOption>),
     PowerPlan,
+    /// Start types of Windows services.
+    Service(Vec<ServiceDef>),
+    /// Scheduled tasks to disable, written as full paths like `\\Microsoft\\Windows\\X\\Name`.
+    Tasks(Vec<String>),
+    Command(CommandDef),
     /// Listed in the interface but not built yet.
     Planned,
 }
@@ -87,6 +193,8 @@ pub struct TweakDef {
     pub requires: Requires,
     pub note: Option<String>,
     pub tags: Vec<String>,
+    pub min_build: Option<u32>,
+    pub max_build: Option<u32>,
     pub action: Action,
 }
 
@@ -128,6 +236,8 @@ impl Catalogue {
         let mut titles: BTreeMap<String, String> = BTreeMap::new();
         let mut targets: BTreeMap<String, String> = BTreeMap::new();
         let mut power_owner: Option<String> = None;
+        let mut task_owner: BTreeMap<String, String> = BTreeMap::new();
+        let mut cmd_owner: BTreeMap<String, String> = BTreeMap::new();
         let mut tweaks = Vec::new();
 
         for (i, t) in raw.tweaks.into_iter().enumerate() {
@@ -219,14 +329,110 @@ impl Catalogue {
                     }
                     Action::PowerPlan
                 }
+                "service" => {
+                    if t.services.is_empty() {
+                        errors.push(format!("{label}: a service tweak needs at least one service."));
+                    }
+                    let start_of = |text: &str| match text.to_lowercase().as_str() {
+                        "automatic" => Some(2u32),
+                        "manual" => Some(3),
+                        "disabled" => Some(4),
+                        _ => None,
+                    };
+                    let mut defs = Vec::new();
+                    for sv in &t.services {
+                        if sv.name.is_empty() || !sv.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.') {
+                            errors.push(format!("{label}: service name \"{}\" may only use letters, digits, dots, dashes and underscores.", sv.name));
+                            continue;
+                        }
+                        match (start_of(&sv.start), start_of(&sv.default)) {
+                            (Some(a), Some(b)) if a == b => errors.push(format!("{label}: service {} would be set to what it already is by default.", sv.name)),
+                            (Some(a), Some(b)) => defs.push(ServiceDef { name: sv.name.clone(), start: a, default: b }),
+                            _ => errors.push(format!("{label}: service {} needs start and default of automatic, manual or disabled.", sv.name)),
+                        }
+                    }
+                    for op in service_ops(&defs) {
+                        // Duplicate services, inside this tweak or between tweaks, are caught as duplicate registry targets.
+                        note_op(&op, &mut errors, &mut own, false);
+                    }
+                    Action::Service(defs)
+                }
+                "tasks" => {
+                    if t.tasks.is_empty() {
+                        errors.push(format!("{label}: a tasks tweak needs at least one task."));
+                    }
+                    let mut mine = BTreeSet::new();
+                    for task in &t.tasks {
+                        let bad = task.chars().any(|c| c.is_control() || "'\"$`|;<>".contains(c));
+                        if !task.starts_with('\\') || task.ends_with('\\') || task.matches('\\').count() < 1 || bad {
+                            errors.push(format!("{label}: task \"{task}\" must be a full path like \\Microsoft\\Windows\\Folder\\Name without quotes or symbols."));
+                            continue;
+                        }
+                        let key = task.to_lowercase();
+                        if !mine.insert(key.clone()) {
+                            errors.push(format!("{label}: lists task {task} twice."));
+                        } else if let Some(other) = task_owner.insert(key, t.id.clone()) {
+                            errors.push(format!("Duplicate task {task}: used by both \"{other}\" and \"{}\".", t.id));
+                        }
+                    }
+                    Action::Tasks(t.tasks)
+                }
+                "command" => {
+                    let program_ok = |p: &str| ALLOWED_PROGRAMS.contains(&p.to_lowercase().trim_end_matches(".exe"));
+                    if t.on.is_empty() || t.off.is_empty() {
+                        errors.push(format!("{label}: a command tweak needs both \"on\" and \"off\" steps. A way back is required."));
+                    }
+                    for st in t.on.iter().chain(t.off.iter()) {
+                        if !program_ok(&st.program) {
+                            errors.push(format!("{label}: program \"{}\" is not allowed (allowed: {}).", st.program, ALLOWED_PROGRAMS.join(", ")));
+                        }
+                    }
+                    if !t.ops.is_empty() || !t.options.is_empty() {
+                        errors.push(format!("{label}: a command tweak cannot also have ops or options."));
+                    }
+                    let state = match t.state {
+                        Some(RawState { reg: Some(r), output: None }) => Some(StateCheck::Reg { hive: r.hive, key: r.key, name: r.name, value: r.value }),
+                        Some(RawState { reg: None, output: Some(o) }) => {
+                            if !program_ok(&o.program) || o.contains.trim().is_empty() {
+                                errors.push(format!("{label}: the state check needs an allowed program and a non-empty \"contains\"."));
+                            }
+                            Some(StateCheck::Output { step: Step { program: o.program, args: o.args }, contains: o.contains })
+                        }
+                        _ => {
+                            errors.push(format!("{label}: a command tweak needs a \"state\" with exactly one of \"reg\" or \"output\", so Astral can tell if it is on."));
+                            None
+                        }
+                    };
+                    let fingerprint = t.on.iter().map(|s| format!("{} {}", s.program.to_lowercase().trim_end_matches(".exe"), s.args.join(" ").to_lowercase())).collect::<Vec<_>>().join(" && ");
+                    if !fingerprint.is_empty() {
+                        if let Some(other) = cmd_owner.insert(fingerprint.clone(), t.id.clone()) {
+                            errors.push(format!("Duplicate command \"{fingerprint}\": used by both \"{other}\" and \"{}\".", t.id));
+                        }
+                    }
+                    match state {
+                        Some(state) => Action::Command(CommandDef { on: t.on, off: t.off, state }),
+                        None => Action::Planned,
+                    }
+                }
                 "planned" => Action::Planned,
                 other => {
-                    errors.push(format!("{label}: unknown kind \"{other}\" (use registry, choice, power or planned)."));
+                    errors.push(format!("{label}: unknown kind \"{other}\" (use registry, choice, service, tasks, command, power or planned)."));
                     Action::Planned
                 }
             };
 
-            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, action });
+            for b in [t.min_build, t.max_build].into_iter().flatten() {
+                if !(22000..=99999).contains(&b) {
+                    errors.push(format!("{label}: build {b} is not a Windows 11 build (they start at 22000)."));
+                }
+            }
+            if let (Some(a), Some(b)) = (t.min_build, t.max_build) {
+                if a > b {
+                    errors.push(format!("{label}: min_build {a} is higher than max_build {b}."));
+                }
+            }
+
+            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, action });
         }
 
         if errors.is_empty() {
@@ -358,5 +564,117 @@ mod tests {
         assert_eq!(v, RawVal::Dword(1));
         let h: Hive = serde_json::from_str(r#""Hkcu""#).unwrap();
         assert_eq!(h, Hive::Hkcu);
+    }
+
+    fn svc(id: &str, title: &str, names: &[&str]) -> String {
+        let list: Vec<String> = names.iter().map(|n| format!(r#"{{ "name": "{n}", "start": "disabled", "default": "manual" }}"#)).collect();
+        format!(r#"{{ "id": "{id}", "title": "{title}", "sub": "s", "category": "Privacy", "kind": "service", "services": [ {} ] }}"#, list.join(","))
+    }
+    fn tasks(id: &str, title: &str, paths: &[&str]) -> String {
+        let list: Vec<String> = paths.iter().map(|p| format!("\"{}\"", p.replace('\\', "\\\\"))).collect();
+        format!(r#"{{ "id": "{id}", "title": "{title}", "sub": "s", "category": "Privacy", "kind": "tasks", "tasks": [ {} ] }}"#, list.join(","))
+    }
+    fn cmd(id: &str, title: &str, on: &str, off: &str, extra: &str) -> String {
+        format!(
+            r#"{{ "id": "{id}", "title": "{title}", "sub": "s", "category": "Privacy", "kind": "command",
+               "on": [ {on} ], "off": [ {off} ],
+               "state": {{ "reg": {{ "hive": "HKLM", "key": "SOFTWARE\\X", "name": "{id}", "value": {{ "dword": 1 }} }} }} {extra} }}"#
+        )
+    }
+    const POWER_ON: &str = r#"{ "program": "powercfg", "args": ["/hibernate", "off"] }"#;
+    const POWER_OFF: &str = r#"{ "program": "powercfg", "args": ["/hibernate", "on"] }"#;
+
+    #[test]
+    fn valid_service_task_and_command_tweaks_parse() {
+        let text = one(&[svc("a", "A", &["Fax"]), tasks("b", "B", &["\\Microsoft\\Windows\\X\\Y"]), cmd("c", "C", POWER_ON, POWER_OFF, "")].join(","));
+        let c = Catalogue::parse(&text).unwrap();
+        assert_eq!(c.tweaks.len(), 3);
+        assert!(matches!(c.tweaks[0].action, Action::Service(_)));
+    }
+
+    #[test]
+    fn same_service_in_two_tweaks_is_a_duplicate() {
+        let e = errors(&one(&[svc("a", "A", &["Fax"]), svc("b", "B", &["fax"])].join(",")));
+        assert!(e.contains("Duplicate target"), "{e}");
+    }
+
+    #[test]
+    fn same_service_twice_in_one_tweak_is_an_error() {
+        assert!(errors(&one(&svc("a", "A", &["Fax", "Fax"]))).contains("twice"));
+    }
+
+    #[test]
+    fn service_that_is_a_registry_tweak_target_too_is_a_duplicate() {
+        let r = r#"{ "id": "r", "title": "R", "sub": "s", "category": "Privacy", "kind": "registry",
+              "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\Fax", "name": "Start", "value": { "dword": 4 } } ] }"#;
+        assert!(errors(&one(&[svc("a", "A", &["Fax"]), r.to_string()].join(","))).contains("Duplicate target"));
+    }
+
+    #[test]
+    fn bad_service_definitions_are_rejected() {
+        assert!(errors(&one(&svc("a", "A", &["bad name"]))).contains("may only use"));
+        let same = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Privacy", "kind": "service", "services": [ { "name": "X", "start": "manual", "default": "manual" } ] }"#;
+        assert!(errors(&one(same)).contains("already is"));
+        let odd = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Privacy", "kind": "service", "services": [ { "name": "X", "start": "sometimes", "default": "manual" } ] }"#;
+        assert!(errors(&one(odd)).contains("automatic, manual or disabled"));
+    }
+
+    #[test]
+    fn same_task_in_two_tweaks_is_a_duplicate_ignoring_case() {
+        let e = errors(&one(&[tasks("a", "A", &["\\M\\W\\Task"]), tasks("b", "B", &["\\m\\w\\TASK"])].join(",")));
+        assert!(e.contains("Duplicate task"), "{e}");
+    }
+
+    #[test]
+    fn task_paths_must_be_plain_full_paths() {
+        for bad in ["Relative\\Task", "\\Folder\\", "\\A\\B'; calc; '", "\\A\\$x"] {
+            assert!(errors(&one(&tasks("a", "A", &[bad]))).contains("full path"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn same_command_in_two_tweaks_is_a_duplicate() {
+        let e = errors(&one(&[cmd("a", "A", POWER_ON, POWER_OFF, ""), cmd("b", "B", POWER_ON, POWER_OFF, "")].join(",")));
+        assert!(e.contains("Duplicate command"), "{e}");
+    }
+
+    #[test]
+    fn commands_need_a_way_back_and_an_allowed_program() {
+        assert!(errors(&one(&cmd("a", "A", POWER_ON, "", ""))).contains("way back"));
+        let shell = r#"{ "program": "cmd", "args": ["/c", "del", "x"] }"#;
+        assert!(errors(&one(&cmd("a", "A", shell, POWER_OFF, ""))).contains("not allowed"));
+        let ps = r#"{ "program": "powershell", "args": ["-c", "x"] }"#;
+        assert!(errors(&one(&cmd("a", "A", POWER_ON, ps, ""))).contains("not allowed"));
+        let reg = r#"{ "program": "reg.exe", "args": ["delete", "HKLM"] }"#;
+        assert!(errors(&one(&cmd("a", "A", reg, POWER_OFF, ""))).contains("not allowed"));
+    }
+
+    #[test]
+    fn command_needs_exactly_one_state_check() {
+        let none = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Privacy", "kind": "command", "on": [ {"program": "powercfg"} ], "off": [ {"program": "powercfg"} ] }"#;
+        assert!(errors(&one(none)).contains("state"));
+    }
+
+    #[test]
+    fn build_limits_are_checked() {
+        let base = |extra: &str| format!(r#"{{ "id": "a", "title": "A", "sub": "s", "category": "Privacy", "kind": "planned" {extra} }}"#);
+        assert!(Catalogue::parse(&one(&base(r#", "min_build": 26100, "max_build": 26200"#))).is_ok());
+        assert!(errors(&one(&base(r#", "min_build": 19045"#))).contains("not a Windows 11 build"));
+        assert!(errors(&one(&base(r#", "min_build": 26200, "max_build": 26100"#))).contains("higher than"));
+    }
+
+    #[test]
+    fn unknown_fields_in_new_kinds_are_rejected() {
+        let typo = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Privacy", "kind": "service", "services": [ { "name": "X", "start": "disabled", "default": "manual", "stat": 1 } ] }"#;
+        assert!(errors(&one(typo)).contains("unknown field"));
+    }
+
+    #[test]
+    fn service_helpers_round_trip() {
+        let defs = [ServiceDef { name: "Fax".into(), start: 4, default: 3 }];
+        let op = &service_ops(&defs)[0];
+        assert_eq!(service_of(op.hive, &op.key, &op.name), Some("Fax".to_string()));
+        assert_eq!(service_of(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Services\\Fax\\Parameters", "Start"), None);
+        assert_eq!(service_of(Hive::Hkcu, &op.key, "Start"), None);
     }
 }

@@ -1,9 +1,11 @@
-use crate::journal::{GameModeSaved, Journal, PowerSaved, Saved};
-use crate::tweaks::{Action, Catalogue, RegOp, Requires, TweakDef};
+use crate::journal::{GameModeSaved, Journal, PowerSaved, Saved, SavedTask};
+use crate::tweaks::{service_of, service_ops, Action, Catalogue, CommandDef, RegOp, Requires, StateCheck, Step, TweakDef, SERVICES_KEY};
 use crate::types::{RawVal, Registry, Shell};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 const ULTIMATE_TEMPLATE: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
 const HIGH_PERFORMANCE: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
@@ -32,7 +34,10 @@ pub struct TweakInfo {
     pub selected: Option<String>,
     /// For choices: the option that equals the Windows default.
     pub baseline: Option<String>,
+    /// False for planned tweaks and for tweaks this PC cannot use (see `unsupported_reason`).
     pub implemented: bool,
+    /// Why a tweak that exists is switched off on this PC, in plain words.
+    pub unsupported_reason: Option<String>,
     /// On for toggles; for choices, true when set to something other than the default.
     pub applied: bool,
 }
@@ -54,6 +59,75 @@ pub struct Engine<R: Registry, S: Shell> {
     sh: S,
     journal_path: PathBuf,
     cat: Catalogue,
+    /// Windows build number of this PC, when it could be read.
+    build: Option<u32>,
+    /// Scheduled task states are slow to read, so they are kept for a few seconds and dropped after every task change.
+    task_cache: RefCell<Option<(Instant, BTreeMap<String, bool>)>>,
+}
+
+const TASK_CACHE_SECONDS: u64 = 10;
+
+/// Friendly names for the Windows 11 builds people know.
+pub fn build_name(build: u32) -> String {
+    let name = match build {
+        22000 => Some("21H2"),
+        22621 => Some("22H2"),
+        22631 => Some("23H2"),
+        26100 => Some("24H2"),
+        26200 => Some("25H2"),
+        _ => None,
+    };
+    match name {
+        Some(n) => format!("Windows 11 {n} (build {build})"),
+        None => format!("Windows build {build}"),
+    }
+}
+
+fn ps_quote(text: &str) -> String {
+    text.replace('\'', "''")
+}
+
+/// `\Microsoft\Windows\Folder\Name` becomes (`\Microsoft\Windows\Folder\`, `Name`).
+fn split_task(path: &str) -> (String, String) {
+    match path.rsplit_once('\\') {
+        Some((dir, name)) => (format!("{dir}\\"), name.to_string()),
+        None => ("\\".to_string(), path.to_string()),
+    }
+}
+
+fn task_list(tasks: &[String]) -> String {
+    tasks
+        .iter()
+        .map(|t| {
+            let (d, n) = split_task(t);
+            format!("@('{}','{}')", ps_quote(&d), ps_quote(&n))
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// PowerShell that prints `TASK|<path>|<State>` for each task that exists.
+pub fn task_query_script(tasks: &[String]) -> String {
+    format!(
+        "$ErrorActionPreference='SilentlyContinue'; foreach ($t in @({})) {{ $x = Get-ScheduledTask -TaskPath $t[0] -TaskName $t[1]; if ($x) {{ 'TASK|' + $t[0] + $t[1] + '|' + $x.State }} }}",
+        task_list(tasks)
+    )
+}
+
+pub fn task_set_script(tasks: &[String], enable: bool) -> String {
+    let verb = if enable { "Enable" } else { "Disable" };
+    format!("$ErrorActionPreference='Stop'; foreach ($t in @({})) {{ {verb}-ScheduledTask -TaskPath $t[0] -TaskName $t[1] | Out-Null }}", task_list(tasks))
+}
+
+/// Reads the output of [`task_query_script`]. A task is enabled unless Windows says Disabled.
+pub fn parse_task_states(text: &str) -> BTreeMap<String, bool> {
+    text.lines()
+        .filter_map(|l| {
+            let rest = l.trim().strip_prefix("TASK|")?;
+            let (path, state) = rest.rsplit_once('|')?;
+            Some((path.to_string(), !state.trim().eq_ignore_ascii_case("disabled")))
+        })
+        .collect()
 }
 
 /// Finds the first GUID in text. Works in any Windows language because it ignores the words around it.
@@ -70,26 +144,65 @@ fn target_key(op: &RegOp) -> String {
     format!("{}\\{}\\{}", op.hive.short(), op.key, op.name).to_lowercase()
 }
 
-/// Every distinct registry target a tweak touches, first occurrence wins.
-fn union_ops(def: &TweakDef) -> Vec<&RegOp> {
+fn dedupe(all: Vec<RegOp>) -> Vec<RegOp> {
     let mut seen = BTreeSet::new();
-    let mut out = Vec::new();
-    let all: Vec<&RegOp> = match &def.action {
-        Action::Registry(ops) => ops.iter().collect(),
-        Action::Choice(options) => options.iter().flat_map(|o| o.ops.iter()).collect(),
-        _ => Vec::new(),
-    };
-    for op in all {
-        if seen.insert(target_key(op)) {
-            out.push(op);
-        }
-    }
-    out
+    all.into_iter().filter(|op| seen.insert(target_key(op))).collect()
 }
 
 impl<R: Registry, S: Shell> Engine<R, S> {
     pub fn new(reg: R, sh: S, journal_path: PathBuf, cat: Catalogue) -> Self {
-        Engine { reg, sh, journal_path, cat }
+        let build = reg
+            .read(crate::types::Hive::Hklm, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber")
+            .ok()
+            .flatten()
+            .and_then(|v| match v {
+                RawVal::Str(t) => t.trim().parse().ok(),
+                _ => None,
+            });
+        Engine { reg, sh, journal_path, cat, build, task_cache: RefCell::new(None) }
+    }
+
+    /// Overrides the detected Windows build. For tests.
+    pub fn with_build(mut self, build: Option<u32>) -> Self {
+        self.build = build;
+        self
+    }
+
+    /// The registry values a tweak changes on THIS PC. Services this PC does not have are left out.
+    fn ops_of(&self, t: &TweakDef) -> Vec<RegOp> {
+        match &t.action {
+            Action::Registry(ops) => dedupe(ops.clone()),
+            Action::Service(defs) => {
+                let present: Vec<_> = defs.iter().filter(|d| self.service_exists(&d.name)).cloned().collect();
+                service_ops(&present)
+            }
+            Action::Choice(options) => dedupe(options.iter().flat_map(|o| o.ops.iter().cloned()).collect()),
+            _ => Vec::new(),
+        }
+    }
+
+    fn service_exists(&self, name: &str) -> bool {
+        matches!(self.reg.read(crate::types::Hive::Hklm, &format!("{SERVICES_KEY}\\{name}"), "Type"), Ok(Some(_)))
+    }
+
+    /// Why this PC cannot use the tweak, or `None` when it can.
+    fn unsupported(&self, t: &TweakDef, tasks: Option<&BTreeMap<String, bool>>) -> Option<String> {
+        if let Some(cur) = self.build {
+            if let Some(min) = t.min_build.filter(|m| cur < *m) {
+                return Some(format!("Needs {} or newer. This PC has {}.", build_name(min), build_name(cur)));
+            }
+            if let Some(max) = t.max_build.filter(|m| cur > *m) {
+                return Some(format!("Only for {} or older. This PC has {}.", build_name(max), build_name(cur)));
+            }
+        }
+        match &t.action {
+            Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
+            Action::Tasks(list) => match tasks {
+                Some(states) if !list.iter().any(|p| states.contains_key(p)) => Some("This PC does not have the scheduled tasks this tweak changes.".to_string()),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     fn load(&self) -> Result<Journal, String> {
@@ -109,7 +222,8 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     pub fn list(&self) -> Result<Listing, String> {
         let j = self.load()?;
         let active = self.active_scheme().ok();
-        let tweaks = self.cat.tweaks.iter().map(|t| self.info(t, &j, active.as_deref())).collect();
+        let tasks = self.task_states();
+        let tweaks = self.cat.tweaks.iter().map(|t| self.info(t, &j, active.as_deref(), tasks.as_ref())).collect();
         Ok(Listing { categories: self.cat.categories.clone(), tweaks })
     }
 
@@ -126,7 +240,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         !ops.is_empty() && ops.iter().all(|op| self.effective(op).as_ref() == Some(&op.value))
     }
 
-    fn info(&self, t: &TweakDef, j: &Journal, active: Option<&str>) -> TweakInfo {
+    fn info(&self, t: &TweakDef, j: &Journal, active: Option<&str>, tasks: Option<&BTreeMap<String, bool>>) -> TweakInfo {
         let mut info = TweakInfo {
             id: t.id.clone(),
             title: t.title.clone(),
@@ -141,10 +255,23 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             selected: None,
             baseline: None,
             implemented: !matches!(t.action, Action::Planned),
+            unsupported_reason: None,
             applied: false,
         };
+        if let Some(reason) = self.unsupported(t, tasks) {
+            info.implemented = false;
+            info.unsupported_reason = Some(reason);
+        }
         match &t.action {
             Action::Registry(ops) => info.applied = self.ops_match(ops),
+            Action::Service(_) => info.applied = self.ops_match(&self.ops_of(t)),
+            Action::Tasks(list) => {
+                info.applied = tasks.map(|states| {
+                    let present: Vec<_> = list.iter().filter_map(|p| states.get(p)).collect();
+                    !present.is_empty() && present.iter().all(|enabled| !**enabled)
+                }).unwrap_or(false);
+            }
+            Action::Command(c) => info.applied = self.command_on(c),
             Action::PowerPlan => {
                 info.applied = matches!((&j.power, active), (Some(p), Some(a)) if p.activated == a);
             }
@@ -167,9 +294,20 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     pub fn set(&mut self, id: &str, enabled: bool) -> Result<(), String> {
         let t = self.def(id)?;
+        if let Some(why) = self.unsupported(&t, self.task_states().as_ref()) {
+            return Err(format!("\"{}\" is not available on this PC. {why}", t.title));
+        }
         match (&t.action, enabled) {
             (Action::Registry(ops), true) => self.apply_ops(&t, ops),
-            (Action::Registry(_), false) => self.revert_tweak(&t),
+            (Action::Registry(_) | Action::Service(_), false) => self.revert_tweak(&t),
+            (Action::Service(_), true) => {
+                let ops = self.ops_of(&t);
+                self.apply_ops(&t, &ops)
+            }
+            (Action::Tasks(list), true) => self.apply_tasks(&t, list),
+            (Action::Tasks(list), false) => self.revert_tasks(&t, list),
+            (Action::Command(c), true) => self.apply_command(&t, c),
+            (Action::Command(c), false) => self.revert_command(&t, c),
             (Action::PowerPlan, true) => self.apply_power(),
             (Action::PowerPlan, false) => self.revert_power(),
             (Action::Choice(_), _) => Err(format!("\"{}\" is a choice. Pick one of its options.", t.title)),
@@ -179,6 +317,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     pub fn set_choice(&mut self, id: &str, option: &str) -> Result<(), String> {
         let t = self.def(id)?;
+        if let Some(why) = self.unsupported(&t, None) {
+            return Err(format!("\"{}\" is not available on this PC. {why}", t.title));
+        }
         let Action::Choice(options) = &t.action else {
             return Err(format!("\"{}\" is not a choice.", t.title));
         };
@@ -198,7 +339,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             return Ok(());
         }
         let mut saved = Vec::new();
-        for op in union_ops(t) {
+        for op in self.ops_of(t) {
             let prev = self.reg.read(op.hive, &op.key, &op.name)?;
             saved.push(Saved { hive: op.hive, key: op.key.clone(), name: op.name.clone(), prev });
         }
@@ -225,6 +366,21 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 return Err(format!("Could not change {}: {e}", op.name));
             }
         }
+        // A disabled service keeps running until it is stopped. Failing to stop it is not an error: it stops at the next restart.
+        for op in ops {
+            if let (Some(svc), RawVal::Dword(4)) = (service_of(op.hive, &op.key, &op.name), &op.value) {
+                let _ = self.sh.run("sc", &["stop", &svc]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Restores a value and, for a service that goes back to automatic, starts it again.
+    fn restore_and_start(&mut self, s: &Saved) -> Result<(), String> {
+        self.restore_one(s)?;
+        if let (Some(svc), Some(RawVal::Dword(2))) = (service_of(s.hive, &s.key, &s.name), &s.prev) {
+            let _ = self.sh.run("sc", &["start", &svc]);
+        }
         Ok(())
     }
 
@@ -239,7 +395,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let mut j = self.load()?;
         if let Some(saved) = j.tweaks.get(&t.id).cloned() {
             for s in &saved {
-                self.restore_one(s)?;
+                self.restore_and_start(s)?;
             }
             j.tweaks.remove(&t.id);
             self.save(&j)
@@ -247,7 +403,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             // Applied by something else: fall back to the Windows default.
             // Touch only what differs from the default. A missing value already means "default",
             // and writing it would hide the fact that the value did not exist before.
-            for op in union_ops(t) {
+            for op in self.ops_of(t) {
                 let now = self.reg.read(op.hive, &op.key, &op.name)?;
                 if now.clone().or_else(|| op.default.clone()) == op.default {
                     continue;
@@ -259,6 +415,131 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             }
             Ok(())
         }
+    }
+
+    // ---------- scheduled tasks ----------
+
+    fn all_task_paths(&self) -> Vec<String> {
+        self.cat.tweaks.iter().filter_map(|t| if let Action::Tasks(l) = &t.action { Some(l.clone()) } else { None }).flatten().collect()
+    }
+
+    /// Enabled state of every catalogue task that exists on this PC. `None` when Windows could not be asked.
+    fn task_states(&self) -> Option<BTreeMap<String, bool>> {
+        let all = self.all_task_paths();
+        if all.is_empty() {
+            return None;
+        }
+        if let Some((at, map)) = self.task_cache.borrow().as_ref() {
+            if at.elapsed() < Duration::from_secs(TASK_CACHE_SECONDS) {
+                return Some(map.clone());
+            }
+        }
+        let out = self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &task_query_script(&all)]).ok().filter(|o| o.ok)?;
+        let map = parse_task_states(&out.stdout);
+        *self.task_cache.borrow_mut() = Some((Instant::now(), map.clone()));
+        Some(map)
+    }
+
+    fn forget_tasks(&self) {
+        *self.task_cache.borrow_mut() = None;
+    }
+
+    fn run_task_script(&self, tasks: &[String], enable: bool) -> Result<(), String> {
+        let out = self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &task_set_script(tasks, enable)])?;
+        self.forget_tasks();
+        if out.ok {
+            Ok(())
+        } else {
+            Err(format!("Windows would not {} the scheduled tasks: {}", if enable { "enable" } else { "disable" }, out.stderr.trim()))
+        }
+    }
+
+    fn apply_tasks(&mut self, t: &TweakDef, list: &[String]) -> Result<(), String> {
+        self.forget_tasks();
+        let states = self.task_states().ok_or_else(|| "Could not read the scheduled tasks from Windows.".to_string())?;
+        let present: Vec<String> = list.iter().filter(|p| states.contains_key(*p)).cloned().collect();
+        if present.is_empty() {
+            return Err("This PC does not have these scheduled tasks.".to_string());
+        }
+        let mut j = self.load()?;
+        if !j.tasks.contains_key(&t.id) {
+            j.tasks.insert(t.id.clone(), present.iter().map(|p| SavedTask { task: p.clone(), was_enabled: states[p] }).collect());
+            self.save(&j)?;
+        }
+        if let Err(e) = self.run_task_script(&present, false) {
+            let mut j = self.load()?;
+            j.tasks.remove(&t.id);
+            let _ = self.save(&j);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    fn revert_tasks(&mut self, t: &TweakDef, list: &[String]) -> Result<(), String> {
+        let mut j = self.load()?;
+        let to_enable: Vec<String> = match j.tasks.get(&t.id) {
+            Some(saved) => saved.iter().filter(|s| s.was_enabled).map(|s| s.task.clone()).collect(),
+            // Disabled by something else: the Windows default is enabled.
+            None => {
+                self.forget_tasks();
+                let states = self.task_states().unwrap_or_default();
+                list.iter().filter(|p| states.contains_key(*p)).cloned().collect()
+            }
+        };
+        if !to_enable.is_empty() {
+            self.run_task_script(&to_enable, true)?;
+        }
+        j.tasks.remove(&t.id);
+        self.save(&j)
+    }
+
+    // ---------- commands ----------
+
+    fn command_on(&self, c: &CommandDef) -> bool {
+        match &c.state {
+            StateCheck::Reg { hive, key, name, value } => matches!(self.reg.read(*hive, key, name), Ok(Some(v)) if &v == value),
+            StateCheck::Output { step, contains } => {
+                let args: Vec<&str> = step.args.iter().map(String::as_str).collect();
+                matches!(self.sh.run(&step.program, &args), Ok(o) if o.ok && o.stdout.to_lowercase().contains(&contains.to_lowercase()))
+            }
+        }
+    }
+
+    fn run_steps(&self, steps: &[Step]) -> Result<(), String> {
+        for st in steps {
+            let args: Vec<&str> = st.args.iter().map(String::as_str).collect();
+            let out = self.sh.run(&st.program, &args)?;
+            if !out.ok {
+                let msg = if out.stderr.trim().is_empty() { out.stdout.trim().to_string() } else { out.stderr.trim().to_string() };
+                return Err(format!("{} {} failed: {msg}", st.program, st.args.join(" ")));
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_command(&mut self, t: &TweakDef, c: &CommandDef) -> Result<(), String> {
+        if self.command_on(c) {
+            // Already on, set by the user or Windows: nothing to do, and Astral must not undo what it did not do.
+            return Ok(());
+        }
+        let mut j = self.load()?;
+        j.commands.insert(t.id.clone());
+        self.save(&j)?;
+        if let Err(e) = self.run_steps(&c.on) {
+            let _ = self.run_steps(&c.off);
+            let mut j = self.load()?;
+            j.commands.remove(&t.id);
+            let _ = self.save(&j);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    fn revert_command(&mut self, t: &TweakDef, c: &CommandDef) -> Result<(), String> {
+        self.run_steps(&c.off)?;
+        let mut j = self.load()?;
+        j.commands.remove(&t.id);
+        self.save(&j)
     }
 
     // ---------- power plan ----------
@@ -359,11 +640,32 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         for id in ids {
             let saved = j.tweaks.get(&id).cloned().unwrap_or_default();
             for s in &saved {
-                self.restore_one(s)?;
+                self.restore_and_start(s)?;
             }
             j.tweaks.remove(&id);
             self.save(&j)?;
             undone.push(id);
+        }
+        let task_ids: Vec<String> = j.tasks.keys().cloned().collect();
+        for id in task_ids {
+            let enable: Vec<String> = j.tasks[&id].iter().filter(|s| s.was_enabled).map(|s| s.task.clone()).collect();
+            if !enable.is_empty() {
+                self.run_task_script(&enable, true)?;
+            }
+            j.tasks.remove(&id);
+            self.save(&j)?;
+            undone.push(id);
+        }
+        let command_ids: Vec<String> = j.commands.iter().cloned().collect();
+        for id in command_ids {
+            // A command whose tweak left the catalogue cannot be undone safely: it stays in the journal.
+            let off = self.cat.find(&id).and_then(|d| if let Action::Command(c) = &d.action { Some(c.off.clone()) } else { None });
+            if let Some(off) = off {
+                self.run_steps(&off)?;
+                j.commands.remove(&id);
+                self.save(&j)?;
+                undone.push(id);
+            }
         }
         if self.load()?.power.is_some() {
             self.revert_power()?;
@@ -437,8 +739,11 @@ mod tests {
     }
     impl Shell for FakeShell {
         fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String> {
-            assert_eq!(program, "powercfg");
             let ok = |s: String| Ok(ShellOutput { ok: true, stdout: s, stderr: String::new() });
+            if program != "powercfg" {
+                // Task queries, `sc` and other helpers: this fake knows nothing about them and finds nothing.
+                return ok(String::new());
+            }
             let fail = || Ok(ShellOutput { ok: false, stdout: String::new(), stderr: "no".into() });
             match args[0] {
                 "/getactivescheme" => ok(format!("Energischemats-GUID: {}  (Balanserad)", self.active.borrow())),
@@ -656,5 +961,274 @@ mod tests {
         r.eng.set_choice("pick", "b").unwrap();
         assert_eq!(get(&r, "X"), Some(RawVal::Dword(3)));
         assert_eq!(get(&r, "Y"), None);
+    }
+
+    // ---------- services, tasks, commands, builds ----------
+
+    /// A shell that understands just enough of sc, powercfg and the task scripts to test the engine end to end.
+    struct ExtShell {
+        calls: Rc<RefCell<Vec<String>>>,
+        store: Store,
+        /// Task path (as written in the catalogue) -> enabled.
+        tasks: Rc<RefCell<BTreeMap<String, bool>>>,
+        fail_programs: Vec<String>,
+    }
+    impl Shell for ExtShell {
+        fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String> {
+            let line = format!("{program} {}", args.join(" "));
+            self.calls.borrow_mut().push(line.clone());
+            let ok = |out: String| Ok(ShellOutput { ok: true, stdout: out, stderr: String::new() });
+            if self.fail_programs.iter().any(|p| p == program) {
+                return Ok(ShellOutput { ok: false, stdout: String::new(), stderr: "boom".into() });
+            }
+            match program {
+                "powercfg" if args == ["/hibernate", "off"] => {
+                    self.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(0));
+                    ok(String::new())
+                }
+                "powercfg" if args == ["/hibernate", "on"] => {
+                    self.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(1));
+                    ok(String::new())
+                }
+                "powercfg" => ok(format!("Energischemats-GUID: {}  (Balanserad)", BALANCED)),
+                "powershell" => {
+                    let script = args.last().copied().unwrap_or("");
+                    let mut tasks = self.tasks.borrow_mut();
+                    let names: Vec<String> = tasks.keys().cloned().collect();
+                    let mentioned: Vec<String> = names
+                        .into_iter()
+                        .filter(|p| {
+                            let (d, n) = split_task(p);
+                            script.contains(&format!("@('{d}','{n}')"))
+                        })
+                        .collect();
+                    if script.contains("Get-ScheduledTask") {
+                        let out: Vec<String> = mentioned.iter().map(|p| format!("TASK|{p}|{}", if tasks[p] { "Ready" } else { "Disabled" })).collect();
+                        ok(out.join("\n"))
+                    } else {
+                        let enable = script.contains("Enable-ScheduledTask");
+                        for p in mentioned {
+                            tasks.insert(p, enable);
+                        }
+                        ok(String::new())
+                    }
+                }
+                _ => ok(String::new()),
+            }
+        }
+    }
+
+    struct Ext {
+        eng: Engine<FakeReg, ExtShell>,
+        store: Store,
+        calls: Rc<RefCell<Vec<String>>>,
+        tasks: Rc<RefCell<BTreeMap<String, bool>>>,
+    }
+
+    fn ext(name: &str, catalogue: &str, build: Option<u32>, fail: &[&str]) -> Ext {
+        let store: Store = Rc::default();
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let tasks = Rc::new(RefCell::new(BTreeMap::new()));
+        let path = std::env::temp_dir().join(format!("astral-ext-{name}-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let eng = Engine::new(
+            FakeReg { store: store.clone(), fail_on: None },
+            ExtShell { calls: calls.clone(), store: store.clone(), tasks: tasks.clone(), fail_programs: fail.iter().map(|s| s.to_string()).collect() },
+            path,
+            Catalogue::parse(catalogue).expect("test catalogue must be valid"),
+        )
+        .with_build(build);
+        Ext { eng, store, calls, tasks }
+    }
+
+    fn put_service(e: &Ext, name: &str, start: u32) {
+        let key = format!("SYSTEM\\CurrentControlSet\\Services\\{name}");
+        e.store.borrow_mut().insert(k(Hive::Hklm, &key, "Type"), RawVal::Dword(32));
+        e.store.borrow_mut().insert(k(Hive::Hklm, &key, "Start"), RawVal::Dword(start));
+    }
+    fn start_of(e: &Ext, name: &str) -> Option<RawVal> {
+        e.store.borrow().get(&k(Hive::Hklm, &format!("SYSTEM\\CurrentControlSet\\Services\\{name}"), "Start")).cloned()
+    }
+    fn lookup(e: &Ext, id: &str) -> TweakInfo {
+        e.eng.list().unwrap().tweaks.into_iter().find(|t| t.id == id).unwrap()
+    }
+
+    const SVC: &str = r#"{ "categories": ["Performance"], "tweaks": [
+        { "id": "svc", "title": "Stop services", "sub": "s", "category": "Performance", "kind": "service",
+          "services": [ { "name": "SysMain", "start": "disabled", "default": "automatic" }, { "name": "Fax", "start": "disabled", "default": "manual" }, { "name": "NotHere", "start": "disabled", "default": "manual" } ] } ] }"#;
+
+    #[test]
+    fn service_tweak_disables_stops_and_restores() {
+        let mut e = ext("svc", SVC, None, &[]);
+        put_service(&e, "SysMain", 2);
+        put_service(&e, "Fax", 3);
+        assert!(lookup(&e, "svc").implemented);
+        assert!(!lookup(&e, "svc").applied);
+
+        e.eng.set("svc", true).unwrap();
+        assert_eq!(start_of(&e, "SysMain"), Some(RawVal::Dword(4)));
+        assert_eq!(start_of(&e, "Fax"), Some(RawVal::Dword(4)));
+        assert_eq!(start_of(&e, "NotHere"), None, "a service this PC lacks must not be created");
+        assert!(e.calls.borrow().iter().any(|c| c == "sc stop SysMain"));
+        assert!(lookup(&e, "svc").applied);
+
+        e.eng.set("svc", false).unwrap();
+        assert_eq!(start_of(&e, "SysMain"), Some(RawVal::Dword(2)));
+        assert_eq!(start_of(&e, "Fax"), Some(RawVal::Dword(3)));
+        assert!(e.calls.borrow().iter().any(|c| c == "sc start SysMain"), "an automatic service is started again");
+        assert!(!e.calls.borrow().iter().any(|c| c == "sc start Fax"), "a manual service is left alone");
+    }
+
+    #[test]
+    fn service_tweak_is_unavailable_when_no_service_exists() {
+        let mut e = ext("svc-none", SVC, None, &[]);
+        let i = lookup(&e, "svc");
+        assert!(!i.implemented);
+        assert!(i.unsupported_reason.unwrap().contains("service"));
+        assert!(e.eng.set("svc", true).is_err());
+    }
+
+    #[test]
+    fn undo_all_restores_services_from_the_journal_alone() {
+        let mut e = ext("svc-undo", SVC, None, &[]);
+        put_service(&e, "SysMain", 2);
+        put_service(&e, "Fax", 3);
+        e.eng.set("svc", true).unwrap();
+        let undone = e.eng.revert_all().unwrap();
+        assert_eq!(undone, vec!["svc".to_string()]);
+        assert_eq!(start_of(&e, "SysMain"), Some(RawVal::Dword(2)));
+    }
+
+    const TASKS: &str = r#"{ "categories": ["Privacy"], "tweaks": [
+        { "id": "tk", "title": "Stop tasks", "sub": "s", "category": "Privacy", "kind": "tasks",
+          "tasks": [ "\\Microsoft\\Windows\\Application Experience\\Appraiser", "\\Microsoft\\Windows\\Application Experience\\Updater", "\\Microsoft\\Windows\\Gone\\Missing" ] } ] }"#;
+    const T1: &str = "\\Microsoft\\Windows\\Application Experience\\Appraiser";
+    const T2: &str = "\\Microsoft\\Windows\\Application Experience\\Updater";
+
+    #[test]
+    fn tasks_are_disabled_and_only_previously_enabled_ones_come_back() {
+        let mut e = ext("tasks", TASKS, None, &[]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        e.tasks.borrow_mut().insert(T2.into(), false); // already disabled by the user
+        assert!(lookup(&e, "tk").implemented);
+        assert!(!lookup(&e, "tk").applied);
+
+        e.eng.set("tk", true).unwrap();
+        assert_eq!(e.tasks.borrow()[T1], false);
+        assert!(lookup(&e, "tk").applied);
+
+        e.eng.set("tk", false).unwrap();
+        assert_eq!(e.tasks.borrow()[T1], true, "enabled before, so enabled again");
+        assert_eq!(e.tasks.borrow()[T2], false, "the user disabled it before Astral, so it stays disabled");
+        assert!(!lookup(&e, "tk").applied);
+    }
+
+    #[test]
+    fn tasks_tweak_is_unavailable_when_none_exist_and_revert_all_enables() {
+        let e0 = ext("tasks-none", TASKS, None, &[]);
+        assert!(!lookup(&e0, "tk").implemented);
+        let mut e = ext("tasks-undo", TASKS, None, &[]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        e.eng.set("tk", true).unwrap();
+        e.eng.revert_all().unwrap();
+        assert_eq!(e.tasks.borrow()[T1], true);
+    }
+
+    #[test]
+    fn failed_task_change_leaves_no_journal_entry() {
+        let mut e = ext("tasks-fail", TASKS, None, &["powershell-never"]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        e.eng.set("tk", true).unwrap();
+        // Disabling twice is harmless and keeps the very first saved state.
+        e.eng.set("tk", true).unwrap();
+        e.eng.set("tk", false).unwrap();
+        assert_eq!(e.tasks.borrow()[T1], true);
+    }
+
+    #[test]
+    fn task_script_helpers_are_quoted_safely() {
+        assert_eq!(split_task("\\A\\B\\Name"), ("\\A\\B\\".to_string(), "Name".to_string()));
+        assert!(task_query_script(&["\\A\\O'Brien".to_string()]).contains("O''Brien"));
+        let parsed = parse_task_states("noise\nTASK|\\A\\B|Ready\nTASK|\\A\\C|Disabled\n");
+        assert_eq!(parsed["\\A\\B"], true);
+        assert_eq!(parsed["\\A\\C"], false);
+    }
+
+    const CMD: &str = r#"{ "categories": ["Performance"], "tweaks": [
+        { "id": "hib", "title": "Turn off hibernation", "sub": "s", "category": "Performance", "kind": "command",
+          "on":  [ { "program": "powercfg", "args": ["/hibernate", "off"] } ],
+          "off": [ { "program": "powercfg", "args": ["/hibernate", "on"] } ],
+          "state": { "reg": { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "HibernateEnabled", "value": { "dword": 0 } } } } ] }"#;
+
+    fn hib(e: &Ext) -> Option<RawVal> {
+        e.store.borrow().get(&k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled")).cloned()
+    }
+
+    #[test]
+    fn command_tweak_runs_on_and_off_steps() {
+        let mut e = ext("cmd", CMD, None, &[]);
+        e.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(1));
+        assert!(!lookup(&e, "hib").applied);
+        e.eng.set("hib", true).unwrap();
+        assert_eq!(hib(&e), Some(RawVal::Dword(0)));
+        assert!(lookup(&e, "hib").applied);
+        e.eng.set("hib", false).unwrap();
+        assert_eq!(hib(&e), Some(RawVal::Dword(1)));
+    }
+
+    #[test]
+    fn command_already_on_is_not_taken_over_by_undo_all() {
+        let mut e = ext("cmd-pre", CMD, None, &[]);
+        // The user had hibernation off before Astral ever ran.
+        e.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(0));
+        e.eng.set("hib", true).unwrap();
+        e.eng.revert_all().unwrap();
+        assert_eq!(hib(&e), Some(RawVal::Dword(0)), "Astral did not turn it off, so it must not turn it on");
+    }
+
+    #[test]
+    fn undo_all_runs_off_steps_of_commands_astral_ran() {
+        let mut e = ext("cmd-undo", CMD, None, &[]);
+        e.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(1));
+        e.eng.set("hib", true).unwrap();
+        let undone = e.eng.revert_all().unwrap();
+        assert_eq!(undone, vec!["hib".to_string()]);
+        assert_eq!(hib(&e), Some(RawVal::Dword(1)));
+    }
+
+    #[test]
+    fn failing_command_rolls_back_and_reports() {
+        let mut e = ext("cmd-fail", CMD, None, &["powercfg"]);
+        let err = e.eng.set("hib", true).unwrap_err();
+        assert!(err.contains("failed"));
+        assert!(e.eng.revert_all().unwrap().is_empty(), "nothing was recorded for a command that failed");
+    }
+
+    const BUILD: &str = r#"{ "categories": ["Appearance"], "tweaks": [
+        { "id": "new", "title": "Needs new Windows", "sub": "s", "category": "Appearance", "kind": "registry", "min_build": 26100,
+          "ops": [ { "hive": "HKCU", "key": "Software\\Test", "name": "A", "value": { "dword": 1 } } ] },
+        { "id": "old", "title": "Only old Windows", "sub": "s", "category": "Appearance", "kind": "registry", "max_build": 22631,
+          "ops": [ { "hive": "HKCU", "key": "Software\\Test", "name": "B", "value": { "dword": 1 } } ] } ] }"#;
+
+    #[test]
+    fn windows_version_limits_are_enforced() {
+        let mut e = ext("build", BUILD, Some(22631), &[]);
+        assert!(!lookup(&e, "new").implemented);
+        assert!(lookup(&e, "new").unsupported_reason.unwrap().contains("24H2"));
+        assert!(lookup(&e, "old").implemented);
+        assert!(e.eng.set("new", true).is_err());
+        assert!(e.eng.set("old", true).is_ok());
+
+        let mut e = ext("build2", BUILD, Some(26100), &[]);
+        assert!(lookup(&e, "new").implemented);
+        assert!(!lookup(&e, "old").implemented);
+        assert!(e.eng.set("old", true).is_err());
+        assert!(e.eng.set("new", true).is_ok());
+    }
+
+    #[test]
+    fn unknown_windows_build_blocks_nothing() {
+        let e = ext("build3", BUILD, None, &[]);
+        assert!(lookup(&e, "new").implemented && lookup(&e, "old").implemented);
     }
 }
