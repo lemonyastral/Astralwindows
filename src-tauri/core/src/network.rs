@@ -52,8 +52,8 @@ fn ip_ok(s: &str) -> bool {
 
 pub const LIST_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
 Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { \
-$s = (Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4).ServerAddresses -join ','; \
-'ADAPTER|' + $_.InterfaceGuid + '|' + $_.Name + '|' + $s }; exit 0";
+$d = Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4; \
+if ($d) { $s = $d.ServerAddresses -join ','; 'ADAPTER|' + $_.InterfaceGuid + '|' + $_.Name + '|' + $s } }; exit 0";
 
 /// Output of [`LIST_SCRIPT`]: `ADAPTER|{guid}|name|server,server`.
 pub fn parse_adapters(text: &str) -> Vec<(String, String, Vec<String>)> {
