@@ -1,0 +1,143 @@
+# Astral Windows Tool: handover for a new conversation
+
+Read this whole file before touching anything. It is written for the next Claude session.
+
+## 1. The user and the rules of the collaboration
+
+- The user speaks **Swedish**. Chat replies are in Swedish, short, no code dumps in chat. **The app UI is English** (confirmed by the user).
+- Free Claude plan: no scheduled tasks, no browser control, no computer control. Everything in the project must be free (no paid services).
+- Goal: a Windows 11 optimization program, "Astral Windows Tool", modelled on tinyboost.app. It must work on all Windows 11 versions (builds 22000 and up). Dark theme, real design with animations, animated vector logo.
+- **"INGA DUBLETTER FÅR FINNAS": no duplicates may ever exist.** This is the user's hardest rule. The catalogue guard (section 5) enforces it. Never bypass it, never weaken it.
+- The user has **100+ tweaks of their own that have NOT been sent yet**. When they arrive, import them through the duplicate guard and report what was merged, rejected or added (section 6).
+- Be honest about limits. Never claim something works on a real PC if only CI tested it.
+
+## 2. Repo, branches, CI
+
+- Repo: `lemonyastral/Astralwindows` (GitHub). The old URL redirects; pushes print "This repository moved", which is harmless.
+- `main` is the verified, working state (all three CI jobs green at commit `676b84f`). Work on a **new branch from `main`**, push it, check CI, then fast-forward `main` (`git push origin <branch>:main`) once green.
+- Push with: `git -c push.negotiate=true push -q origin <branch>`.
+- Commit trailers (required on every commit):
+  ```
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+  Claude-Session: <the current session URL given in the system reminder>
+  ```
+- CI: `.github/workflows/build.yml`, three jobs:
+  1. **Core tests** (ubuntu): `cargo test -p astral-core`
+  2. **Windows real tests** (windows-latest): `cargo test -p astral-core --test windows_real -- --nocapture --test-threads=1`. These change the real registry, services, tasks and DNS of the runner and check undo restores everything exactly.
+  3. **Windows build**: `npm ci`, `npm run build`, `npx tauri build`, uploads artifact `astral-windows-tool`.
+- How to watch CI: `gh run list --branch <b> --limit 1`, `gh run view <id> --json conclusion,jobs`, `gh run view <id> --log-failed`. `gh auth status` may claim the token is invalid, but `gh api`, `gh run list` and `gh run view` work.
+- **`gh run download` is blocked by the proxy.** Do not try workarounds. The user downloads the built app from the GitHub Actions page (run "Build", artifact `astral-windows-tool`).
+- The Tauri crate cannot be compiled locally (no GTK on the Linux box). CI is the only compile check for `src-tauri/src/main.rs` and `core/src/real.rs`. Everything else is testable locally.
+
+## 3. Architecture
+
+Stack: **Tauri 2 (Rust + WebView2) + React + TypeScript + Tailwind v4 + Framer Motion**.
+
+```
+src/                         React UI
+  App.tsx                    shell, polling of live hardware, notices (say/log), settings
+  pages/                     Dashboard, Tweaks, Cleaner, Benchmark, Debloat, Startup, Network, SettingsPage
+  components/                HardwareCards, PageHeader, Sidebar, Toggle, Icon, ...
+  lib/api.ts                 every backend call + DEMO DATA for plain-browser development
+  lib/types.ts               TypeScript mirrors of the Rust structs
+src-tauri/
+  src/main.rs                Tauri commands only (thin). Uses the engine via with_engine()
+  core/                      crate astral-core: ALL logic, no UI deps, testable on Linux
+    catalogue/tweaks.json    the tweak catalogue (embedded at build time)
+    catalogue/apps.json      the debloat app list (embedded)
+    src/types.rs             Registry and Shell traits, RawVal, Hive
+    src/real.rs              Windows implementations (WinRegistry, WinShell), cfg(windows)
+    src/tweaks.rs            catalogue parsing + duplicate guard
+    src/engine.rs            applies/undoes tweaks, startup, DNS; journal; revert_all
+    src/journal.rs           saved originals
+    src/junk.rs, regclean.rs, sensors.rs, startup.rs, network.rs, debloat.rs, bench.rs
+    src/testutil.rs          MemReg (fake registry), NoShell (test only)
+    tests/windows_real.rs    real-Windows tests (cfg windows)
+docs/ADDING_TWEAKS.md        how to write tweaks (kinds, duplicate rules, build limits)
+```
+
+Design rule: **logic goes in `astral-core` behind the `Registry`/`Shell` traits** so it can be unit-tested on Linux with fakes, then proven on real Windows in `windows_real.rs`. `main.rs` only forwards calls.
+
+Adding a feature touches, in order: core module + unit tests, engine method if it changes state, `main.rs` command + `generate_handler!`, `types.ts`, `api.ts` (**including demo data**), the page, a `windows_real.rs` test.
+
+## 4. The journal (undo)
+
+`%APPDATA%\AstralWindowsTool\journal.json` stores originals **before** any change. Fields: `tweaks`, `power`, `game_mode`, `tasks`, `commands` (with `prev_state`), `dns` (adapter GUID to saved setting), `startup` (id to saved values). All new fields must be `#[serde(default)]` so old journals still load. `revert_all` must work from the journal alone. Anything that changes the system must save its original first, once, and be covered by a test that undoes it exactly.
+
+Not journaled on purpose: registry cleaner (has its own verified JSON backups with restore), junk cleaner (deletes files, cannot be undone), debloat (app removal cannot be undone by Astral; reinstall from the Store).
+
+## 5. Tweak catalogue and the duplicate guard
+
+`core/catalogue/tweaks.json`. Kinds: `registry`, `choice`, `service`, `tasks`, `command`, `power`, `planned`. Optional `min_build` / `max_build` (22000=21H2, 22621=22H2, 22631=23H2, 26100=24H2, 26200=25H2). Full syntax is in `docs/ADDING_TWEAKS.md`: read it before editing the catalogue.
+
+`Catalogue::parse` rejects the whole file (all errors returned at once, `deny_unknown_fields`) if any of these is violated:
+- unique tweak `id`, and unique **normalized title** (case, spaces and punctuation ignored);
+- unique **registry targets** (hive + key + value). Services are desugared to `SYSTEM\CurrentControlSet\Services\<name>\Start`, so they are covered too;
+- unique **task paths** (case-insensitive);
+- unique `on` command fingerprints;
+- commands need `off` steps and a `state` check; allowed programs only: powercfg, bcdedit, netsh, fsutil, sc, net, wevtutil, ipconfig, dism, w32tm, lodctr. **Never cmd, powershell or reg.**
+
+`core/catalogue/apps.json` (debloat) has its own guard in `debloat.rs`: unique id, title, package; valid group; package characters whitelisted; a **protected list** (Store, App Installer, Edge, WebView2, Security, VCLibs, UI.Xaml, runtimes, shell experiences, `Windows.*`, Photos, Calculator, Notepad, Terminal, Paint and similar) can never be listed.
+
+Engine facts you must not break:
+- Services that do not exist on this PC are skipped; unsupported tweaks return `implemented=false` plus `unsupported_reason` (build limits, missing service/task).
+- Service disable runs `sc stop`; restoring to automatic runs `sc start`.
+- Task states come from one batched PowerShell call, cached 10 s, invalidated after changes. Task scripts use flat `'dir|name'` strings (nested arrays collapse for one task).
+- A command that is already on is a no-op and is not journaled. If the `off` steps fail and the state check is a registry value, the saved `prev_state` is written back.
+- Picking the default option of a choice first must not hide the original "absent" state.
+
+## 6. Importing the user's 100+ tweaks (do this carefully)
+
+1. Create a branch from `main`. Read `docs/ADDING_TWEAKS.md` and the current `tweaks.json`.
+2. Convert the user's list into the catalogue format. Do **not** copy blindly: for each item decide kind, category, `requires` (none/signout/restart), `advanced`, build limits.
+3. Before adding, compare against existing entries **by effect, not just by name**: the same registry value, service or task under a different title is a duplicate. Merge into one tweak (a tweak may carry several ops) or reject. The guard catches exact target collisions; you must catch semantic ones (e.g. two tweaks that both disable telemetry through different keys).
+4. Run `cargo test -p astral-core`. Fix every guard error; never loosen the guard to make an import pass.
+5. Tweaks needing PowerShell, `reg`, or `cmd` are **not allowed as commands**. Convert them to registry/service/task ops, or tell the user it cannot be expressed safely.
+6. Appx removal is **not** a tweak kind (it lives in Debloat). Items about removing apps go to `apps.json` instead, subject to the protected list.
+7. Report to the user (in Swedish): how many were added, merged, rejected as duplicates (with the reason and which existing tweak), rejected as unsafe, and anything needing a decision.
+8. Update the demo data in `lib/api.ts` only if the UI needs it (it already fakes 120 tweaks).
+9. Push, wait for all three CI jobs, then merge to `main`.
+
+## 7. Hard-won rules (each came from a real bug)
+
+- **Every read-only PowerShell script must end with `; exit 0`.** Otherwise PowerShell exits 1 when the last query finds nothing and good output is discarded.
+- Registry cleaner must **never report anything inside the Windows folder** (SysWOW64 redirection gave false positives) and only reports an entry when its drive is present and the file is missing. Backup JSON is written and verified before deletion.
+- Junk cleaner: fixed category list only, files older than 1 hour only, reparse points never followed, locked files skipped and counted, browsers cache only (never passwords, history or bookmarks).
+- Never build a command from text sent by the UI. Ids are re-resolved against a fresh scan or the catalogue; GUIDs, IPs and package names are validated by whitelist (`set_script`, `remove_script`).
+- DNS: only adapters that have an IPv4 DNS client object are listed (an adapter without one cannot be changed; found by CI).
+- Startup apps use `StartupApproved` (enabled `02 00 00 00`+zeros, disabled `03 00 00 00`+FILETIME; an odd first byte means disabled). HKLM items write to both HKCU and HKLM approved keys.
+- Windows Server on CI does not support restore points, so that test accepts an explained error. Restore points must be tested on a real Windows 11 PC by the user.
+- CI VMs have no CPU temperature sensor and no NVIDIA GPU: CPU temp `None` is normal there. GPU temp/clocks/VRAM are NVIDIA-only (nvidia-smi); other GPUs only get name and usage.
+- Never edit files by rebuilding content from truncated tool output.
+
+## 8. What exists and what is verified
+
+| Area | State |
+|---|---|
+| Tweaks: registry, choice, service, tasks, command, power plan, Game Mode, restore point, revert all | Done, verified on real Windows in CI (restore point not verifiable on Server) |
+| Dashboard live CPU/RAM/GPU usage, speeds, temps | Done; sensor values vary per PC |
+| Junk cleaner, registry cleaner (with backups/restore) | Done, verified in CI |
+| Startup apps, Network (DNS + repairs), Debloat (curated list), Benchmark (before/after) | Done, CI green; Debloat removal not exercised on CI (no such apps) |
+| Settings page, reduce-motion, localStorage settings | Done |
+| The user's 100+ tweaks | **Not imported yet** |
+| Tweaks marked `planned`: visual-effects, game-priority, dns-servers, network-latency | Placeholders; `dns-servers` is now covered by the Network page, consider removing it as a duplicate of that feature |
+| Design artifact (claude.ai/artifact/ANZ1vnRxrwpd2sQHkzqTnb) | Out of date. Optional: refresh with screenshots of the real pages |
+| README and ADDING_TWEAKS | ADDING_TWEAKS is current; README should mention the new pages |
+| Code signing | None: Windows SmartScreen will warn. Free options are limited; tell the user honestly |
+
+## 9. Local workflow
+
+```
+cd src-tauri && cargo test -p astral-core          # fast, must stay green
+npm ci && npx tsc --noEmit && npm run build        # frontend type check and build
+npm run dev                                        # browser with demo data (api.ts serves fake data outside Tauri)
+```
+Screenshots for design checks: Playwright is preinstalled; serve with `vite preview --port 4173`.
+
+## 10. Working agreement for every session
+
+1. Start with one Swedish sentence saying what you are about to do. Use a task list. Keep narration minimal.
+2. Branch from `main`, small commits with the trailers above.
+3. Never merge to `main` before all three CI jobs are green.
+4. Finish with a short Swedish summary: what changed, what is verified on real Windows, what is not, one next step.
+5. If something cannot be verified in CI, say so plainly and ask the user to test it on their PC.
