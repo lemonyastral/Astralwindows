@@ -3,7 +3,7 @@
 
 use crate::types::{Hive, RawVal};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +37,15 @@ pub struct SavedTask {
     pub was_enabled: bool,
 }
 
+/// What Astral remembers about a command tweak it ran.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedCommand {
+    /// The registry value that tells whether the tweak is on, as it was before. Used to put things back
+    /// exactly when the "off" command itself fails, for example because the PC's firmware lacks the feature.
+    #[serde(default)]
+    pub prev_state: Option<RawVal>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Journal {
     #[serde(default)]
@@ -49,7 +58,7 @@ pub struct Journal {
     pub tasks: BTreeMap<String, Vec<SavedTask>>,
     /// Command tweaks Astral turned on itself, so "undo all" knows which `off` steps to run.
     #[serde(default)]
-    pub commands: BTreeSet<String>,
+    pub commands: BTreeMap<String, SavedCommand>,
 }
 
 impl Journal {

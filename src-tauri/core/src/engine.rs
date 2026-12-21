@@ -1,4 +1,4 @@
-use crate::journal::{GameModeSaved, Journal, PowerSaved, Saved, SavedTask};
+use crate::journal::{GameModeSaved, Journal, PowerSaved, Saved, SavedCommand, SavedTask};
 use crate::tweaks::{service_of, service_ops, Action, Catalogue, CommandDef, RegOp, Requires, StateCheck, Step, TweakDef, SERVICES_KEY};
 use crate::types::{RawVal, Registry, Shell};
 use serde::Serialize;
@@ -522,11 +522,15 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             // Already on, set by the user or Windows: nothing to do, and Astral must not undo what it did not do.
             return Ok(());
         }
+        let prev_state = match &c.state {
+            StateCheck::Reg { hive, key, name, .. } => self.reg.read(*hive, key, name).ok().flatten(),
+            StateCheck::Output { .. } => None,
+        };
         let mut j = self.load()?;
-        j.commands.insert(t.id.clone());
+        j.commands.insert(t.id.clone(), SavedCommand { prev_state });
         self.save(&j)?;
         if let Err(e) = self.run_steps(&c.on) {
-            let _ = self.run_steps(&c.off);
+            let _ = self.undo_steps(&t.id, c);
             let mut j = self.load()?;
             j.commands.remove(&t.id);
             let _ = self.save(&j);
@@ -535,8 +539,25 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         Ok(())
     }
 
+    /// Runs the `off` steps. If they fail and Astral knows the original registry state, that state is put back
+    /// instead, so the PC ends up exactly as it was and the tweak can always be undone.
+    fn undo_steps(&mut self, id: &str, c: &CommandDef) -> Result<(), String> {
+        let Err(e) = self.run_steps(&c.off) else { return Ok(()) };
+        let saved = self.load().ok().and_then(|j| j.commands.get(id).cloned());
+        if let (Some(saved), StateCheck::Reg { hive, key, name, .. }) = (saved, &c.state) {
+            let back = match &saved.prev_state {
+                Some(v) => self.reg.write(*hive, key, name, v),
+                None => self.reg.delete(*hive, key, name),
+            };
+            if back.is_ok() && !self.command_on(c) {
+                return Ok(());
+            }
+        }
+        Err(e)
+    }
+
     fn revert_command(&mut self, t: &TweakDef, c: &CommandDef) -> Result<(), String> {
-        self.run_steps(&c.off)?;
+        self.undo_steps(&t.id, c)?;
         let mut j = self.load()?;
         j.commands.remove(&t.id);
         self.save(&j)
@@ -656,12 +677,12 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             self.save(&j)?;
             undone.push(id);
         }
-        let command_ids: Vec<String> = j.commands.iter().cloned().collect();
+        let command_ids: Vec<String> = j.commands.keys().cloned().collect();
         for id in command_ids {
             // A command whose tweak left the catalogue cannot be undone safely: it stays in the journal.
-            let off = self.cat.find(&id).and_then(|d| if let Action::Command(c) = &d.action { Some(c.off.clone()) } else { None });
-            if let Some(off) = off {
-                self.run_steps(&off)?;
+            let def = self.cat.find(&id).and_then(|d| if let Action::Command(c) = &d.action { Some(c.clone()) } else { None });
+            if let Some(c) = def {
+                self.undo_steps(&id, &c)?;
                 j.commands.remove(&id);
                 self.save(&j)?;
                 undone.push(id);
@@ -978,7 +999,7 @@ mod tests {
             let line = format!("{program} {}", args.join(" "));
             self.calls.borrow_mut().push(line.clone());
             let ok = |out: String| Ok(ShellOutput { ok: true, stdout: out, stderr: String::new() });
-            if self.fail_programs.iter().any(|p| p == program) {
+            if self.fail_programs.iter().any(|p| p == program || *p == line) {
                 return Ok(ShellOutput { ok: false, stdout: String::new(), stderr: "boom".into() });
             }
             match program {
@@ -1230,5 +1251,36 @@ mod tests {
     fn unknown_windows_build_blocks_nothing() {
         let e = ext("build3", BUILD, None, &[]);
         assert!(lookup(&e, "new").implemented && lookup(&e, "old").implemented);
+    }
+
+    #[test]
+    fn failing_off_command_still_restores_the_original_state() {
+        // The PC's firmware refuses "/hibernate on", as seen on a real virtual machine.
+        let mut e = ext("cmd-offfail", CMD, None, &["powercfg /hibernate on"]);
+        let key = k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled");
+        e.store.borrow_mut().insert(key, RawVal::Dword(1));
+        e.eng.set("hib", true).unwrap();
+        assert_eq!(hib(&e), Some(RawVal::Dword(0)));
+        e.eng.set("hib", false).unwrap();
+        assert_eq!(hib(&e), Some(RawVal::Dword(1)), "the registry state is put back exactly");
+        assert!(!lookup(&e, "hib").applied);
+        assert!(e.eng.revert_all().unwrap().is_empty());
+    }
+
+    #[test]
+    fn failing_off_command_removes_a_value_that_did_not_exist_before() {
+        let mut e = ext("cmd-offfail2", CMD, None, &["powercfg /hibernate on"]);
+        e.eng.set("hib", true).unwrap();
+        assert_eq!(hib(&e), Some(RawVal::Dword(0)));
+        e.eng.revert_all().unwrap();
+        assert_eq!(hib(&e), None);
+    }
+
+    #[test]
+    fn failing_off_command_without_a_saved_state_is_reported() {
+        // Turned on outside Astral: nothing is saved, so a failing "off" must be an honest error.
+        let mut e = ext("cmd-offfail3", CMD, None, &["powercfg /hibernate on"]);
+        e.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(0));
+        assert!(e.eng.set("hib", false).is_err());
     }
 }
