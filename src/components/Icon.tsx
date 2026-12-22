@@ -45,7 +45,6 @@ export const TWEAK_ICON: Record<string, string> = {
   "game-bar-capture": "M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.2 2L14 14h-4l-1.8 2A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11v2M7 12h2M16 12h.01M18 13h.01",
   "taskbar-alignment":
    "M3 5h18v14H3zM3 15h18M7 17.5h.01M11 17.5h2",
-  "dns-servers": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z",
   "network-latency": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
   "menu-delay": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
 };

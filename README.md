@@ -13,12 +13,13 @@ A Windows 11 optimizer built with Tauri 2 (Rust) and React. Every change it make
 
 | Area | Status |
 | --- | --- |
-| Restore point, undo per tweak, undo everything | Working |
-| Tweaks: telemetry, advertising ID, Recall and Copilot, Ultimate Performance power plan, mouse acceleration, Game Bar capture | Working |
-| Game Mode (power plan on START, restored on STOP) | Working |
-| Live CPU, memory and network latency | Working |
-| Benchmark | Preview with sample data only |
-| Debloat, startup and services, network, settings | Planned |
+| Tweaks, Game Mode, restore point, undo everything | Working |
+| Dashboard with live CPU, memory and GPU readings | Working (sensors vary per PC) |
+| Junk cleaner and registry cleaner (with backups) | Working |
+| Startup apps, network (DNS and repairs), debloat, benchmark, settings | Working |
+| Some tweaks | Marked "Coming soon" |
+
+Tested in GitHub Actions on Windows Server, not on every Windows 11 PC. Restore points and app removal are not verified there.
 
 ## Build
 
@@ -44,7 +45,7 @@ Core logic tests run on any system: `cd src-tauri && cargo test -p astral-core`.
 
 ## Layout
 
-- `src/` React interface (Dashboard, Windows Tweaks, Benchmark, splash)
+- `src/` React interface (pages, components, splash)
 - `src-tauri/core/` tweak engine, journal and tests, no UI code
 - `src-tauri/src/main.rs` Tauri commands
 - `assets/logo/` logo files (PNG, SVG, animated SVG)

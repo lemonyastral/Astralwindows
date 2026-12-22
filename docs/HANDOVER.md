@@ -18,7 +18,7 @@ Read this whole file before touching anything. It is written for the next Claude
 - Push with: `git -c push.negotiate=true push -q origin <branch>`.
 - Commit trailers (required on every commit):
   ```
-  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+  Co-Authored-By: Claude <model of the current session> <noreply@anthropic.com>
   Claude-Session: <the current session URL given in the system reminder>
   ```
 - CI: `.github/workflows/build.yml`, three jobs:
@@ -120,9 +120,9 @@ Engine facts you must not break:
 | Startup apps, Network (DNS + repairs), Debloat (curated list), Benchmark (before/after) | Done, CI green; Debloat removal not exercised on CI (no such apps) |
 | Settings page, reduce-motion, localStorage settings | Done |
 | The user's 100+ tweaks | **Not imported yet** |
-| Tweaks marked `planned`: visual-effects, game-priority, dns-servers, network-latency | Placeholders; `dns-servers` is now covered by the Network page, consider removing it as a duplicate of that feature |
+| Tweaks marked `planned`: visual-effects, pause-services, game-priority, network-latency | Placeholders (`dns-servers` removed: the Network page covers it) |
 | Design artifact (claude.ai/artifact/ANZ1vnRxrwpd2sQHkzqTnb) | Out of date. Optional: refresh with screenshots of the real pages |
-| README and ADDING_TWEAKS | ADDING_TWEAKS is current; README should mention the new pages |
+| README and ADDING_TWEAKS | Both current |
 | Code signing | None: Windows SmartScreen will warn. Free options are limited; tell the user honestly |
 
 ## 9. Local workflow

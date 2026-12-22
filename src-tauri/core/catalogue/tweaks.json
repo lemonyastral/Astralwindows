@@ -159,14 +159,6 @@
       ]
     },
     {
-      "id": "dns-servers",
-      "title": "Faster DNS servers",
-      "sub": "Switches to Cloudflare 1.1.1.1",
-      "category": "Network",
-      "kind": "planned",
-      "tags": ["dns", "cloudflare"]
-    },
-    {
       "id": "network-latency",
       "title": "Lower network latency",
       "sub": "Turns off packet batching",

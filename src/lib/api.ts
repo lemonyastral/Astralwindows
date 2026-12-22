@@ -27,7 +27,6 @@ const base: [string, string, string, string, boolean, Requires, TweakInfo["kind"
   ["game-priority", "Prioritise game processes", "Gives your game more CPU time", "Gaming", false, "none", "planned"],
   ["game-bar-capture", "Turn off Xbox Game Bar capture", "Stops background game recording", "Gaming", true, "signout", "toggle"],
   ["taskbar-alignment", "Taskbar alignment", "Left-aligned or centered icons", "Appearance", false, "signout", "choice"],
-  ["dns-servers", "Faster DNS servers", "Switches to Cloudflare 1.1.1.1", "Network", false, "none", "planned"],
   ["network-latency", "Lower network latency", "Turns off packet batching", "Network", true, "none", "planned"],
 ];
 const choiceOptions: Record<string, { options: OptionInfo[]; baseline: string }> = {
