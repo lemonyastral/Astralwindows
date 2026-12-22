@@ -125,8 +125,8 @@ export const api = {
     if (inTauri) return call("game_mode_status");
     return demoGame;
   },
-  async gameMode(active: boolean): Promise<boolean> {
-    if (inTauri) return call("game_mode", { active });
+  async gameMode(active: boolean, power: boolean, services: boolean): Promise<boolean> {
+    if (inTauri) return call("game_mode", { active, power, services });
     await wait(400);
     demoGame = active;
     return demoGame;

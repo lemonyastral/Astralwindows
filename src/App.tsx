@@ -209,7 +209,7 @@ export default function App() {
 
   async function setGameMode(active: boolean) {
     try {
-      const now = await api.gameMode(active);
+      const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices);
       setGame(now);
       setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");

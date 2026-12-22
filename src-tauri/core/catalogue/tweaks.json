@@ -132,6 +132,41 @@
       "tags": ["cpu", "priority"]
     },
     {
+      "id": "gpu-scheduling",
+      "title": "Hardware-accelerated GPU scheduling",
+      "sub": "Lets the graphics card manage its own work queue",
+      "category": "Gaming",
+      "kind": "registry",
+      "requires": "restart",
+      "note": "Needs a supported graphics card and driver. The effect differs between games.",
+      "tags": ["gpu", "fps", "latency", "hags"],
+      "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "HwSchMode", "value": { "dword": 2 }, "default": { "dword": 1 } } ]
+    },
+    {
+      "id": "windows-game-mode",
+      "title": "Windows Game Mode",
+      "sub": "Windows gives the game you play priority",
+      "category": "Gaming",
+      "kind": "choice",
+      "tags": ["fps", "game mode"],
+      "options": [
+        { "id": "on", "label": "On", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "value": { "dword": 1 }, "default": { "dword": 1 } } ] },
+        { "id": "off", "label": "Off", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } } ] }
+      ]
+    },
+    {
+      "id": "power-throttling",
+      "title": "Turn off power throttling",
+      "sub": "Windows stops slowing down programs to save power",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Uses more battery on laptops.",
+      "tags": ["cpu", "power", "fps"],
+      "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", "name": "PowerThrottlingOff", "value": { "dword": 1 } } ]
+    },
+    {
       "id": "game-bar-capture",
       "title": "Turn off Xbox Game Bar capture",
       "sub": "Stops background game recording",

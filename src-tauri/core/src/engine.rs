@@ -75,6 +75,7 @@ pub fn build_name(build: u32) -> String {
         22631 => Some("23H2"),
         26100 => Some("24H2"),
         26200 => Some("25H2"),
+        26300 => Some("26H2"),
         _ => None,
     };
     match name {
@@ -699,15 +700,20 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     }
 
     pub fn game_mode_start(&mut self) -> Result<(), String> {
+        self.game_mode_start_with(true, true)
+    }
+
+    /// Starts Game Mode with only the parts the user has left on.
+    pub fn game_mode_start_with(&mut self, power: bool, services: bool) -> Result<(), String> {
         let j = self.load()?;
         if j.game_mode.is_some() {
             return Ok(());
         }
-        let power_by_game = j.power.is_none();
+        let power_by_game = power && j.power.is_none();
         if power_by_game {
             self.apply_power()?;
         }
-        let running: Vec<String> = GAME_MODE_SERVICES.iter().filter(|s| self.service_state(s).contains("RUNNING")).map(|s| s.to_string()).collect();
+        let running: Vec<String> = GAME_MODE_SERVICES.iter().filter(|_| services).filter(|s| self.service_state(s).contains("RUNNING")).map(|s| s.to_string()).collect();
         let mut j = self.load()?;
         j.game_mode = Some(GameModeSaved { power_by_game, paused_services: running.clone() });
         // Saved before anything is stopped, so STOP and "Undo all" can always bring the services back.
@@ -1241,6 +1247,17 @@ mod tests {
         assert_eq!(run_state(&e, "SysMain"), Some(RawVal::Dword(1)));
         assert_eq!(run_state(&e, "WSearch"), Some(RawVal::Dword(0)), "a stopped service stays stopped");
         assert!(!e.eng.game_mode_active().unwrap());
+    }
+
+    #[test]
+    fn game_mode_parts_can_be_switched_off() {
+        let mut e = ext("gm-off", SVC, None, &[]);
+        put_service(&e, "SysMain", 2);
+        set_running(&e, "SysMain", 1);
+        e.eng.game_mode_start_with(false, false).unwrap();
+        assert_eq!(run_state(&e, "SysMain"), Some(RawVal::Dword(1)));
+        assert!(!e.calls.borrow().iter().any(|c| c.starts_with("powercfg")));
+        e.eng.game_mode_stop().unwrap();
     }
 
     #[test]

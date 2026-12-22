@@ -90,11 +90,11 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
             <div className="eyebrow !text-accent">Game Mode</div>
             <h2 className="font-display text-[28px] leading-[1.15] font-semibold">One click. Peak performance.</h2>
             <p className="text-sm leading-relaxed text-mute">
-              Switches to the Ultimate Performance power plan and pauses SysMain and Windows Search while you play. Press STOP to bring everything back. Searching files is limited meanwhile.
+              Gets your PC ready to play with one button. Press STOP to bring everything back. Choose what it does in Settings.
             </p>
             <div className="flex items-center gap-2.5 text-[13px] font-medium" style={{ color: game ? "var(--color-accent-soft)" : "var(--color-mute)" }}>
               <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: game ? "var(--color-accent)" : "var(--color-dim)", boxShadow: game ? "0 0 12px var(--color-accent)" : "none" }} />
-              {game ? "Active: performance plan on, background services paused" : "Ready. Start your game, then press START."}
+              {game ? "Active. Press STOP when you are done playing." : "Ready. Start your game, then press START."}
             </div>
             <div className="mt-1 flex flex-wrap gap-2">
               {["Restores on STOP", "Safe by design", "Works on every Windows 11"].map((c) => (

@@ -10,6 +10,8 @@ interface Props {
 
 export default function SettingsPage({ info, settings, onChange }: Props) {
   const rows: { key: keyof Settings; title: string; sub: string }[] = [
+    { key: "gamePowerPlan", title: "Game Mode: performance power plan", sub: "Switches to Ultimate Performance while Game Mode is on. Applies from the next START." },
+    { key: "gamePauseServices", title: "Game Mode: pause background services", sub: "Pauses SysMain and Windows Search while Game Mode is on. Applies from the next START." },
     { key: "restorePointFirst", title: "Create a restore point before applying", sub: "Recommended. Windows allows one automatic restore point per day." },
     { key: "showAdvanced", title: "Show advanced tweaks", sub: "Advanced tweaks change deeper settings. Each one can still be undone." },
     { key: "reduceMotion", title: "Reduce motion", sub: "Turns off most animations in Astral." },

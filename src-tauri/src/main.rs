@@ -190,10 +190,10 @@ async fn game_mode_status(state: State<'_, AppState>) -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn game_mode(state: State<'_, AppState>, active: bool) -> Result<bool, String> {
+async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, services: bool) -> Result<bool, String> {
     with_engine(&state, |e| {
         if active {
-            e.game_mode_start()?;
+            e.game_mode_start_with(power, services)?;
         } else {
             e.game_mode_stop()?;
         }

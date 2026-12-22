@@ -55,6 +55,8 @@ export interface Settings {
   restorePointFirst: boolean;
   showAdvanced: boolean;
   reduceMotion: boolean;
+  gamePowerPlan: boolean;
+  gamePauseServices: boolean;
 }
 
 /** One change the user queued on the Tweaks page. */
