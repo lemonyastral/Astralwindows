@@ -34,7 +34,7 @@ export default function Startup({ say, log }: Props) {
     <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-10">
       <PageHeader eyebrow="Startup apps" title="Make Windows start faster" />
       <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
-        Turn off what you do not need right after sign-in. Nothing is deleted: the program stays installed and you can switch it back on here. Undo all in Settings restores the original choices.
+        Turn off what you do not need right after sign-in. Nothing is deleted: the program stays installed and you can switch it back on here. Undo all changes in the sidebar restores the original choices.
       </p>
       {items === null && <div className="text-sm text-mute">Reading your startup apps</div>}
       {items?.length === 0 && <div className="card !rounded-[20px] px-6 py-8 text-sm text-mute">No startup apps were found.</div>}

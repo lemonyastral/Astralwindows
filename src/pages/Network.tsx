@@ -63,7 +63,7 @@ export default function Network({ say, log }: Props) {
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-[17px] font-semibold">DNS server</h2>
         <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
-          Applies to every connected network adapter{info && info.adapters.length > 0 ? ` (${info.adapters.map((a) => a.name).join(", ")})` : ""}. Your original setting is saved, and Undo all in Settings puts it back.
+          Applies to every connected network adapter{info && info.adapters.length > 0 ? ` (${info.adapters.map((a) => a.name).join(", ")})` : ""}. Your original setting is saved, and Undo all changes in the sidebar puts it back.
           {info?.current === "custom" && " Your adapters currently use a custom DNS setup."}
         </p>
         <div role="radiogroup" aria-label="DNS server" className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
