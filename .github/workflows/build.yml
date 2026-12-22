@@ -63,3 +63,34 @@ jobs:
           path: |
             src-tauri/target/release/astral-windows-tool.exe
             src-tauri/target/release/bundle/nsis/*.exe
+
+  screenshots:
+    name: App screenshots
+    needs: windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: astral-windows-tool
+          path: app
+      - name: Open every page of the real app and take pictures
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright-core@1
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/screenshots.cjs app/astral-windows-tool.exe shots
+      - name: Publish pictures to the ci-screenshots branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          git init -q -b ci-screenshots
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
