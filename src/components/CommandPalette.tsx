@@ -39,7 +39,7 @@ export default function CommandPalette({ open, onClose, commands }: { open: bool
             initial={{ y: -14, scale: 0.97 }}
             animate={{ y: 0, scale: 1 }}
             onMouseDown={(e) => e.stopPropagation()}
-            className="w-[min(560px,92vw)] overflow-hidden rounded-2xl border border-accent/30 bg-[#0d0e16] shadow-[0_30px_90px_rgba(0,0,0,.7)]"
+            className="w-[min(560px,92vw)] overflow-hidden rounded-2xl border border-accent/30 bg-[#140f1f] shadow-[0_30px_90px_rgba(0,0,0,.7)]"
           >
             <input
               autoFocus

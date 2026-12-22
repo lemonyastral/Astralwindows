@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Burst, Launch } from "./components/Effects";
 import CommandPalette, { type Command } from "./components/CommandPalette";
 import Icon from "./components/Icon";
 import Starfield from "./components/Starfield";
@@ -53,11 +54,14 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [palette, setPalette] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
+  const [launch, setLaunch] = useState<"start" | "stop" | "undo" | null>(null);
+  const [burst, setBurst] = useState(0);
   const restoreDone = useRef(false);
   const noticeTimer = useRef<number>();
 
   const say = useCallback((n: Notice) => {
     setNotice(n);
+    if (n.kind === "ok") setBurst((v) => v + 1);
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(null), n.kind === "error" ? 9000 : 5000);
   }, []);
@@ -89,10 +93,21 @@ export default function App() {
       card.style.setProperty("--my", `${e.clientY - r.top}px`);
     };
     window.addEventListener("keydown", onKey);
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.("button:not(:disabled)") || document.querySelector('[data-motion="reduced"]')) return;
+      const ring = document.createElement("span");
+      ring.className = "ripple";
+      ring.style.left = `${e.clientX}px`;
+      ring.style.top = `${e.clientY}px`;
+      ring.onanimationend = () => ring.remove();
+      document.body.appendChild(ring);
+    };
     window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerdown", onDown);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
     };
   }, []);
 
@@ -233,28 +248,46 @@ export default function App() {
     saveSettings(s);
   }
 
-  async function setGameMode(active: boolean) {
+  /** Plays a full-screen sequence around `work`, long enough to be seen even when Windows answers at once. */
+  async function withSequence(kind: "start" | "stop" | "undo", work: () => Promise<void>) {
+    setLaunch(kind);
+    const shown = new Promise((r) => setTimeout(r, settings.reduceMotion ? 0 : 1900));
     try {
+      await work();
+      await shown;
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    } finally {
+      setLaunch(null);
+    }
+  }
+
+  async function setGameMode(active: boolean) {
+    await withSequence(active ? "start" : "stop", async () => {
       const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices);
       setGame(now);
       setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
-    } catch (e) {
-      say({ kind: "error", text: (e as Error).message });
-    }
+      if (now) setBurst((v) => v + 1);
+    });
   }
 
   async function undoAll() {
-    try {
+    await withSequence("undo", async () => {
       const undone = await api.revertAll();
       setGame(false);
       setListing(await api.listTweaks());
       log("Everything undone");
       say({ kind: "ok", text: undone.length ? `Undid ${undone.length} ${undone.length === 1 ? "change" : "changes"}. Windows is back to how it was.` : "Nothing to undo. Windows is already as Astral found it." });
-    } catch (e) {
-      say({ kind: "error", text: (e as Error).message });
-    }
+    });
   }
+
+  const launchSteps =
+    launch === "undo"
+      ? ["Reading what Astral saved", "Putting every setting back"]
+      : launch === "stop"
+        ? ["Bringing back your power plan", "Starting paused services again"]
+        : ["Remembering how Windows looks now", ...(settings.gamePowerPlan ? ["Performance power plan"] : []), ...(settings.gamePauseServices ? ["Pausing background services"] : [])];
 
   const recommended = () => {
     setRecommend((n) => n + 1);
@@ -264,7 +297,7 @@ export default function App() {
   const commands: Command[] = [
     { id: "game", label: game ? "Stop Game Mode" : "Start Game Mode", hint: "Action", icon: "bolt", run: () => void setGameMode(!game) },
     { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
-    ...([["dashboard", "Dashboard", "dashboard"], ["tweaks", "Windows Tweaks", "sliders"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Debloat", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
+    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Remove apps", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
       ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
     ),
     ...tweaks.filter((t) => settings.showAdvanced || !t.advanced).map((t) => ({ id: `t-${t.id}`, label: t.title, hint: `Tweak in ${t.category}`, icon: "sliders" as const, run: () => { setJump((j) => ({ query: t.title, n: j.n + 1 })); setPage("tweaks"); } })),
@@ -272,7 +305,10 @@ export default function App() {
 
   return (
     <div className="relative flex h-full overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
-      <Starfield warp={game} still={settings.reduceMotion} />
+      <div className="nebula" aria-hidden="true" />
+      <Starfield warp={game || launch !== null} still={settings.reduceMotion} />
+      <Launch state={launch} steps={launchSteps} />
+      {!settings.reduceMotion && <Burst n={burst} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
 
       {info && (
@@ -280,9 +316,9 @@ export default function App() {
           <Sidebar onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
           <main className="min-w-0 flex-1 overflow-y-auto">
             <AnimatePresence mode="wait">
-              <motion.div key={page} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="min-h-full">
+              <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="min-h-full">
                 {page === "dashboard" && (
-                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
+                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} />
                 )}
                 {page === "tweaks" && <Tweaks jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
@@ -306,7 +342,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12 }}
             className="fixed right-6 bottom-6 z-40 flex max-w-[460px] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[18px] py-4 text-[13.5px] leading-relaxed shadow-2xl"
-            style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(157,176,255,.35)" }}
+            style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(185,156,248,.35)" }}
           >
             <span className="mt-0.5 shrink-0">
               <Icon name={notice.kind === "error" ? "alert" : notice.kind === "ok" ? "shieldCheck" : "info"} size={18} color={notice.kind === "error" ? "var(--color-amber)" : "var(--color-accent)"} />

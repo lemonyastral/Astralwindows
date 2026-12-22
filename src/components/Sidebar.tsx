@@ -6,11 +6,11 @@ import Logo from "./Logo";
 export type Page = "dashboard" | "tweaks" | "benchmark" | "cleaner" | "debloat" | "startup" | "network" | "settings";
 
 const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = [
-  { id: "dashboard", label: "Dashboard", icon: "dashboard" },
-  { id: "tweaks", label: "Windows Tweaks", icon: "sliders" },
+  { id: "dashboard", label: "Home", icon: "dashboard" },
+  { id: "tweaks", label: "Tweaks", icon: "sliders" },
   { id: "cleaner", label: "Cleaner", icon: "sparkle" },
   { id: "benchmark", label: "Benchmark", icon: "chart" },
-  { id: "debloat", label: "Debloat", icon: "trash" },
+  { id: "debloat", label: "Remove apps", icon: "trash" },
   { id: "startup", label: "Startup apps", icon: "power" },
   { id: "network", label: "Network", icon: "wifi" },
   { id: "settings", label: "Settings", icon: "cog" },
@@ -39,7 +39,7 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
   }
 
   return (
-    <aside className="flex w-[250px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-white/[.07] bg-[rgba(8,9,13,.72)] px-[18px] pt-5 pb-3">
+    <aside className="flex w-[250px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-white/[.07] bg-[rgba(15,10,25,.85)] px-[18px] pt-5 pb-3">
       <div className="flex items-center gap-3 px-2">
         <Logo size={46} />
         <div>
@@ -64,7 +64,7 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
               className="relative flex items-center gap-3 rounded-xl px-3 py-[8px] text-left text-sm font-medium transition-colors hover:bg-white/[.06] hover:text-white"
               style={{ color: active ? "var(--color-ink)" : "var(--color-mute)" }}
             >
-              {active && <motion.span layoutId="nav-pill" aria-hidden="true" className="absolute inset-0 rounded-xl border border-accent/30 bg-accent/10 shadow-[0_0_24px_rgba(157,176,255,.18)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+              {active && <motion.span layoutId="nav-pill" aria-hidden="true" className="absolute inset-0 rounded-xl bg-accent/15 shadow-[inset_3px_0_#d980f5,0_0_22px_rgba(217,128,245,.18)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <Icon name={n.icon} color={active ? "var(--color-accent)" : "currentColor"} />
               <span className="flex-1">{n.label}</span>
               {n.preview && <span className="rounded-full border border-white/15 px-[7px] py-[1px] text-[10px] tracking-wide text-dim">Preview</span>}

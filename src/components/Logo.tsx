@@ -29,9 +29,9 @@ export default function Logo({ size = 44, animated = true, className, style }: P
           <stop offset="1" stopColor="#fff" stopOpacity="0.1" />
         </radialGradient>
         <linearGradient id={id("streak")} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#9db0ff" stopOpacity="0" />
-          <stop offset="0.5" stopColor="#7f95ff" stopOpacity="0.95" />
-          <stop offset="1" stopColor="#9db0ff" stopOpacity="0" />
+          <stop offset="0" stopColor="#b99cf8" stopOpacity="0" />
+          <stop offset="0.5" stopColor="#d980f5" stopOpacity="0.95" />
+          <stop offset="1" stopColor="#b99cf8" stopOpacity="0" />
         </linearGradient>
         <path id={id("ring")} d={RING} />
         <path id={id("star")} d={STAR} />
@@ -46,7 +46,7 @@ export default function Logo({ size = 44, animated = true, className, style }: P
         </filter>
       </defs>
       {animated && (
-        <g className="a-glow" filter={`url(#${id("blur")})`} fill="#9db0ff" opacity="0.5">
+        <g className="a-glow" filter={`url(#${id("blur")})`} fill="#b99cf8" opacity="0.5">
           <use href={`#${id("ring")}`} />
           <use href={`#${id("star")}`} />
         </g>

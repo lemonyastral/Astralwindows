@@ -10,12 +10,12 @@ export default function Sparkline({ values, max }: { values: number[]; max?: num
     <svg viewBox="0 0 200 44" preserveAspectRatio="none" width="100%" height="44" fill="none" style={{ display: "block" }} aria-hidden="true">
       <defs>
         <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#9db0ff" stopOpacity="0.22" />
-          <stop offset="1" stopColor="#9db0ff" stopOpacity="0" />
+          <stop offset="0" stopColor="#b99cf8" stopOpacity="0.22" />
+          <stop offset="1" stopColor="#b99cf8" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={`${line} L200 44 L0 44Z`} fill={`url(#g${id})`} />
-      <path d={line} stroke="#9db0ff" strokeWidth="1.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d={line} stroke="#b99cf8" strokeWidth="1.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

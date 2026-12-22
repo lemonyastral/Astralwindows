@@ -116,7 +116,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
     <div className="flex min-h-full flex-col gap-4 px-8 pt-7 pb-28">
       <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-[32px] leading-[1.1] font-semibold">Tune Windows your way</h1>
+          <h1>Tweaks</h1>
         </div>
         <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[.03] px-4 py-[9px] text-[13px] text-mute">
           <Icon name="check" size={16} color="var(--color-accent)" stroke={2} />
@@ -126,7 +126,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
 
       <div className="tweak-bar flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex min-w-[260px] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.03] px-4 py-2.5 focus-within:border-[rgba(157,176,255,.6)]">
+        <label className="flex min-w-[260px] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.03] px-4 py-2.5 focus-within:border-[rgba(185,156,248,.6)]">
           <Icon name="info" size={17} color="var(--color-dim)" />
           <input
             ref={search}
@@ -150,7 +150,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
               aria-pressed={state === s}
               onClick={() => setState(s)}
               className="rounded-lg px-3.5 py-1.5 text-[13px] font-medium capitalize transition-colors"
-              style={{ background: state === s ? "rgba(157,176,255,.18)" : "transparent", color: state === s ? "#e3e8ff" : "var(--color-mute)" }}
+              style={{ background: state === s ? "rgba(185,156,248,.18)" : "transparent", color: state === s ? "#efe6ff" : "var(--color-mute)" }}
             >
               {s}
             </button>
@@ -167,7 +167,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
               aria-pressed={sel}
               onClick={() => setCat(c)}
               className="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors"
-              style={{ background: sel ? "rgba(157,176,255,.16)" : "rgba(255,255,255,.03)", borderColor: sel ? "rgba(157,176,255,.5)" : "rgba(255,255,255,.1)", color: sel ? "#e3e8ff" : "var(--color-mute)" }}
+              style={{ background: sel ? "rgba(185,156,248,.16)" : "rgba(255,255,255,.03)", borderColor: sel ? "rgba(185,156,248,.5)" : "rgba(255,255,255,.1)", color: sel ? "#efe6ff" : "var(--color-mute)" }}
             >
               {c}
               <span className="text-xs" style={{ color: sel ? "var(--color-accent)" : "var(--color-dim)" }}>{inCat(c)}</span>
@@ -205,7 +205,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
                 <span className="text-[12.5px] text-dim">{g.items.length} tweaks{onCount > 0 ? `, ${onCount} on` : ""}</span>
               </button>
               {open && (
-                <div className="grid content-start gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 380px), 1fr))" }}>
+                <div className="card divide-y divide-white/[.06] overflow-hidden">
                   {g.items.map((t) => (
                     <TweakCard key={t.id} t={t} want={want(t)} on={isOn(t)} busy={busy} onWant={(w) => setPending((p) => ({ ...p, [t.id]: w }))} />
                   ))}
@@ -224,10 +224,10 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
-            className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(157,176,255,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur"
+            className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(185,156,248,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur"
           >
             <div className="flex items-center gap-3.5">
-              <div className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[rgba(157,176,255,.12)]">
+              <div className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[rgba(185,156,248,.12)]">
                 <Icon name="shieldCheck" color="var(--color-accent)" />
               </div>
               <div>
@@ -251,11 +251,11 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
   const lit = on && !soon;
   return (
     <div
-      className="card flex min-w-0 items-center gap-3.5 !rounded-[14px] px-4 py-3"
-      style={{ borderColor: lit ? "rgba(157,176,255,.28)" : undefined, opacity: soon ? 0.55 : 1, contentVisibility: "auto", containIntrinsicSize: "auto 82px" }}
+      className="flex min-w-0 items-center gap-3.5 px-4 py-3 transition-colors hover:bg-accent/[.07]"
+      style={{ boxShadow: lit ? "inset 3px 0 #d980f5" : undefined, opacity: soon ? 0.55 : 1, contentVisibility: "auto", containIntrinsicSize: "auto 82px" }}
     >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px]" style={{ background: lit ? "rgba(157,176,255,.14)" : "rgba(255,255,255,.05)" }}>
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={lit ? "#9db0ff" : "#a0a4b3"} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px]" style={{ background: lit ? "rgba(185,156,248,.14)" : "rgba(255,255,255,.05)" }}>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={lit ? "#b99cf8" : "#a0a4b3"} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -264,7 +264,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
           {soon ? (
             <span className="rounded-full border border-white/20 px-[9px] py-[3px] text-[11px] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
           ) : (
-            <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(157,176,255,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
+            <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(185,156,248,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
               {t.advanced ? "Advanced" : "Safe"}
             </span>
           )}
@@ -287,7 +287,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
                   disabled={busy || soon}
                   onClick={() => onWant(o.id)}
                   className="rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors"
-                  style={{ background: sel ? "rgba(157,176,255,.2)" : "transparent", color: sel ? "#e3e8ff" : "var(--color-mute)" }}
+                  style={{ background: sel ? "rgba(185,156,248,.2)" : "transparent", color: sel ? "#efe6ff" : "var(--color-mute)" }}
                 >
                   {o.label}
                 </button>

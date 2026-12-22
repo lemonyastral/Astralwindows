@@ -82,7 +82,7 @@ export default function Debloat({ say, log }: Props) {
               <div className="card divide-y divide-white/[.06] !rounded-[20px] px-5">
                 {apps.filter((a) => a.group === g).map((a) => (
                   <label key={a.id} className="flex cursor-pointer items-center gap-4 py-3.5">
-                    <input type="checkbox" className="h-[18px] w-[18px] accent-[#9db0ff]" checked={!!sel[a.id]} onChange={(e) => setSel((s) => ({ ...s, [a.id]: e.target.checked }))} />
+                    <input type="checkbox" className="h-[18px] w-[18px] accent-[#b99cf8]" checked={!!sel[a.id]} onChange={(e) => setSel((s) => ({ ...s, [a.id]: e.target.checked }))} />
                     <span className="flex-1">
                       <span className="block text-[15px] font-medium">{a.title}</span>
                       <span className="block text-[12.5px] text-mute">{a.sub}</span>

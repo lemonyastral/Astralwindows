@@ -5,7 +5,7 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 
 const [exe, out] = process.argv.slice(2);
-const PAGES = ["Dashboard", "Windows Tweaks", "Cleaner", "Benchmark", "Debloat", "Startup apps", "Network", "Settings"];
+const PAGES = ["Home", "Tweaks", "Cleaner", "Benchmark", "Remove apps", "Startup apps", "Network", "Settings"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(6000);
       const file = `${i + 1}-${name.replaceAll(" ", "-")}`;
       await shot(file);
-      if (name === "Dashboard") {
+      if (name === "Home") {
         await page.mouse.move(600, 400);
         await page.mouse.wheel(0, 650);
         await sleep(1500);
@@ -69,9 +69,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await run("Scan", /Scanning/, `${file}-registry`);
       }
       if (name === "Benchmark") await run("Run first benchmark", /Measuring/, `${file}-result`);
-      if (name === "Debloat") await run("Scan apps", /Scanning/, `${file}-scanned`);
+      if (name === "Remove apps") await run("Scan apps", /Scanning/, `${file}-scanned`);
     }
-    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Dashboard" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Home" }).click();
     await page.keyboard.press("Control+k");
     await sleep(1000);
     await shot("9-Search");

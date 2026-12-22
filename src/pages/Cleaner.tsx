@@ -22,7 +22,7 @@ const CHECK_TITLE: Record<string, { title: string; sub: string }> = {
 };
 
 function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <input type="checkbox" aria-label={label} className="h-[18px] w-[18px] shrink-0 accent-[#9db0ff]" checked={checked} onChange={(e) => onChange(e.target.checked)} />;
+  return <input type="checkbox" aria-label={label} className="h-[18px] w-[18px] shrink-0 accent-[#b99cf8]" checked={checked} onChange={(e) => onChange(e.target.checked)} />;
 }
 
 export default function Cleaner({ say, log }: Props) {
@@ -32,7 +32,7 @@ export default function Cleaner({ say, log }: Props) {
       <PageHeader eyebrow="Cleaner" title="Clear out what you do not need" />
       <div role="tablist" aria-label="Cleaner" className="flex w-fit rounded-xl border border-white/10 bg-white/[.03] p-1">
         {([["junk", "Junk files"], ["registry", "Registry"]] as const).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="rounded-lg px-5 py-2 text-sm font-medium transition-colors" style={{ background: tab === id ? "rgba(157,176,255,.18)" : "transparent", color: tab === id ? "#e3e8ff" : "var(--color-mute)" }}>
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="rounded-lg px-5 py-2 text-sm font-medium transition-colors" style={{ background: tab === id ? "rgba(185,156,248,.18)" : "transparent", color: tab === id ? "#efe6ff" : "var(--color-mute)" }}>
             {label}
           </button>
         ))}
@@ -91,7 +91,7 @@ function Junk({ say, log }: Props) {
       </p>
 
       {report && (
-        <div role="status" className="card flex items-center gap-4 !rounded-[20px] px-6 py-5" style={{ borderColor: "rgba(157,176,255,.4)" }}>
+        <div role="status" className="card flex items-center gap-4 !rounded-[20px] px-6 py-5" style={{ borderColor: "rgba(185,156,248,.4)" }}>
           <Icon name="shieldCheck" size={26} color="var(--color-accent)" />
           <div>
             <div className="font-display text-lg font-semibold">{formatBytes(report.freed_bytes)} freed</div>
@@ -132,7 +132,7 @@ function Junk({ say, log }: Props) {
               </div>
             </section>
           ))}
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(157,176,255,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur">
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(185,156,248,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur">
             <div>
               <div className="font-display text-base font-semibold">{total > 0 ? `${formatBytes(total)} can be cleaned` : "Nothing selected"}</div>
               <div className="mt-[3px] text-[12.5px] text-mute">{chosen.length} {chosen.length === 1 ? "category" : "categories"} selected. Deleted files do not go to the Recycle Bin.</div>
@@ -228,7 +228,7 @@ function Registry({ say, log }: Props) {
       </p>
 
       {done && (
-        <div role="status" className="card flex items-center gap-4 !rounded-[20px] px-6 py-5" style={{ borderColor: "rgba(157,176,255,.4)" }}>
+        <div role="status" className="card flex items-center gap-4 !rounded-[20px] px-6 py-5" style={{ borderColor: "rgba(185,156,248,.4)" }}>
           <Icon name="shieldCheck" size={26} color="var(--color-accent)" />
           <div className="text-[14px]">{done}</div>
         </div>
@@ -269,7 +269,7 @@ function Registry({ say, log }: Props) {
               </div>
             </section>
           ))}
-          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(157,176,255,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur">
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(185,156,248,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur">
             <div>
               <div className="font-display text-base font-semibold">{chosen.length} of {issues.length} selected</div>
               <div className="mt-[3px] text-[12.5px] text-mute">A backup is saved before anything is removed.</div>

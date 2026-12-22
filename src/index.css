@@ -1,19 +1,19 @@
 @import "tailwindcss";
-@import "@fontsource-variable/manrope";
-@import "@fontsource/chakra-petch/500.css";
-@import "@fontsource/chakra-petch/600.css";
-@import "@fontsource/chakra-petch/700.css";
+@import "@fontsource/sora/400.css";
+@import "@fontsource/sora/600.css";
+@import "@fontsource/sora/700.css";
 
 @theme {
-  --font-sans: "Manrope Variable", system-ui, sans-serif;
-  --font-display: "Chakra Petch", "Manrope Variable", sans-serif;
-  --color-void: #050507;
-  --color-panel: rgba(11, 12, 16, 0.82);
-  --color-accent: #9db0ff;
-  --color-accent-soft: #cfd8ff;
-  --color-ink: #f4f5f8;
-  --color-mute: #b8bccb;
-  --color-dim: #969bae;
+  --font-sans: "Sora", system-ui, sans-serif;
+  --font-display: "Sora", system-ui, sans-serif;
+  --color-void: #08050e;
+  --color-panel: rgba(19,13,32,.9);
+  --color-accent: #b99cf8;
+  --color-accent-soft: #dccbff;
+  --color-ink: #f4eefc;
+  --color-mute: #b5aec8;
+  --color-dim: #9d97b0;
+  --color-gold: #f2c14e;
   --color-amber: #ffc27a;
 }
 
@@ -34,15 +34,15 @@ button:disabled { cursor: not-allowed; }
 * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
 
 .card {
-  border: 1px solid rgba(157,176,255,.13);
-  background: linear-gradient(180deg, rgba(157,176,255,.055), transparent 90px), var(--color-panel);
-  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.07);
+  background: var(--color-panel);
+  border-radius: 14px;
   transition: border-color .25s, box-shadow .25s;
 }
 /* A soft light that follows the pointer across a card (position set in App.tsx). */
 .card:hover {
-  border-color: rgba(157,176,255,.45);
-  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(157,176,255,.11), transparent 70%), linear-gradient(180deg, rgba(157,176,255,.055), transparent 90px), var(--color-panel);
+  border-color: rgba(217,128,245,.45);
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), rgba(217,128,245,.11), transparent 70%), var(--color-panel);
   box-shadow: 0 10px 34px rgba(0,0,0,.35);
 }
 .btn {
@@ -52,17 +52,21 @@ button:disabled { cursor: not-allowed; }
   border-radius: 12px;
   transition: border-color .2s, background .2s;
 }
-.btn:hover:not(:disabled) { border-color: rgba(157,176,255,.6); }
+.btn:hover:not(:disabled) { border-color: rgba(185,156,248,.6); }
 .btn-primary {
   border: 0;
-  background: var(--color-accent);
-  color: #05060a;
-  font-weight: 600;
-  border-radius: 13px;
-  transition: filter .2s, transform .2s;
+  background: linear-gradient(100deg, #b99cf8, #d980f5 55%, #f2c14e);
+  background-size: 170% 100%;
+  color: #140a1f;
+  font-weight: 700;
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(217,128,245,.28);
+  transition: background-position .4s, box-shadow .3s, transform .15s;
 }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
-.btn-primary:disabled { background: rgba(255,255,255,.08); color: var(--color-dim); }
+.btn-primary:hover:not(:disabled) { background-position: 100% 0; box-shadow: 0 8px 36px rgba(217,128,245,.55); transform: translateY(-1px); }
+.btn-primary:disabled { background: rgba(255,255,255,.08); color: var(--color-dim); box-shadow: none; }
+.nebula { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 55% at 0% 0%, rgba(106,62,190,.22), transparent 70%), radial-gradient(50% 50% at 100% 25%, rgba(150,45,90,.16), transparent 70%); }
+h1 { font-weight: 600 !important; font-size: 24px !important; }
 .eyebrow { font-size: 12px; letter-spacing: .18em; color: var(--color-dim); font-weight: 600; text-transform: uppercase; }
 
 /* Logo animation */
@@ -87,8 +91,8 @@ button:disabled { cursor: not-allowed; }
   position: absolute; inset: 0; pointer-events: none;
   background-image:
     radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 28% 72%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 44% 12%, #cfd8ff, transparent), radial-gradient(1px 1px at 63% 40%, #fff, transparent),
-    radial-gradient(1px 1px at 78% 84%, #fff, transparent), radial-gradient(1.5px 1.5px at 91% 22%, #cfd8ff, transparent),
+    radial-gradient(1.5px 1.5px at 44% 12%, #dccbff, transparent), radial-gradient(1px 1px at 63% 40%, #fff, transparent),
+    radial-gradient(1px 1px at 78% 84%, #fff, transparent), radial-gradient(1.5px 1.5px at 91% 22%, #dccbff, transparent),
     radial-gradient(1px 1px at 55% 92%, #fff, transparent), radial-gradient(1px 1px at 6% 55%, #fff, transparent),
     radial-gradient(1px 1px at 36% 38%, #fff, transparent), radial-gradient(1px 1px at 84% 60%, #fff, transparent);
   background-size: 620px 620px; opacity: .6; animation: twinkle 6s ease-in-out infinite alternate;
@@ -106,5 +110,16 @@ button:disabled { cursor: not-allowed; }
   transition-duration: .001ms !important;
 }
 
-.tweak-bar { position: sticky; top: 0; z-index: 10; margin: 0 -32px; padding: 12px 32px; background: rgba(5,5,7,.92); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(157,176,255,.12); }
+
+.tweak-bar { position: sticky; top: 0; z-index: 10; margin: 0 -12px; padding: 12px; border-radius: 0 0 16px 16px; background: rgba(8,5,14,.93); backdrop-filter: blur(10px); }
 @keyframes shockwave { from { transform: scale(.55); opacity: .9 } to { transform: scale(3.4); opacity: 0 } }
+/* A beam of light that runs round the Game Mode panel. */
+@property --beam { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes beam { to { --beam: 360deg } }
+.beam { border: 2px solid transparent; border-radius: 16px; background: linear-gradient(#150d24, #150d24) padding-box, conic-gradient(from var(--beam), rgba(185,156,248,.2), #b99cf8, #d980f5, #f2c14e, rgba(185,156,248,.2) 45%) border-box; animation: beam 6s linear infinite; }
+.beam.on { animation-duration: 1.4s; box-shadow: 0 0 50px rgba(217,128,245,.35); }
+.shine { position: relative; overflow: hidden; }
+.shine::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); animation: shimmer 2.8s ease-in-out infinite; }
+.ripple { position: fixed; z-index: 60; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #d980f5; pointer-events: none; animation: ripple .55s ease-out forwards; }
+@keyframes ripple { to { transform: scale(5.5); opacity: 0 } }
+button:disabled { animation: none; }

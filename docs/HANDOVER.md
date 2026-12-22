@@ -148,3 +148,11 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 - CI runs on pushes to `main`, `feat/**` and `fix/**` only.
 - Game Mode switches the power plan and stops SysMain and WSearch if running (start types untouched, names journaled in `game_mode.paused_services`). Those services must not also be catalogue tweaks (there is a test).
 - The user wants the 100+ tweaks handled **last**.
+
+## 12. Design decisions from the user (2026-12-23)
+
+- Colours from win.astralindustries.se (#08050e, #b99cf8, #d980f5, #f2c14e). Do **not** copy that site's layout or type.
+- It must look like a normal program: labelled sidebar, clear lists, easy to find things, details hidden until asked for. Artistic layouts (solar system, constellation) were rejected.
+- The user wants visible animations and effects when things happen. Keep them, and keep "Reduce motion" working.
+- Show a mockup before any further large redesign. `feat/site-design` was rejected; do not merge it.
+- The website lists features the app lacks (process control, RAM timings calculator, OSD, recording, stress test). Not decided what to do.
