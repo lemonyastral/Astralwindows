@@ -26,7 +26,7 @@ export default function Starfield({ warp, still }: { warp: boolean; still: boole
         const at = (z: number) => [w / 2 + (s.x / z) * w * 0.3, h / 2 + (s.y / z) * h * 0.3] as const;
         const [x, y] = at(s.z);
         const [px, py] = at(Math.min(1, Math.max(before, s.z) + speed * 8));
-        ctx.strokeStyle = `rgba(190,202,255,${Math.min(0.75, (1.1 - s.z) * 0.7)})`;
+        ctx.strokeStyle = `rgba(214,196,255,${Math.min(0.75, (1.1 - s.z) * 0.7)})`;
         ctx.lineWidth = s.z < 0.35 ? 1.6 : 1;
         ctx.lineCap = "round";
         ctx.beginPath();

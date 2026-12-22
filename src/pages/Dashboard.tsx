@@ -41,7 +41,6 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
   const [rpBusy, setRpBusy] = useState(false);
   const impl = tweaks.filter((t) => t.implemented);
   const on = impl.filter((t) => t.applied).length;
-  const ratio = impl.length ? on / impl.length : 0;
   const pendingSafe = impl.filter((t) => !t.advanced && !t.applied).length;
 
   async function toggleGame() {
@@ -67,89 +66,52 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
 
   return (
     <div className="flex flex-col gap-4 px-8 py-6">
-      <motion.header {...rise(0)} className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[32px] leading-[1.1] font-semibold">Welcome back</h1>
+      <motion.section {...rise(0)} className="flex flex-col items-center gap-4 pt-1 text-center">
+        <div className="rounded-full border border-white/10 bg-white/[.03] px-4 py-1.5 text-[11px] font-semibold tracking-[.22em] text-accent">
+          {game ? "GAME MODE IS ON" : info.is_admin ? "READY WHEN YOU ARE" : "RUN AS ADMINISTRATOR TO MAKE CHANGES"}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[.03] px-4 py-[9px] text-[13px] text-mute">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent shadow-[0_0_12px_var(--color-accent)]" style={{ animation: "pulseGlow 1.8s ease-in-out infinite alternate" }} />
-            {game ? "Game Mode active" : info.is_admin ? "Ready" : "Limited: run as administrator"}
-          </div>
-          <button className="btn flex items-center gap-2 px-4 py-2.5 text-[13px] font-medium" disabled={rpBusy} onClick={restorePoint}>
-            <Icon name="plus" size={16} color="var(--color-accent)" stroke={1.8} />
+        <h1 className="!text-[64px] leading-[.95]">
+          {game ? "Locked in." : "Your frames."} <em className="serif grad-text font-normal">{game ? "Go play." : "Your rules."}</em>
+        </h1>
+        <div className="relative my-1 flex h-[190px] w-full items-center justify-center">
+          <svg width="520" height="190" viewBox="0 0 520 190" fill="none" aria-hidden="true" className="absolute">
+            {[[250, 62, -7, 11], [205, 84, 9, 7]].map(([rx, ry, tilt, dur], i) => (
+              <g key={rx} transform={`rotate(${tilt} 260 95)`}>
+                <ellipse cx="260" cy="95" rx={rx} ry={ry} stroke="rgba(185,156,248,.28)" />
+                <circle r={i ? 3.5 : 5} fill={i ? "#f2c14e" : "#d980f5"}>
+                  <animateMotion dur={`${game ? dur / 5 : dur}s`} repeatCount="indefinite" path={`M${260 - rx} 95a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0`} />
+                </circle>
+              </g>
+            ))}
+          </svg>
+          <div aria-hidden="true" className="absolute h-[150px] w-[150px] rounded-full bg-[rgba(217,128,245,.35)] blur-[46px]" style={{ animation: "pulseGlow 2.6s ease-in-out infinite alternate" }} />
+          <div aria-hidden="true" className="absolute h-[158px] w-[158px] rounded-full" style={{ background: "conic-gradient(from 0deg, #a18bf5, #d980f5, #f2c14e, transparent 75%, #a18bf5)", animation: `orbitSpin ${game ? 1.4 : 7}s linear infinite` }} />
+          <motion.button
+            onClick={toggleGame}
+            disabled={gameBusy}
+            aria-pressed={game}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.9 }}
+            className="relative flex h-[148px] w-[148px] flex-col items-center justify-center gap-1 rounded-full font-display text-[30px] font-bold tracking-[.14em]"
+            style={{ background: game ? "linear-gradient(135deg, #a18bf5, #d980f5 55%, #f2c14e)" : "radial-gradient(circle at 50% 30%, #33224d, #0e0916 72%)", color: game ? "#140a1f" : "var(--color-ink)" }}
+          >
+            <Icon name="power" size={28} stroke={2.2} />
+            {game ? "STOP" : "START"}
+          </motion.button>
+        </div>
+        <p className="max-w-[52ch] text-[14.5px] leading-relaxed text-mute">
+          {game ? "Press STOP when you are done, and everything goes back." : "Start your game, then press START. STOP brings everything back."}
+        </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <button className="btn-primary px-6 py-3 disabled:opacity-50" disabled={pendingSafe === 0} onClick={onRecommended}>
+            {pendingSafe > 0 ? `Review ${pendingSafe} safe tweaks` : "All safe tweaks are on"}
+          </button>
+          <button className="btn px-6 py-3 text-[13px] font-bold tracking-[.14em] uppercase" disabled={rpBusy} onClick={restorePoint}>
             {rpBusy ? "Creating" : "Create restore point"}
           </button>
         </div>
-      </motion.header>
-
-      <section className="flex flex-col gap-4">
-        <motion.div {...rise(1)} className="card relative flex flex-wrap items-center justify-center gap-6 overflow-hidden px-7 py-3" style={{ borderColor: game ? "rgba(157,176,255,.6)" : undefined }}>
-          <div className="flex min-w-[240px] flex-1 flex-col gap-2.5">
-            <h2 className="font-display text-[30px] leading-[1.1] font-bold">{game ? "Game Mode is on" : "Game Mode"}</h2>
-            <p className="max-w-[46ch] text-sm leading-relaxed text-mute">
-              {game ? "Your PC is set for playing. Press STOP when you are done, and everything goes back." : "Start your game, then press START. STOP brings everything back. Choose what it does in Settings."}
-            </p>
-          </div>
-          <div className="relative h-[216px] w-[216px] shrink-0">
-            <div aria-hidden="true" className="absolute inset-[30px] rounded-full bg-accent/25 blur-[34px]" style={{ animation: "pulseGlow 3.2s ease-in-out infinite alternate" }} />
-            {game && [0, 0.6, 1.2].map((d) => <span key={d} aria-hidden="true" className="absolute inset-[50px] rounded-full border border-accent opacity-0" style={{ animation: `shockwave 1.8s ${d}s ease-out infinite` }} />)}
-            <svg width="216" height="216" viewBox="0 0 240 240" fill="none" aria-hidden="true" className="absolute inset-0">
-              <g style={{ transformOrigin: "120px 120px", animation: `orbitSpin ${game ? 3 : 26}s linear infinite` }}>
-                <circle cx="120" cy="120" r="114" stroke="rgba(157,176,255,.5)" strokeWidth="1.4" strokeDasharray="1 9" strokeLinecap="round" />
-                <circle cx="234" cy="120" r="5" fill="#9db0ff" />
-              </g>
-              <g transform="rotate(-24 120 120)">
-                <ellipse cx="120" cy="120" rx="116" ry="46" stroke="rgba(157,176,255,.35)" />
-                <circle r="4" fill="#fff">
-                  <animateMotion dur={game ? "1.6s" : "9s"} repeatCount="indefinite" path="M4 120a116 46 0 1 0 232 0a116 46 0 1 0 -232 0" />
-                </circle>
-              </g>
-              <g style={{ transformOrigin: "120px 120px", animation: `orbitSpinRev ${game ? 2 : 18}s linear infinite` }}>
-                <path d="M120 30a90 90 0 0 1 78 45M120 210a90 90 0 0 1-78-45" stroke="#9db0ff" strokeWidth="2.5" strokeLinecap="round" />
-              </g>
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <motion.button
-                onClick={toggleGame}
-                disabled={gameBusy}
-                aria-pressed={game}
-                whileHover={{ scale: 1.07 }}
-                whileTap={{ scale: 0.93 }}
-                className="flex h-[118px] w-[118px] flex-col items-center justify-center gap-1.5 rounded-full border border-accent/60 font-display text-xl font-bold tracking-[.14em] disabled:opacity-70"
-                style={{
-                  background: game ? "var(--color-accent)" : "radial-gradient(circle at 50% 35%, #232844, #0b0c13 70%)",
-                  color: game ? "#05060a" : "var(--color-ink)",
-                  boxShadow: game ? "0 0 80px rgba(157,176,255,.75)" : "0 0 34px rgba(157,176,255,.3)",
-                  transition: "background .3s, color .3s, box-shadow .3s",
-                }}
-              >
-                <Icon name="power" size={24} stroke={2} />
-                {gameBusy ? "..." : game ? "STOP" : "START"}
-              </motion.button>
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div {...rise(2)} className="card flex flex-wrap items-center gap-5 !rounded-[20px] px-6 py-4">
-          <div className="relative h-[64px] w-[64px] shrink-0">
-            <svg width="64" height="64" viewBox="0 0 176 176" fill="none" aria-hidden="true">
-              <circle cx="88" cy="88" r="76" stroke="rgba(255,255,255,.08)" strokeWidth="16" />
-              <motion.circle cx="88" cy="88" r="76" stroke="#9db0ff" strokeWidth="16" strokeLinecap="round" pathLength={1} transform="rotate(-90 88 88)" strokeDasharray={1} initial={{ strokeDashoffset: 1 }} animate={{ strokeDashoffset: 1 - ratio }} transition={{ duration: 1.2, ease: "easeOut" }} />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center font-display text-[20px] font-bold">{on}</div>
-          </div>
-          <div className="min-w-[200px] flex-1">
-            <div className="font-display text-base font-semibold">{on} of {impl.length} turned on</div>
-            <p className="mt-0.5 text-[13px] text-mute">
-              {pendingSafe > 0 ? <><span className="font-semibold text-white">{pendingSafe} safe optimizations</span> are still off.</> : "All safe optimizations are on."}
-            </p>
-          </div>
-          <button className="btn !border-[rgba(157,176,255,.35)] !bg-[rgba(157,176,255,.12)] px-5 py-3 text-sm font-semibold !text-accent-soft disabled:!opacity-50" disabled={pendingSafe === 0} onClick={onRecommended}>
-            Review recommended
-          </button>
-        </motion.div>
-      </section>
+        <div className="text-[13px] text-dim">{on} of {impl.length} tweaks turned on</div>
+      </motion.section>
 
       <HardwareCards stats={stats} live={live} hw={hw} history={history} />
 
@@ -190,14 +152,14 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
           </div>
           {impl.slice(0, 6).map((t) => (
             <button key={t.id} onClick={() => onNavigate("tweaks")} className="flex w-full items-center gap-3.5 border-t border-white/[.06] py-3.5 text-left">
-              <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[rgba(157,176,255,.1)]">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#9db0ff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
+              <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-[rgba(185,156,248,.1)]">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#b99cf8" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{t.title}</div>
                 <div className="mt-0.5 text-[12.5px] text-dim">{t.sub}</div>
               </div>
-              <span className="rounded-full px-3 py-1 text-[11.5px] font-semibold" style={{ background: t.applied ? "rgba(157,176,255,.16)" : "rgba(255,255,255,.06)", color: t.applied ? "var(--color-accent-soft)" : "var(--color-mute)" }}>
+              <span className="rounded-full px-3 py-1 text-[11.5px] font-semibold" style={{ background: t.applied ? "rgba(185,156,248,.16)" : "rgba(255,255,255,.06)", color: t.applied ? "var(--color-accent-soft)" : "var(--color-mute)" }}>
                 {t.applied ? "On" : "Off"}
               </span>
               <Icon name="chevron" size={16} color="var(--color-dim)" />

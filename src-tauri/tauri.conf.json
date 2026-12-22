@@ -20,7 +20,7 @@
         "minHeight": 680,
         "center": true,
         "theme": "Dark",
-        "backgroundColor": "#050507"
+        "backgroundColor": "#08050e"
       }
     ],
     "security": { "csp": null }

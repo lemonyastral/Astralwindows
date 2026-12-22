@@ -3,6 +3,7 @@ import { formatMhz, tempColor } from "../lib/format";
 import type { HardwareInfo, LiveHardware, Stats } from "../lib/types";
 import AnimatedNumber from "./AnimatedNumber";
 import Icon, { type IconName } from "./Icon";
+import Gauge from "./Gauge";
 import Sparkline from "./Sparkline";
 
 interface Props {
@@ -28,11 +29,17 @@ function Card({ i, icon, label, model, usage, usageNote, data, max, metrics }: {
         <Icon name={icon} size={18} color="var(--color-dim)" />
       </div>
       <div className="mt-1 truncate text-[12.5px] text-dim" title={model}>{model || "Reading"}</div>
-      <div className="mt-2 font-display text-[34px] leading-none font-semibold">
-        {usage == null ? <span className="text-[26px] text-dim">...</span> : <AnimatedNumber value={usage} decimals={label === "Memory" ? 1 : 0} />}
-        <span className="ml-1 text-base text-mute">{label === "Memory" ? "GB" : "%"}</span>
+      <div className="mt-3">
+        <Gauge ratio={usage == null ? 0 : usage / (max ?? 100)}>
+          <div className="text-center">
+            <div className="font-display text-[38px] leading-none font-bold">
+              {usage == null ? "..." : <AnimatedNumber value={usage} decimals={label === "Memory" ? 1 : 0} />}
+              <span className="ml-0.5 text-base text-mute">{label === "Memory" ? "GB" : "%"}</span>
+            </div>
+            <div className="mt-1 max-w-[96px] text-[11px] leading-tight text-dim">{usageNote}</div>
+          </div>
+        </Gauge>
       </div>
-      <div className="mt-1 text-[12.5px] text-dim">{usageNote}</div>
       <div className="mt-3"><Sparkline values={data} max={max} /></div>
       <dl className="mt-3 grid gap-x-4 gap-y-2 border-t border-white/[.06] pt-3 text-[13px]" style={{ gridTemplateColumns: "1fr auto" }}>
         {metrics.map((m) => (

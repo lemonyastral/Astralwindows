@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Burst, Launch } from "./components/Effects";
 import CommandPalette, { type Command } from "./components/CommandPalette";
 import Icon from "./components/Icon";
 import Starfield from "./components/Starfield";
@@ -53,6 +54,8 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [palette, setPalette] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
+  const [launch, setLaunch] = useState<"start" | "stop" | null>(null);
+  const [burst, setBurst] = useState(0);
   const restoreDone = useRef(false);
   const noticeTimer = useRef<number>();
 
@@ -225,7 +228,8 @@ export default function App() {
       }
     }
     if (failed.length) say({ kind: "error", text: failed.join(" ") });
-    else say({ kind: "ok", text: `${done} ${done === 1 ? "change" : "changes"} applied.${notes.size ? " " + [...notes].join(" ") : ""}` });
+    else setBurst((n) => n + 1);
+    if (!failed.length) say({ kind: "ok", text: `${done} ${done === 1 ? "change" : "changes"} applied.${notes.size ? " " + [...notes].join(" ") : ""}` });
   }
 
   function changeSettings(s: Settings) {
@@ -234,15 +238,27 @@ export default function App() {
   }
 
   async function setGameMode(active: boolean) {
+    setLaunch(active ? "start" : "stop");
+    // The sequence gets time to play even when Windows answers at once.
+    const shown = new Promise((r) => setTimeout(r, settings.reduceMotion ? 0 : 1900));
     try {
       const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices);
       setGame(now);
       setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
+      await shown;
+      if (now) setBurst((n) => n + 1);
     } catch (e) {
       say({ kind: "error", text: (e as Error).message });
+    } finally {
+      setLaunch(null);
     }
   }
+
+  const launchSteps =
+    launch === "stop"
+      ? ["Bringing back your power plan", "Starting paused services again"]
+      : ["Remembering how Windows looks now", ...(settings.gamePowerPlan ? ["Performance power plan"] : []), ...(settings.gamePauseServices ? ["Pausing background services"] : [])];
 
   async function undoAll() {
     try {
@@ -250,6 +266,7 @@ export default function App() {
       setGame(false);
       setListing(await api.listTweaks());
       log("Everything undone");
+      setBurst((n) => n + 1);
       say({ kind: "ok", text: undone.length ? `Undid ${undone.length} ${undone.length === 1 ? "change" : "changes"}. Windows is back to how it was.` : "Nothing to undo. Windows is already as Astral found it." });
     } catch (e) {
       say({ kind: "error", text: (e as Error).message });
@@ -271,16 +288,19 @@ export default function App() {
   ];
 
   return (
-    <div className="relative flex h-full overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
-      <Starfield warp={game} still={settings.reduceMotion} />
+    <div className="relative flex h-full flex-col overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
+      <div className="nebula" aria-hidden="true" />
+      <Starfield warp={game || launch === "start"} still={settings.reduceMotion} />
+      <Launch state={launch} steps={launchSteps} />
+      {!settings.reduceMotion && <Burst n={burst} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
 
       {info && (
-        <div className="relative flex h-full w-full">
-          <Sidebar onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
-          <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="relative flex min-h-0 w-full flex-1 flex-col">
+          <Sidebar onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} />
+          <main className="min-h-0 w-full flex-1 overflow-y-auto">
             <AnimatePresence mode="wait">
-              <motion.div key={page} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="min-h-full">
+              <motion.div key={page} initial={{ opacity: 0, y: 22, scale: 0.985, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, scale: 1.01, filter: "blur(6px)" }} transition={{ duration: 0.26 }} className="mx-auto min-h-full w-full max-w-[1240px]">
                 {page === "dashboard" && (
                   <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
                 )}
@@ -306,7 +326,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12 }}
             className="fixed right-6 bottom-6 z-40 flex max-w-[460px] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[18px] py-4 text-[13.5px] leading-relaxed shadow-2xl"
-            style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(157,176,255,.35)" }}
+            style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(185,156,248,.35)" }}
           >
             <span className="mt-0.5 shrink-0">
               <Icon name={notice.kind === "error" ? "alert" : notice.kind === "ok" ? "shieldCheck" : "info"} size={18} color={notice.kind === "error" ? "var(--color-amber)" : "var(--color-accent)"} />

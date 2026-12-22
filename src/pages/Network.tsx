@@ -70,7 +70,7 @@ export default function Network({ say, log }: Props) {
           {DNS.map((d) => {
             const sel = pick === d.id;
             return (
-              <button key={d.id} role="radio" aria-checked={sel} onClick={() => setPick(d.id)} className="card !rounded-[18px] px-5 py-4 text-left" style={{ borderColor: sel ? "rgba(157,176,255,.55)" : undefined, background: sel ? "rgba(157,176,255,.08)" : undefined }}>
+              <button key={d.id} role="radio" aria-checked={sel} onClick={() => setPick(d.id)} className="card !rounded-[18px] px-5 py-4 text-left" style={{ borderColor: sel ? "rgba(185,156,248,.55)" : undefined, background: sel ? "rgba(185,156,248,.08)" : undefined }}>
                 <div className="text-[15px] font-medium">{d.name}{info?.current === d.id && <span className="ml-2 text-[11px] text-dim">in use</span>}</div>
                 <div className="mt-1 text-[12.5px] text-mute">{d.sub}</div>
               </button>
