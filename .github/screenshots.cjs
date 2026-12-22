@@ -1,5 +1,5 @@
 // Starts the built app on a Windows runner and photographs every page. It only navigates, it changes nothing.
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
@@ -10,16 +10,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
+  // Some WebView2 hosts ignore the environment variable, so set the documented policy key too.
+  execFileSync("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
+    "/v", path.basename(exe), "/d", "--remote-debugging-port=9222", "/f"]);
   const app = spawn(path.resolve(exe), [], {
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" },
   });
+  app.on("exit", (code) => console.log("app exited with code", code));
   try {
     let browser;
     for (let i = 0; i < 60 && !browser; i++) {
       await sleep(1000);
       browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch(() => undefined);
     }
-    if (!browser) throw new Error("Could not connect to the app window");
+    if (!browser) {
+      console.log(execFileSync("powershell", ["-NoProfile", "-Command",
+        "Get-CimInstance Win32_Process | Where-Object Name -match 'astral|webview2' | ForEach-Object { $_.Name + ' ' + $_.CommandLine }; exit 0"]).toString());
+      throw new Error("Could not connect to the app window");
+    }
     const page = browser.contexts()[0].pages()[0];
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
