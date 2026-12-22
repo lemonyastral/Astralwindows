@@ -39,7 +39,7 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
   }
 
   return (
-    <aside className="flex w-[250px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/[.07] bg-[rgba(8,9,13,.72)] px-[18px] pt-7 pb-6">
+    <aside className="flex w-[250px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-white/[.07] bg-[rgba(8,9,13,.72)] px-[18px] pt-5 pb-3">
       <div className="flex items-center gap-3 px-2">
         <Logo size={46} />
         <div>
@@ -61,7 +61,7 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
               key={n.id}
               onClick={() => onNavigate(n.id)}
               aria-current={active ? "page" : undefined}
-              className="relative flex items-center gap-3 rounded-xl px-3 py-[10px] text-left text-sm font-medium transition-colors hover:bg-white/[.06] hover:text-white"
+              className="relative flex items-center gap-3 rounded-xl px-3 py-[8px] text-left text-sm font-medium transition-colors hover:bg-white/[.06] hover:text-white"
               style={{ color: active ? "var(--color-ink)" : "var(--color-mute)" }}
             >
               {active && <motion.span layoutId="nav-pill" aria-hidden="true" className="absolute inset-0 rounded-xl border border-accent/30 bg-accent/10 shadow-[0_0_24px_rgba(157,176,255,.18)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
