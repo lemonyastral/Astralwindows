@@ -28,7 +28,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         "Get-CimInstance Win32_Process | Where-Object Name -match 'astral|webview2' | ForEach-Object { $_.Name + ' ' + $_.CommandLine }; exit 0"]).toString());
       throw new Error("Could not connect to the app window");
     }
-    const page = browser.contexts()[0].pages()[0];
+    // The port can answer before the app has created its page.
+    let page;
+    for (let i = 0; i < 60 && !page; i++) {
+      page = browser.contexts().flatMap((c) => c.pages())[0];
+      if (!page) await sleep(1000);
+    }
+    if (!page) throw new Error("The app window never showed a page");
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(e.message));
