@@ -84,17 +84,17 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
         </div>
       </motion.header>
 
-      <section className="flex flex-wrap gap-6">
-        <motion.div {...rise(1)} className="card relative flex min-w-[560px] flex-[2_1_560px] flex-wrap items-center gap-8 overflow-hidden p-7">
+      <section className="flex flex-col gap-4">
+        <motion.div {...rise(1)} className="card relative flex flex-wrap items-center gap-6 overflow-hidden p-6">
           <div className="flex min-w-[280px] flex-1 flex-col gap-3.5">
             <div className="eyebrow !text-accent">Game Mode</div>
             <h2 className="font-display text-[28px] leading-[1.15] font-semibold">One click. Peak performance.</h2>
             <p className="text-sm leading-relaxed text-mute">
-              Switches Windows to the Ultimate Performance power plan while you play. Press STOP and it goes back exactly as it was. More tuning is on the way.
+              Switches to the Ultimate Performance power plan and pauses SysMain and Windows Search while you play. Press STOP to bring everything back. Searching files is limited meanwhile.
             </p>
             <div className="flex items-center gap-2.5 text-[13px] font-medium" style={{ color: game ? "var(--color-accent-soft)" : "var(--color-mute)" }}>
               <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: game ? "var(--color-accent)" : "var(--color-dim)", boxShadow: game ? "0 0 12px var(--color-accent)" : "none" }} />
-              {game ? "Active: Ultimate Performance power plan is on" : "Ready. Start your game, then press START."}
+              {game ? "Active: performance plan on, background services paused" : "Ready. Start your game, then press START."}
             </div>
             <div className="mt-1 flex flex-wrap gap-2">
               {["Restores on STOP", "Safe by design", "Works on every Windows 11"].map((c) => (
@@ -138,22 +138,22 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
           </div>
         </motion.div>
 
-        <motion.div {...rise(2)} className="card flex min-w-[290px] flex-[1_1_290px] flex-col items-center gap-4 p-[26px]">
-          <div className="eyebrow self-start">Optimizations</div>
-          <div className="relative h-[176px] w-[176px]">
-            <svg width="176" height="176" viewBox="0 0 176 176" fill="none" aria-hidden="true">
-              <circle cx="88" cy="88" r="76" stroke="rgba(255,255,255,.08)" strokeWidth="10" />
-              <motion.circle cx="88" cy="88" r="76" stroke="#9db0ff" strokeWidth="10" strokeLinecap="round" pathLength={1} transform="rotate(-90 88 88)" strokeDasharray={1} initial={{ strokeDashoffset: 1 }} animate={{ strokeDashoffset: 1 - ratio }} transition={{ duration: 1.2, ease: "easeOut" }} />
+        <motion.div {...rise(2)} className="card flex flex-wrap items-center gap-5 !rounded-[20px] px-6 py-4">
+          <div className="relative h-[84px] w-[84px] shrink-0">
+            <svg width="84" height="84" viewBox="0 0 176 176" fill="none" aria-hidden="true">
+              <circle cx="88" cy="88" r="76" stroke="rgba(255,255,255,.08)" strokeWidth="16" />
+              <motion.circle cx="88" cy="88" r="76" stroke="#9db0ff" strokeWidth="16" strokeLinecap="round" pathLength={1} transform="rotate(-90 88 88)" strokeDasharray={1} initial={{ strokeDashoffset: 1 }} animate={{ strokeDashoffset: 1 - ratio }} transition={{ duration: 1.2, ease: "easeOut" }} />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <div className="font-display text-[48px] leading-none font-bold">{on}</div>
-              <div className="mt-1 text-xs text-dim">of {impl.length} turned on</div>
-            </div>
+            <div className="absolute inset-0 flex items-center justify-center font-display text-[26px] font-bold">{on}</div>
           </div>
-          <p className="text-center text-[13.5px] leading-relaxed text-mute">
-            {pendingSafe > 0 ? <>There are <span className="font-semibold text-white">{pendingSafe} safe optimizations</span> you have not turned on yet.</> : "All safe optimizations are on."}
-          </p>
-          <button className="btn w-full !border-[rgba(157,176,255,.35)] !bg-[rgba(157,176,255,.12)] py-[13px] text-sm font-semibold !text-accent-soft disabled:!opacity-50" disabled={pendingSafe === 0} onClick={onRecommended}>
+          <div className="min-w-[200px] flex-1">
+            <div className="eyebrow">Optimizations</div>
+            <div className="mt-1 text-sm font-medium">{on} of {impl.length} turned on</div>
+            <p className="mt-0.5 text-[13px] text-mute">
+              {pendingSafe > 0 ? <><span className="font-semibold text-white">{pendingSafe} safe optimizations</span> are still off.</> : "All safe optimizations are on."}
+            </p>
+          </div>
+          <button className="btn !border-[rgba(157,176,255,.35)] !bg-[rgba(157,176,255,.12)] px-5 py-3 text-sm font-semibold !text-accent-soft disabled:!opacity-50" disabled={pendingSafe === 0} onClick={onRecommended}>
             Review recommended
           </button>
         </motion.div>

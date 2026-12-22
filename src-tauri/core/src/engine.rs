@@ -1,6 +1,6 @@
 use crate::journal::{GameModeSaved, Journal, PowerSaved, Saved, SavedCommand, SavedTask};
 use crate::tweaks::{service_of, service_ops, Action, Catalogue, CommandDef, RegOp, Requires, StateCheck, Step, TweakDef, SERVICES_KEY};
-use crate::types::{RawVal, Registry, Shell};
+use crate::types::{Hive, RawVal, Registry, Shell};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -152,6 +152,9 @@ fn dedupe(all: Vec<RegOp>) -> Vec<RegOp> {
     let mut seen = BTreeSet::new();
     all.into_iter().filter(|op| seen.insert(target_key(op))).collect()
 }
+
+/// Background services Game Mode pauses while you play. None of them may also be a catalogue tweak.
+const GAME_MODE_SERVICES: [&str; 2] = ["SysMain", "WSearch"];
 
 impl<R: Registry, S: Shell> Engine<R, S> {
     pub fn new(reg: R, sh: S, journal_path: PathBuf, cat: Catalogue) -> Self {
@@ -704,9 +707,16 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if power_by_game {
             self.apply_power()?;
         }
+        let running: Vec<String> = GAME_MODE_SERVICES.iter().filter(|s| self.service_state(s).contains("RUNNING")).map(|s| s.to_string()).collect();
         let mut j = self.load()?;
-        j.game_mode = Some(GameModeSaved { power_by_game });
-        self.save(&j)
+        j.game_mode = Some(GameModeSaved { power_by_game, paused_services: running.clone() });
+        // Saved before anything is stopped, so STOP and "Undo all" can always bring the services back.
+        self.save(&j)?;
+        for svc in &running {
+            // A service that refuses to stop simply keeps running.
+            let _ = self.sh.run("sc", &["stop", svc]);
+        }
+        Ok(())
     }
 
     pub fn game_mode_stop(&mut self) -> Result<(), String> {
@@ -715,9 +725,39 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if g.power_by_game {
             self.revert_power()?;
         }
+        let failed: Vec<String> = g.paused_services.iter().filter(|s| !self.resume_service(s)).cloned().collect();
         let mut j = self.load()?;
-        j.game_mode = None;
-        self.save(&j)
+        j.game_mode = if failed.is_empty() { None } else { Some(GameModeSaved { power_by_game: false, paused_services: failed.clone() }) };
+        self.save(&j)?;
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("Could not start {} again. Press STOP to retry, or restart the PC.", failed.join(", ")))
+        }
+    }
+
+    fn service_state(&mut self, name: &str) -> String {
+        self.sh.run("sc", &["query", name]).map(|o| o.stdout).unwrap_or_default()
+    }
+
+    /// Starts a service Game Mode stopped. True when nothing more needs doing.
+    fn resume_service(&mut self, name: &str) -> bool {
+        let key = format!("SYSTEM\\CurrentControlSet\\Services\\{name}");
+        // Disabled since it was paused (by a tweak or by hand): leave it off.
+        if matches!(self.reg.read(Hive::Hklm, &key, "Start"), Ok(Some(RawVal::Dword(4)))) {
+            return true;
+        }
+        // It may still be shutting down; it cannot be started until that is done.
+        for _ in 0..20 {
+            if !self.service_state(name).contains("STOP_PENDING") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        if self.service_state(name).contains("RUNNING") {
+            return true;
+        }
+        self.sh.run("sc", &["start", name]).map(|o| o.ok).unwrap_or(false)
     }
 
     // ---------- undo everything ----------
@@ -1093,6 +1133,18 @@ mod tests {
                 return Ok(ShellOutput { ok: false, stdout: String::new(), stderr: "boom".into() });
             }
             match program {
+                "sc" => {
+                    let key = k(Hive::Hklm, &format!("SYSTEM\\CurrentControlSet\\Services\\{}", args[1]), "TestRunning");
+                    let mut store = self.store.borrow_mut();
+                    let running = store.get(&key) == Some(&RawVal::Dword(1));
+                    if args[0] == "query" {
+                        return ok(if running { "STATE : 4  RUNNING".into() } else { "STATE : 1  STOPPED".into() });
+                    }
+                    if store.contains_key(&key) {
+                        store.insert(key, RawVal::Dword((args[0] == "start") as u32));
+                    }
+                    ok(String::new())
+                }
                 "powercfg" if args == ["/hibernate", "off"] => {
                     self.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\Power", "HibernateEnabled"), RawVal::Dword(0));
                     ok(String::new())
@@ -1167,6 +1219,47 @@ mod tests {
     const SVC: &str = r#"{ "categories": ["Performance"], "tweaks": [
         { "id": "svc", "title": "Stop services", "sub": "s", "category": "Performance", "kind": "service",
           "services": [ { "name": "SysMain", "start": "disabled", "default": "automatic" }, { "name": "Fax", "start": "disabled", "default": "manual" }, { "name": "NotHere", "start": "disabled", "default": "manual" } ] } ] }"#;
+
+    fn run_state(e: &Ext, name: &str) -> Option<RawVal> {
+        e.store.borrow().get(&k(Hive::Hklm, &format!("SYSTEM\\CurrentControlSet\\Services\\{name}"), "TestRunning")).cloned()
+    }
+    fn set_running(e: &Ext, name: &str, on: u32) {
+        e.store.borrow_mut().insert(k(Hive::Hklm, &format!("SYSTEM\\CurrentControlSet\\Services\\{name}"), "TestRunning"), RawVal::Dword(on));
+    }
+
+    #[test]
+    fn game_mode_pauses_only_running_services_and_brings_them_back() {
+        let mut e = ext("gm-svc", SVC, None, &[]);
+        put_service(&e, "SysMain", 2);
+        put_service(&e, "WSearch", 2);
+        set_running(&e, "SysMain", 1);
+        set_running(&e, "WSearch", 0);
+        e.eng.game_mode_start().unwrap();
+        assert_eq!(run_state(&e, "SysMain"), Some(RawVal::Dword(0)));
+        assert_eq!(start_of(&e, "SysMain"), Some(RawVal::Dword(2)), "the start type is never changed");
+        e.eng.game_mode_stop().unwrap();
+        assert_eq!(run_state(&e, "SysMain"), Some(RawVal::Dword(1)));
+        assert_eq!(run_state(&e, "WSearch"), Some(RawVal::Dword(0)), "a stopped service stays stopped");
+        assert!(!e.eng.game_mode_active().unwrap());
+    }
+
+    #[test]
+    fn game_mode_keeps_a_service_that_would_not_start_for_a_retry() {
+        let mut e = ext("gm-fail", SVC, None, &["sc start SysMain"]);
+        put_service(&e, "SysMain", 2);
+        set_running(&e, "SysMain", 1);
+        e.eng.game_mode_start().unwrap();
+        assert!(e.eng.game_mode_stop().is_err());
+        assert!(e.eng.game_mode_active().unwrap());
+    }
+
+    #[test]
+    fn game_mode_services_are_not_also_tweaks() {
+        let shipped = include_str!("../catalogue/tweaks.json").to_lowercase();
+        for s in GAME_MODE_SERVICES {
+            assert!(!shipped.contains(&format!("\"{}\"", s.to_lowercase())), "{s} is already a tweak");
+        }
+    }
 
     #[test]
     fn service_tweak_disables_stops_and_restores() {

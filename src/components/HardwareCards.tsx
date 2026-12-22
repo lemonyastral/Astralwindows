@@ -22,7 +22,7 @@ interface Metric {
 
 function Card({ i, icon, label, model, usage, usageNote, data, max, metrics }: { i: number; icon: IconName; label: string; model: string; usage: number | null; usageNote: string; data: number[]; max?: number; metrics: Metric[] }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.06 * i }} className="card min-w-[270px] flex-1 !rounded-[20px] px-5 py-[18px]">
+    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.06 * i }} className="card min-w-[200px] flex-1 !rounded-[20px] px-5 py-[18px]">
       <div className="flex items-center justify-between text-[13px] text-mute">
         <span className="font-medium text-ink">{label}</span>
         <Icon name={icon} size={18} color="var(--color-dim)" />

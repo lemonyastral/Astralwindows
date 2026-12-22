@@ -1,4 +1,4 @@
-// Starts the built app on a Windows runner and photographs every page. It only navigates, it changes nothing.
+// Starts the built app on a Windows runner and photographs every page. It only presses read-only buttons (Analyze, Scan, Benchmark), it changes no Windows settings.
 const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -39,11 +39,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(e.message));
     await sleep(8000); // splash and first load
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const shot = async (file) => {
+      await page.screenshot({ path: path.join(out, `${file}.png`) });
+      console.log("captured", file);
+    };
+    // Press a read-only button, wait until its busy text is gone, then photograph the result.
+    const run = async (label, busyLabel, file) => {
+      await button(label).click();
+      await sleep(1000);
+      await page.getByRole("button", { name: busyLabel }).waitFor({ state: "detached", timeout: 120000 });
+      await sleep(2000);
+      await shot(file);
+    };
     for (const [i, name] of PAGES.entries()) {
       await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name }).click();
       await sleep(6000);
-      await page.screenshot({ path: path.join(out, `${i + 1}-${name.replaceAll(" ", "-")}.png`) });
-      console.log("captured", name);
+      const file = `${i + 1}-${name.replaceAll(" ", "-")}`;
+      await shot(file);
+      if (name === "Dashboard") {
+        await page.mouse.move(600, 400);
+        await page.mouse.wheel(0, 650);
+        await sleep(1500);
+        await shot(`${file}-scrolled`);
+      }
+      if (name === "Cleaner") {
+        await run("Analyze", /Analyzing/, `${file}-analyzed`);
+        await page.getByRole("tab", { name: /Registry/ }).click();
+        await run("Scan", /Scanning/, `${file}-registry`);
+      }
+      if (name === "Benchmark") await run("Run first benchmark", /Measuring/, `${file}-result`);
+      if (name === "Debloat") await run("Scan apps", /Scanning/, `${file}-scanned`);
     }
     fs.writeFileSync(path.join(out, "errors.txt"), errors.join("\n") || "none\n");
   } finally {

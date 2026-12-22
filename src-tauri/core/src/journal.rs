@@ -28,6 +28,9 @@ pub struct PowerSaved {
 pub struct GameModeSaved {
     /// True when Game Mode switched the power plan itself.
     pub power_by_game: bool,
+    /// Services that were running and that Game Mode stopped. Their start type is never changed.
+    #[serde(default)]
+    pub paused_services: Vec<String>,
 }
 
 /// A scheduled task and whether it was enabled before Astral disabled it.

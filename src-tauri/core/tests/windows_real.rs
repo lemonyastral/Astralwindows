@@ -117,9 +117,15 @@ fn power_plan_and_game_mode_on_real_windows() {
         }
         Err(e) => println!("power plan: not applied on this machine: {e}"),
     }
+    let running = |n: &str| ps(&format!("(Get-Service {n} -ErrorAction SilentlyContinue).Status; exit 0")).contains("Running");
+    let before: Vec<bool> = ["SysMain", "WSearch"].iter().map(|n| running(n)).collect();
+    println!("SysMain, WSearch running before Game Mode: {before:?}");
     eng.game_mode_start().expect("game mode start");
     assert!(eng.game_mode_active().unwrap());
     eng.game_mode_stop().expect("game mode stop");
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let after: Vec<bool> = ["SysMain", "WSearch"].iter().map(|n| running(n)).collect();
+    assert_eq!(before, after, "Game Mode must leave the services as it found them");
     assert!(!eng.game_mode_active().unwrap());
     eng.revert_all().unwrap();
 }
