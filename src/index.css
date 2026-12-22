@@ -1,17 +1,19 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/manrope";
+@import "@fontsource/chakra-petch/500.css";
+@import "@fontsource/chakra-petch/600.css";
+@import "@fontsource/chakra-petch/700.css";
 
 @theme {
-  --font-sans: "Inter Variable", system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", "Inter Variable", sans-serif;
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+  --font-display: "Chakra Petch", "Manrope Variable", sans-serif;
   --color-void: #050507;
   --color-panel: rgba(11, 12, 16, 0.82);
   --color-accent: #9db0ff;
   --color-accent-soft: #cfd8ff;
   --color-ink: #f4f5f8;
-  --color-mute: #a0a4b3;
-  --color-dim: #7d8294;
+  --color-mute: #b8bccb;
+  --color-dim: #969bae;
   --color-amber: #ffc27a;
 }
 
@@ -32,12 +34,17 @@ button:disabled { cursor: not-allowed; }
 * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
 
 .card {
-  border: 1px solid rgba(255,255,255,.08);
-  background: var(--color-panel);
-  border-radius: 24px;
-  transition: border-color .25s;
+  border: 1px solid rgba(157,176,255,.13);
+  background: linear-gradient(180deg, rgba(157,176,255,.055), transparent 90px), var(--color-panel);
+  border-radius: 16px;
+  transition: border-color .25s, box-shadow .25s;
 }
-.card:hover { border-color: rgba(157,176,255,.38); }
+/* A soft light that follows the pointer across a card (position set in App.tsx). */
+.card:hover {
+  border-color: rgba(157,176,255,.45);
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(157,176,255,.11), transparent 70%), linear-gradient(180deg, rgba(157,176,255,.055), transparent 90px), var(--color-panel);
+  box-shadow: 0 10px 34px rgba(0,0,0,.35);
+}
 .btn {
   border: 1px solid rgba(255,255,255,.14);
   background: rgba(255,255,255,.03);
@@ -98,3 +105,6 @@ button:disabled { cursor: not-allowed; }
   animation-iteration-count: 1 !important;
   transition-duration: .001ms !important;
 }
+
+.tweak-bar { position: sticky; top: 0; z-index: 10; margin: 0 -32px; padding: 12px 32px; background: rgba(5,5,7,.92); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(157,176,255,.12); }
+@keyframes shockwave { from { transform: scale(.55); opacity: .9 } to { transform: scale(3.4); opacity: 0 } }

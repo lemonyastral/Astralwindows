@@ -46,6 +46,11 @@ export const TWEAK_ICON: Record<string, string> = {
   "taskbar-alignment":
    "M3 5h18v14H3zM3 15h18M7 17.5h.01M11 17.5h2",
   "network-latency": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  "telemetry-tasks": "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4",
+  hibernation: "M19 14a8 8 0 0 1-9-10 8.5 8.5 0 1 0 9 10z",
+  "gpu-scheduling": PATHS.cpu,
+  "windows-game-mode": PATHS.bolt,
+  "power-throttling": "M3 17a9 9 0 1 1 18 0M12 17l5-6",
   "menu-delay": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
 };
 export const FALLBACK_TWEAK_ICON = PATHS.sliders;

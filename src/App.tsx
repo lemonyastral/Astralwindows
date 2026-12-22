@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
+import CommandPalette, { type Command } from "./components/CommandPalette";
 import Icon from "./components/Icon";
+import Starfield from "./components/Starfield";
 import Sidebar, { type Page } from "./components/Sidebar";
 import Splash from "./components/Splash";
 import { api } from "./lib/api";
@@ -49,6 +51,8 @@ export default function App() {
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [activity, setActivity] = useState<Activity[]>(loadActivity);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [jump, setJump] = useState({ query: "", n: 0 });
   const restoreDone = useRef(false);
   const noticeTimer = useRef<number>();
 
@@ -68,6 +72,28 @@ export default function App() {
       }
       return next;
     });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((v) => !v);
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      const card = (e.target as Element).closest?.<HTMLElement>(".card");
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      card.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointermove", onMove);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointermove", onMove);
+    };
   }, []);
 
   // Startup: load everything once, keep the splash for at least 1.8 seconds.
@@ -235,25 +261,30 @@ export default function App() {
     setPage("tweaks");
   };
 
+  const commands: Command[] = [
+    { id: "game", label: game ? "Stop Game Mode" : "Start Game Mode", hint: "Action", icon: "bolt", run: () => void setGameMode(!game) },
+    { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
+    ...([["dashboard", "Dashboard", "dashboard"], ["tweaks", "Windows Tweaks", "sliders"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Debloat", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
+      ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
+    ),
+    ...tweaks.filter((t) => settings.showAdvanced || !t.advanced).map((t) => ({ id: `t-${t.id}`, label: t.title, hint: `Tweak in ${t.category}`, icon: "sliders" as const, run: () => { setJump((j) => ({ query: t.title, n: j.n + 1 })); setPage("tweaks"); } })),
+  ];
+
   return (
-    <div className="relative flex h-full overflow-hidden bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
-      <div className="stars" aria-hidden="true" />
-      <svg aria-hidden="true" width="720" height="720" viewBox="0 0 720 720" fill="none" className="pointer-events-none absolute -top-60 -right-64" style={{ animation: "orbitSpin 160s linear infinite" }}>
-        <ellipse cx="360" cy="360" rx="340" ry="120" transform="rotate(-24 360 360)" stroke="rgba(157,176,255,.12)" strokeWidth="1.2" />
-        <ellipse cx="360" cy="360" rx="260" ry="90" transform="rotate(-24 360 360)" stroke="rgba(255,255,255,.06)" strokeWidth="1" />
-        <circle cx="640" cy="260" r="4" fill="rgba(157,176,255,.6)" />
-      </svg>
+    <div className="relative flex h-full overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
+      <Starfield warp={game} still={settings.reduceMotion} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
 
       {info && (
         <div className="relative flex h-full w-full">
-          <Sidebar page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
+          <Sidebar onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
           <main className="min-w-0 flex-1 overflow-y-auto">
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="min-h-full">
                 {page === "dashboard" && (
                   <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} />
                 )}
-                {page === "tweaks" && <Tweaks listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
+                {page === "tweaks" && <Tweaks jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
                 {page === "debloat" && <Debloat say={say} log={log} />}
                 {page === "startup" && <Startup say={say} log={log} />}

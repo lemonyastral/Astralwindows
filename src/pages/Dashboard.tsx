@@ -66,11 +66,10 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
   ];
 
   return (
-    <div className="flex flex-col gap-6 px-8 py-7">
+    <div className="flex flex-col gap-4 px-8 py-6">
       <motion.header {...rise(0)} className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="eyebrow">Dashboard</div>
-          <h1 className="mt-1.5 font-display text-[32px] leading-[1.1] font-semibold">Welcome back</h1>
+          <h1 className="font-display text-[32px] leading-[1.1] font-semibold">Welcome back</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[.03] px-4 py-[9px] text-[13px] text-mute">
@@ -85,53 +84,47 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
       </motion.header>
 
       <section className="flex flex-col gap-4">
-        <motion.div {...rise(1)} className="card relative flex flex-wrap items-center gap-6 overflow-hidden p-6">
-          <div className="flex min-w-[280px] flex-1 flex-col gap-3.5">
-            <div className="eyebrow !text-accent">Game Mode</div>
-            <h2 className="font-display text-[28px] leading-[1.15] font-semibold">One click. Peak performance.</h2>
-            <p className="text-sm leading-relaxed text-mute">
-              Gets your PC ready to play with one button. Press STOP to bring everything back. Choose what it does in Settings.
+        <motion.div {...rise(1)} className="card relative flex flex-wrap items-center justify-center gap-6 overflow-hidden px-7 py-3" style={{ borderColor: game ? "rgba(157,176,255,.6)" : undefined }}>
+          <div className="flex min-w-[240px] flex-1 flex-col gap-2.5">
+            <h2 className="font-display text-[30px] leading-[1.1] font-bold">{game ? "Game Mode is on" : "Game Mode"}</h2>
+            <p className="max-w-[46ch] text-sm leading-relaxed text-mute">
+              {game ? "Your PC is set for playing. Press STOP when you are done, and everything goes back." : "Start your game, then press START. STOP brings everything back. Choose what it does in Settings."}
             </p>
-            <div className="flex items-center gap-2.5 text-[13px] font-medium" style={{ color: game ? "var(--color-accent-soft)" : "var(--color-mute)" }}>
-              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: game ? "var(--color-accent)" : "var(--color-dim)", boxShadow: game ? "0 0 12px var(--color-accent)" : "none" }} />
-              {game ? "Active. Press STOP when you are done playing." : "Ready. Start your game, then press START."}
-            </div>
-            <div className="mt-1 flex flex-wrap gap-2">
-              {["Restores on STOP", "Safe by design", "Works on every Windows 11"].map((c) => (
-                <span key={c} className="rounded-full border border-white/10 px-3 py-[7px] text-[12.5px] text-mute">{c}</span>
-              ))}
-            </div>
           </div>
-          <div className="relative mx-auto h-[240px] w-[240px] shrink-0">
-            <div aria-hidden="true" className="absolute inset-[34px] rounded-full bg-[rgba(157,176,255,.2)] blur-[36px]" style={{ animation: "pulseGlow 3.2s ease-in-out infinite alternate" }} />
-            <svg width="240" height="240" viewBox="0 0 240 240" fill="none" aria-hidden="true" className="absolute inset-0">
-              <g style={{ transformOrigin: "120px 120px", animation: `orbitSpin ${game ? 7 : 26}s linear infinite` }}>
-                <circle cx="120" cy="120" r="116" stroke="rgba(157,176,255,.5)" strokeWidth="1.4" strokeDasharray="1 9" strokeLinecap="round" />
-                <circle cx="236" cy="120" r="5" fill="#9db0ff" />
+          <div className="relative h-[216px] w-[216px] shrink-0">
+            <div aria-hidden="true" className="absolute inset-[30px] rounded-full bg-accent/25 blur-[34px]" style={{ animation: "pulseGlow 3.2s ease-in-out infinite alternate" }} />
+            {game && [0, 0.6, 1.2].map((d) => <span key={d} aria-hidden="true" className="absolute inset-[50px] rounded-full border border-accent opacity-0" style={{ animation: `shockwave 1.8s ${d}s ease-out infinite` }} />)}
+            <svg width="216" height="216" viewBox="0 0 240 240" fill="none" aria-hidden="true" className="absolute inset-0">
+              <g style={{ transformOrigin: "120px 120px", animation: `orbitSpin ${game ? 3 : 26}s linear infinite` }}>
+                <circle cx="120" cy="120" r="114" stroke="rgba(157,176,255,.5)" strokeWidth="1.4" strokeDasharray="1 9" strokeLinecap="round" />
+                <circle cx="234" cy="120" r="5" fill="#9db0ff" />
               </g>
-              <g style={{ transformOrigin: "120px 120px", animation: `orbitSpinRev ${game ? 5 : 18}s linear infinite` }}>
-                <circle cx="120" cy="120" r="98" stroke="rgba(255,255,255,.14)" strokeWidth="1" />
-                <path d="M120 22a98 98 0 0 1 84.9 49" stroke="#9db0ff" strokeWidth="2" strokeLinecap="round" />
-                <circle cx="22" cy="120" r="3" fill="#fff" />
+              <g transform="rotate(-24 120 120)">
+                <ellipse cx="120" cy="120" rx="116" ry="46" stroke="rgba(157,176,255,.35)" />
+                <circle r="4" fill="#fff">
+                  <animateMotion dur={game ? "1.6s" : "9s"} repeatCount="indefinite" path="M4 120a116 46 0 1 0 232 0a116 46 0 1 0 -232 0" />
+                </circle>
               </g>
-              <circle cx="120" cy="120" r="80" stroke="rgba(255,255,255,.08)" strokeWidth="1" />
+              <g style={{ transformOrigin: "120px 120px", animation: `orbitSpinRev ${game ? 2 : 18}s linear infinite` }}>
+                <path d="M120 30a90 90 0 0 1 78 45M120 210a90 90 0 0 1-78-45" stroke="#9db0ff" strokeWidth="2.5" strokeLinecap="round" />
+              </g>
             </svg>
             <div className="absolute inset-0 flex items-center justify-center">
               <motion.button
                 onClick={toggleGame}
                 disabled={gameBusy}
                 aria-pressed={game}
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
-                className="flex h-[132px] w-[132px] flex-col items-center justify-center gap-2 rounded-full border border-white/20 font-display text-xl font-semibold tracking-[.16em] disabled:opacity-70"
+                whileHover={{ scale: 1.07 }}
+                whileTap={{ scale: 0.93 }}
+                className="flex h-[118px] w-[118px] flex-col items-center justify-center gap-1.5 rounded-full border border-accent/60 font-display text-xl font-bold tracking-[.14em] disabled:opacity-70"
                 style={{
-                  background: game ? "var(--color-accent)" : "#0d0e14",
+                  background: game ? "var(--color-accent)" : "radial-gradient(circle at 50% 35%, #232844, #0b0c13 70%)",
                   color: game ? "#05060a" : "var(--color-ink)",
-                  boxShadow: game ? "0 0 70px rgba(157,176,255,.6)" : "0 0 40px rgba(157,176,255,.22)",
+                  boxShadow: game ? "0 0 80px rgba(157,176,255,.75)" : "0 0 34px rgba(157,176,255,.3)",
                   transition: "background .3s, color .3s, box-shadow .3s",
                 }}
               >
-                <Icon name="power" size={26} stroke={1.8} />
+                <Icon name="power" size={24} stroke={2} />
                 {gameBusy ? "..." : game ? "STOP" : "START"}
               </motion.button>
             </div>
@@ -139,16 +132,15 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
         </motion.div>
 
         <motion.div {...rise(2)} className="card flex flex-wrap items-center gap-5 !rounded-[20px] px-6 py-4">
-          <div className="relative h-[84px] w-[84px] shrink-0">
-            <svg width="84" height="84" viewBox="0 0 176 176" fill="none" aria-hidden="true">
+          <div className="relative h-[64px] w-[64px] shrink-0">
+            <svg width="64" height="64" viewBox="0 0 176 176" fill="none" aria-hidden="true">
               <circle cx="88" cy="88" r="76" stroke="rgba(255,255,255,.08)" strokeWidth="16" />
               <motion.circle cx="88" cy="88" r="76" stroke="#9db0ff" strokeWidth="16" strokeLinecap="round" pathLength={1} transform="rotate(-90 88 88)" strokeDasharray={1} initial={{ strokeDashoffset: 1 }} animate={{ strokeDashoffset: 1 - ratio }} transition={{ duration: 1.2, ease: "easeOut" }} />
             </svg>
-            <div className="absolute inset-0 flex items-center justify-center font-display text-[26px] font-bold">{on}</div>
+            <div className="absolute inset-0 flex items-center justify-center font-display text-[20px] font-bold">{on}</div>
           </div>
           <div className="min-w-[200px] flex-1">
-            <div className="eyebrow">Optimizations</div>
-            <div className="mt-1 text-sm font-medium">{on} of {impl.length} turned on</div>
+            <div className="font-display text-base font-semibold">{on} of {impl.length} turned on</div>
             <p className="mt-0.5 text-[13px] text-mute">
               {pendingSafe > 0 ? <><span className="font-semibold text-white">{pendingSafe} safe optimizations</span> are still off.</> : "All safe optimizations are on."}
             </p>

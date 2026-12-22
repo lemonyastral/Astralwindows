@@ -5,8 +5,7 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow: string; titl
   return (
     <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1 className="mt-1.5 font-display text-[32px] leading-[1.1] font-semibold">{title}</h1>
+        <h1 aria-description={eyebrow} className="font-display text-[32px] leading-[1.1] font-semibold">{title}</h1>
       </div>
       {children}
     </motion.header>

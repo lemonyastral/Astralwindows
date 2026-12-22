@@ -9,6 +9,9 @@ interface Props {
   /** Counts up each time the dashboard asks to preselect the recommended tweaks. */
   recommend: number;
   showAdvanced: boolean;
+  /** A tweak picked in the Ctrl+K search. */
+  jump: { query: string; n: number };
+  onJumped: () => void;
   onApply: (changes: Change[]) => Promise<void>;
 }
 
@@ -17,7 +20,7 @@ type StateFilter = "all" | "on" | "off";
 /** What the user wants this tweak to be: a boolean for toggles, an option id for choices. */
 type Want = boolean | string;
 
-export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Props) {
+export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped }: Props) {
   const { tweaks, categories } = listing;
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
@@ -38,6 +41,15 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Pr
     // Only react to the button press, not to every list refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recommend]);
+
+  useEffect(() => {
+    if (jump.n === 0) return;
+    setQuery(jump.query);
+    setCat("All");
+    setState("all");
+    onJumped();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump.n]);
 
   // "/" jumps to search, like most tools people use all day.
   useEffect(() => {
@@ -101,11 +113,10 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Pr
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-28">
+    <div className="flex min-h-full flex-col gap-4 px-8 pt-7 pb-28">
       <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="eyebrow">Windows Tweaks</div>
-          <h1 className="mt-1.5 font-display text-[32px] leading-[1.1] font-semibold">Tune Windows your way</h1>
+          <h1 className="font-display text-[32px] leading-[1.1] font-semibold">Tune Windows your way</h1>
         </div>
         <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[.03] px-4 py-[9px] text-[13px] text-mute">
           <Icon name="check" size={16} color="var(--color-accent)" stroke={2} />
@@ -113,6 +124,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Pr
         </div>
       </motion.header>
 
+      <div className="tweak-bar flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex min-w-[260px] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.03] px-4 py-2.5 focus-within:border-[rgba(157,176,255,.6)]">
           <Icon name="info" size={17} color="var(--color-dim)" />
@@ -154,7 +166,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Pr
               key={c}
               aria-pressed={sel}
               onClick={() => setCat(c)}
-              className="flex items-center gap-2 rounded-full border px-4 py-2 text-[13.5px] font-medium transition-colors"
+              className="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors"
               style={{ background: sel ? "rgba(157,176,255,.16)" : "rgba(255,255,255,.03)", borderColor: sel ? "rgba(157,176,255,.5)" : "rgba(255,255,255,.1)", color: sel ? "#e3e8ff" : "var(--color-mute)" }}
             >
               {c}
@@ -162,6 +174,8 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Pr
             </button>
           );
         })}
+      </div>
+
       </div>
 
       {groups.length === 0 ? (
@@ -191,7 +205,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply }: Pr
                 <span className="text-[12.5px] text-dim">{g.items.length} tweaks{onCount > 0 ? `, ${onCount} on` : ""}</span>
               </button>
               {open && (
-                <div className="grid content-start gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 420px), 1fr))" }}>
+                <div className="grid content-start gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 380px), 1fr))" }}>
                   {g.items.map((t) => (
                     <TweakCard key={t.id} t={t} want={want(t)} on={isOn(t)} busy={busy} onWant={(w) => setPending((p) => ({ ...p, [t.id]: w }))} />
                   ))}
@@ -237,14 +251,28 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
   const lit = on && !soon;
   return (
     <div
-      className="card flex min-w-0 items-center gap-4 !rounded-[20px] px-5 py-[18px]"
-      style={{ borderColor: lit ? "rgba(157,176,255,.28)" : undefined, opacity: soon ? 0.55 : 1, contentVisibility: "auto", containIntrinsicSize: "auto 110px" }}
+      className="card flex min-w-0 items-center gap-3.5 !rounded-[14px] px-4 py-3"
+      style={{ borderColor: lit ? "rgba(157,176,255,.28)" : undefined, opacity: soon ? 0.55 : 1, contentVisibility: "auto", containIntrinsicSize: "auto 82px" }}
     >
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px]" style={{ background: lit ? "rgba(157,176,255,.14)" : "rgba(255,255,255,.05)" }}>
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px]" style={{ background: lit ? "rgba(157,176,255,.14)" : "rgba(255,255,255,.05)" }}>
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={lit ? "#9db0ff" : "#a0a4b3"} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
       </div>
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-medium">{t.title}</div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <div className="text-[15px] font-medium">{t.title}</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {soon ? (
+            <span className="rounded-full border border-white/20 px-[9px] py-[3px] text-[11px] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
+          ) : (
+            <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(157,176,255,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
+              {t.advanced ? "Advanced" : "Safe"}
+            </span>
+          )}
+          {t.requires !== "none" && !soon && (
+            <span className="rounded-full border border-white/15 px-[9px] py-[3px] text-[11px] text-mute">{t.requires === "restart" ? "Restart needed" : "Sign-out needed"}</span>
+          )}
+        </div>
+        </div>
         <div className="mt-[3px] text-[13px] leading-snug text-mute">{t.sub}</div>
         {t.unsupported_reason && <div className="mt-1.5 text-[12.5px] leading-snug text-amber">{t.unsupported_reason}</div>}
         {t.kind === "choice" && (
@@ -267,18 +295,6 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
             })}
           </div>
         )}
-        <div className="mt-[9px] flex flex-wrap items-center gap-2">
-          {soon ? (
-            <span className="rounded-full border border-white/20 px-[9px] py-[3px] text-[11px] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
-          ) : (
-            <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(157,176,255,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
-              {t.advanced ? "Advanced" : "Safe"}
-            </span>
-          )}
-          {t.requires !== "none" && !soon && (
-            <span className="rounded-full border border-white/15 px-[9px] py-[3px] text-[11px] text-mute">{t.requires === "restart" ? "Restart needed" : "Sign-out needed"}</span>
-          )}
-        </div>
       </div>
       {t.kind === "toggle" && <Toggle on={want === true} label={t.title} disabled={busy || soon} onChange={onWant} />}
       {t.kind === "planned" && <Toggle on={false} label={t.title} disabled onChange={() => {}} />}

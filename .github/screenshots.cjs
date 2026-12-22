@@ -71,6 +71,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (name === "Benchmark") await run("Run first benchmark", /Measuring/, `${file}-result`);
       if (name === "Debloat") await run("Scan apps", /Scanning/, `${file}-scanned`);
     }
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Dashboard" }).click();
+    await page.keyboard.press("Control+k");
+    await sleep(1000);
+    await shot("9-Search");
     fs.writeFileSync(path.join(out, "errors.txt"), errors.join("\n") || "none\n");
   } finally {
     app.kill();
