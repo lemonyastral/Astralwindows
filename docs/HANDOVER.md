@@ -141,3 +141,10 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 3. Never merge to `main` before all three CI jobs are green.
 4. Finish with a short Swedish summary: what changed, what is verified on real Windows, what is not, one next step.
 5. If something cannot be verified in CI, say so plainly and ask the user to test it on their PC.
+
+## 11. Seeing the app, and Game Mode
+
+- CI job **App screenshots** (`.github/screenshots.cjs`) starts the built app on Windows Server, presses only read-only buttons and force-pushes the pictures to the `ci-screenshots` branch. Look with `git fetch --depth=1 origin ci-screenshots` and `git archive FETCH_HEAD | tar x -C <empty dir>`. `errors.txt` holds UI console errors.
+- CI runs on pushes to `main`, `feat/**` and `fix/**` only.
+- Game Mode switches the power plan and stops SysMain and WSearch if running (start types untouched, names journaled in `game_mode.paused_services`). Those services must not also be catalogue tweaks (there is a test).
+- The user wants the 100+ tweaks handled **last**.

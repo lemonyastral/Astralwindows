@@ -118,14 +118,27 @@ fn power_plan_and_game_mode_on_real_windows() {
         Err(e) => println!("power plan: not applied on this machine: {e}"),
     }
     let running = |n: &str| ps(&format!("(Get-Service {n} -ErrorAction SilentlyContinue).Status; exit 0")).contains("Running");
+    // The runner ships with these off. Start whichever can be started, so there is something to pause.
+    let original = ps("Get-Service SysMain, WSearch -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + '|' + $_.StartType }; exit 0");
+    ps("foreach ($n in 'SysMain','WSearch') { Set-Service $n -StartupType Manual -ErrorAction SilentlyContinue; Start-Service $n -ErrorAction SilentlyContinue }; exit 0");
     let before: Vec<bool> = ["SysMain", "WSearch"].iter().map(|n| running(n)).collect();
     println!("SysMain, WSearch running before Game Mode: {before:?}");
     eng.game_mode_start().expect("game mode start");
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let during: Vec<bool> = ["SysMain", "WSearch"].iter().map(|n| running(n)).collect();
+    println!("SysMain, WSearch running during Game Mode: {during:?}");
+    assert!(before.iter().any(|b| *b), "at least one service must be running for this test to mean anything");
     assert!(eng.game_mode_active().unwrap());
     eng.game_mode_stop().expect("game mode stop");
     std::thread::sleep(std::time::Duration::from_secs(3));
     let after: Vec<bool> = ["SysMain", "WSearch"].iter().map(|n| running(n)).collect();
     assert_eq!(before, after, "Game Mode must leave the services as it found them");
+    assert!(during.iter().zip(&before).any(|(d, b)| *b && !*d), "nothing was actually paused");
+    for line in original.lines() {
+        if let Some((name, start)) = line.trim().split_once('|') {
+            ps(&format!("Stop-Service {name} -Force -ErrorAction SilentlyContinue; Set-Service {name} -StartupType {start} -ErrorAction SilentlyContinue; exit 0"));
+        }
+    }
     assert!(!eng.game_mode_active().unwrap());
     eng.revert_all().unwrap();
 }
