@@ -68,7 +68,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await page.getByRole("tab", { name: /Registry/ }).click();
         await run("Scan", /Scanning/, `${file}-registry`);
       }
-      if (name === "Benchmark") await run("Run first benchmark", /Measuring/, `${file}-result`);
+      if (name === "Benchmark") await run("Run benchmark", /Measuring/, `${file}-result`);
       if (name === "Remove apps") await run("Scan apps", /Scanning/, `${file}-scanned`);
     }
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Home" }).click();
