@@ -20,4 +20,9 @@ All tweaks live in `src-tauri/core/catalogue/tweaks.json`. The app reads this fi
 6. `min_build` and `max_build` (optional) limit a tweak to Windows builds, for example `"min_build": 26100` for 24H2 and newer. Windows 11 builds: 22000 (21H2), 22621 (22H2), 22631 (23H2), 26100 (24H2), 26200 (25H2). On other builds the tweak is shown switched off with the reason.
 7. Unknown fields are rejected, so typos do not silently do nothing.
 
+8. Harmful settings are refused: `HARMFUL_TARGETS` and `HARMFUL_ARGS` in `tweaks.rs` list what other tools sell as FPS tweaks but that lowers security, breaks anti-cheat or causes stutter (Defender, firewall, Secure Boot, page file, HPET and dynamic tick, Nagle, CPU security fixes and so on), each with the reason.
+
+## Safe or advanced
+"Review safe tweaks" ticks every on/off tweak that is not `advanced`. So a tweak that removes a feature, lowers security or is a matter of taste must be `advanced`.
+
 All problems are reported together, so one run shows everything to fix.

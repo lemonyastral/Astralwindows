@@ -101,6 +101,43 @@ pub struct CommandDef {
 /// Programs a command tweak may run. No shells, no scripting hosts, no `reg`.
 pub const ALLOWED_PROGRAMS: &[&str] = &["powercfg", "bcdedit", "netsh", "fsutil", "sc", "net", "wevtutil", "ipconfig", "dism", "w32tm", "lodctr"];
 
+/// Settings that other tools offer as "FPS tweaks" but that cost security, break features or make games worse.
+/// The catalogue refuses them, so an import can never bring them in. Written in lower case: (start of `HIVE\\key\\name`, why).
+pub const HARMFUL_TARGETS: &[(&str, &str)] = &[
+    ("hklm\\software\\policies\\microsoft\\windows defender\\", "turns off virus protection"),
+    ("hklm\\software\\microsoft\\windows defender\\", "turns off virus protection"),
+    ("hklm\\system\\currentcontrolset\\services\\windefend\\", "turns off virus protection"),
+    ("hklm\\system\\currentcontrolset\\services\\mpssvc\\", "turns off the firewall"),
+    ("hklm\\system\\currentcontrolset\\services\\bfe\\", "turns off the firewall"),
+    ("hklm\\system\\currentcontrolset\\services\\wuauserv\\", "stops security updates and the Store"),
+    ("hklm\\system\\currentcontrolset\\services\\cryptsvc\\", "breaks updates, signatures and anti-cheat"),
+    ("hklm\\system\\currentcontrolset\\services\\bam\\", "a driver Windows needs"),
+    ("hklm\\system\\currentcontrolset\\services\\vgc\\", "part of Riot Vanguard"),
+    ("hklm\\system\\currentcontrolset\\services\\vgk\\", "part of Riot Vanguard"),
+    ("hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\interfaces\\", "the Nagle tweak only touches TCP, and these games use UDP"),
+    ("hklm\\system\\currentcontrolset\\services\\tcpip6\\parameters\\disabledcomponents", "Microsoft advises against it, and it can break Xbox and voice chat"),
+    ("hklm\\system\\currentcontrolset\\control\\secureboot\\", "anti-cheat needs Secure Boot"),
+    ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\featuresettingsoverride", "turns off processor security fixes"),
+    ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\pagingfiles", "games crash without a page file"),
+    ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\disablepagingexecutive", "no gain, and it can cost memory"),
+    ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\largesystemcache", "meant for file servers, takes memory from games"),
+    ("hklm\\system\\currentcontrolset\\control\\prioritycontrol\\win32priorityseparation", "Windows already favours the program in front, and other values can cause stutter"),
+    ("hklm\\software\\microsoft\\windows nt\\currentversion\\image file execution options\\", "anti-cheat can react to it"),
+];
+
+/// Command arguments that are refused for the same reason.
+pub const HARMFUL_ARGS: &[(&str, &str)] = &[
+    ("useplatformclock", "a slower timer, which causes stutter"),
+    ("useplatformtick", "a slower timer, which causes stutter"),
+    ("disabledynamictick", "an old laptop tweak that can cause stutter"),
+    ("tscsyncpolicy", "can make the system clock unstable"),
+    ("testsigning", "anti-cheat refuses to start"),
+    ("nointegritychecks", "anti-cheat refuses to start"),
+    ("nx", "turns off memory protection that anti-cheat needs"),
+    ("hypervisorlaunchtype", "breaks virtualisation, FACEIT and Vanguard on demand"),
+    ("autotuninglevel=disabled", "makes downloads much slower"),
+];
+
 pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
 
 /// The registry values behind a set of services, so services use the same journal, undo and duplicate rules as any registry tweak.
@@ -267,6 +304,9 @@ impl Catalogue {
                     errors.push(format!("{label}: registry key \"{}\" is empty or starts with a backslash.", op.key));
                 }
                 let tg = target(op.hive, &op.key, &op.name);
+                if let Some((_, why)) = HARMFUL_TARGETS.iter().find(|(p, _)| tg.starts_with(p)) {
+                    errors.push(format!("{label}: {tg} is not allowed: {why}."));
+                }
                 if own.contains(&tg) {
                     if !allow_repeat {
                         errors.push(format!("{label}: changes {tg} twice."));
@@ -404,6 +444,11 @@ impl Catalogue {
                         }
                     };
                     let fingerprint = t.on.iter().map(|s| format!("{} {}", s.program.to_lowercase().trim_end_matches(".exe"), s.args.join(" ").to_lowercase())).collect::<Vec<_>>().join(" && ");
+                    for arg in t.on.iter().flat_map(|step| &step.args) {
+                        if let Some((_, why)) = HARMFUL_ARGS.iter().find(|(a, _)| arg.eq_ignore_ascii_case(a)) {
+                            errors.push(format!("{label}: \"{arg}\" is not allowed: {why}."));
+                        }
+                    }
                     if !fingerprint.is_empty() {
                         if let Some(other) = cmd_owner.insert(fingerprint.clone(), t.id.clone()) {
                             errors.push(format!("Duplicate command \"{fingerprint}\": used by both \"{other}\" and \"{}\".", t.id));
@@ -468,6 +513,25 @@ mod tests {
     fn the_shipped_catalogue_is_valid_and_has_no_duplicates() {
         if let Err(e) = Catalogue::embedded() {
             panic!("tweaks.json has problems:\n{}", e.join("\n"));
+        }
+    }
+
+    #[test]
+    fn harmful_settings_are_rejected() {
+        let nagle = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "registry", "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\{x}", "name": "TcpNoDelay", "value": { "dword": 1 } } ] }"#;
+        assert!(errors(&one(nagle)).contains("is not allowed"));
+        let defender = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "service", "services": [ { "name": "WinDefend", "start": "disabled", "default": "automatic" } ] }"#;
+        assert!(errors(&one(defender)).contains("virus protection"));
+        let clock = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "command", "on": [ {"program": "bcdedit", "args": ["/set", "UsePlatformClock", "true"]} ], "off": [ {"program": "bcdedit", "args": ["/deletevalue", "useplatformclock"]} ], "state": { "output": { "program": "bcdedit", "contains": "useplatformclock" } } }"#;
+        assert!(errors(&one(clock)).contains("slower timer"));
+    }
+
+    /// Tweaks that take a feature away or lower security must be "advanced", because "Review safe tweaks" picks every tweak that is not.
+    #[test]
+    fn risky_tweaks_are_never_offered_as_safe() {
+        let cat = Catalogue::embedded().unwrap();
+        for id in ["memory-integrity", "location", "notifications", "sticky-keys", "background-apps", "web-search", "driver-updates", "multiplane-overlay", "online-speech"] {
+            assert!(cat.find(id).unwrap_or_else(|| panic!("{id} is missing")).advanced, "{id} must be advanced");
         }
     }
 

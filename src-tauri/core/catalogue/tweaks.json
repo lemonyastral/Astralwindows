@@ -7,10 +7,11 @@
       "sub": "Limits diagnostic data sent to Microsoft",
       "category": "Privacy",
       "kind": "registry",
-      "note": "Home and Pro editions keep the minimum level Windows requires.",
+      "note": "Home and Pro editions keep the minimum level Windows requires. This also stops the Windows telemetry service.",
       "tags": ["diagnostics", "data collection", "privacy"],
       "ops": [
-        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "value": { "dword": 0 } }
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\DiagTrack", "name": "Start", "value": { "dword": 4 }, "default": { "dword": 2 } }
       ]
     },
     {
@@ -38,6 +39,241 @@
       ]
     },
     {
+      "id": "telemetry-tasks",
+      "title": "Turn off telemetry tasks",
+      "sub": "Stops scheduled tasks that collect usage data",
+      "category": "Privacy",
+      "kind": "tasks",
+      "tags": ["telemetry", "tasks"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
+        "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip",
+        "\\Microsoft\\Windows\\DiskDiagnostic\\Microsoft-Windows-DiskDiagnosticDataCollector",
+        "\\Microsoft\\Windows\\Autochk\\Proxy",
+        "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageDataReporting"
+      ]
+    },
+    {
+      "id": "activity-history",
+      "title": "Turn off activity history",
+      "sub": "Windows does not save or upload what you open",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["timeline", "tracking"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableActivityFeed", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "PublishUserActivities", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "UploadUserActivities", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "tailored-experiences",
+      "title": "Turn off tailored experiences",
+      "sub": "Diagnostic data is not used for tips and ads",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["ads", "diagnostics"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "name": "TailoredExperiencesWithDiagnosticDataEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "online-speech",
+      "title": "Turn off online speech recognition",
+      "sub": "Your voice is not sent to Microsoft",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Dictation with Win+H stops working.",
+      "tags": ["voice", "microphone", "dictation"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy", "name": "HasAccepted", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "typing-data",
+      "title": "Stop collecting typing and handwriting",
+      "sub": "Words you type are not used to train suggestions",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["keyboard", "ink", "dictionary"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Input\\TIPC", "name": "Enabled", "value": { "dword": 0 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitInkCollection", "value": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitTextCollection", "value": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore", "name": "HarvestContacts", "value": { "dword": 0 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Personalization\\Settings", "name": "AcceptedPrivacyPolicy", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "app-launch-tracking",
+      "title": "Stop tracking which apps you start",
+      "sub": "Start and Search no longer record your app use",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["start menu", "most used"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_TrackProgs", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "feedback-requests",
+      "title": "Turn off feedback requests",
+      "sub": "Windows stops asking what you think",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["survey", "pop-up"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Siuf\\Rules", "name": "NumberOfSIUFInPeriod", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "DoNotShowFeedbackNotifications", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "error-reporting",
+      "title": "Do not send error reports",
+      "sub": "Crash reports stay on your PC",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["crash", "wer"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting", "name": "Disabled", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "language-list",
+      "title": "Hide your language list from websites",
+      "sub": "One less way for sites to recognise you",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["fingerprint", "browser"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\International\\User Profile", "name": "HttpAcceptLanguageOptOut", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "clipboard-sync",
+      "title": "Keep the clipboard on this PC",
+      "sub": "Copied text is not synced to other devices",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["copy", "paste", "cloud"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "AllowCrossDeviceClipboard", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "location",
+      "title": "Turn off location",
+      "sub": "Apps and Windows cannot see where you are",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Find my device, automatic time zone and local weather stop working.",
+      "tags": ["gps", "position"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\location", "name": "Value", "value": { "sz": "Deny" }, "default": { "sz": "Allow" } }
+      ]
+    },
+    {
+      "id": "ai-in-apps",
+      "title": "Turn off AI in Windows apps",
+      "sub": "Removes Click to Do and the AI tools in Notepad and Paint",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["ai", "notepad", "paint", "click to do"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableClickToDo", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableSettingsAgent", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\WindowsNotepad", "name": "DisableAIFeatures", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "name": "DisableCocreator", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "name": "DisableImageCreator", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "name": "DisableGenerativeFill", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "web-search",
+      "title": "Turn off web results in Search",
+      "sub": "Search only shows what is on your PC",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["bing", "start menu", "highlights"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Policies\\Microsoft\\Windows\\Explorer", "name": "DisableSearchBoxSuggestions", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "name": "AllowCloudSearch", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "name": "EnableDynamicContentInWSB", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "lock-screen-ads",
+      "title": "Remove tips and ads from the lock screen",
+      "sub": "Only your picture, the time and your notifications",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["spotlight", "ads"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "RotatingLockScreenOverlayEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338387Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "settings-ads",
+      "title": "Remove suggestions from Settings",
+      "sub": "No offers or suggested content in the Settings app",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["ads", "offers"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338393Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-353694Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-353696Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "windows-tips",
+      "title": "Turn off tips and welcome screens",
+      "sub": "No tips, and no \"finish setting up your PC\" after updates",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["ads", "setup", "suggestions"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338389Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SoftLandingEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-310093Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "name": "ScoobeSystemSettingEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "start-suggestions",
+      "title": "Remove suggestions from Start",
+      "sub": "No promoted apps or tips in the Start menu",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["ads", "start menu", "promoted"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338388Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SystemPaneSuggestionsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_IrisRecommendations", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "explorer-ads",
+      "title": "Remove ads from File Explorer",
+      "sub": "No OneDrive and Microsoft 365 offers",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["onedrive", "office", "offers"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowSyncProviderNotifications", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
       "id": "ultimate-power-plan",
       "title": "Ultimate Performance power plan",
       "sub": "Keeps the CPU at full speed",
@@ -45,14 +281,6 @@
       "kind": "power",
       "note": "Uses more power. Best for desktops.",
       "tags": ["power", "cpu", "battery"]
-    },
-    {
-      "id": "visual-effects",
-      "title": "Reduce visual effects",
-      "sub": "Snappier menus and windows",
-      "category": "Performance",
-      "kind": "planned",
-      "tags": ["animations", "transparency"]
     },
     {
       "id": "pause-services",
@@ -70,20 +298,6 @@
       ]
     },
     {
-      "id": "telemetry-tasks",
-      "title": "Turn off telemetry tasks",
-      "sub": "Stops scheduled tasks that collect usage data",
-      "category": "Privacy",
-      "kind": "tasks",
-      "tags": ["telemetry", "tasks"],
-      "tasks": [
-        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
-        "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
-        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
-        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip"
-      ]
-    },
-    {
       "id": "hibernation",
       "title": "Turn off hibernation",
       "sub": "Frees disk space equal to part of your RAM",
@@ -91,8 +305,12 @@
       "kind": "command",
       "note": "This also turns off Fast Startup.",
       "tags": ["disk", "hibernate"],
-      "on": [ { "program": "powercfg", "args": ["/hibernate", "off"] } ],
-      "off": [ { "program": "powercfg", "args": ["/hibernate", "on"] } ],
+      "on": [
+        { "program": "powercfg", "args": ["/hibernate", "off"] }
+      ],
+      "off": [
+        { "program": "powercfg", "args": ["/hibernate", "on"] }
+      ],
       "state": { "reg": { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "HibernateEnabled", "value": { "dword": 0 } } }
     },
     {
@@ -104,9 +322,154 @@
       "requires": "signout",
       "tags": ["menu", "speed", "responsiveness"],
       "options": [
-        { "id": "default", "label": "Default", "ops": [ { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "400" }, "default": { "sz": "400" } } ] },
-        { "id": "fast", "label": "Fast", "ops": [ { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "150" }, "default": { "sz": "400" } } ] },
-        { "id": "instant", "label": "Instant", "ops": [ { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "0" }, "default": { "sz": "400" } } ] }
+        { "id": "default", "label": "Default", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "400" }, "default": { "sz": "400" } }] },
+        { "id": "fast", "label": "Fast", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "150" }, "default": { "sz": "400" } }] },
+        { "id": "instant", "label": "Instant", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "0" }, "default": { "sz": "400" } }] }
+      ]
+    },
+    {
+      "id": "power-throttling",
+      "title": "Turn off power throttling",
+      "sub": "Windows stops slowing down programs to save power",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Uses more battery on laptops.",
+      "tags": ["cpu", "power", "fps"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", "name": "PowerThrottlingOff", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "visual-effects",
+      "title": "Reduce visual effects",
+      "sub": "Turns off window animations and transparency",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": ["animations", "transparency"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Desktop\\WindowMetrics", "name": "MinAnimate", "value": { "sz": "0" }, "default": { "sz": "1" } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAnimations", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "EnableTransparency", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "background-apps",
+      "title": "Stop Store apps in the background",
+      "sub": "Store apps only run while you use them",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Mail, calendar and Phone Link stop updating until you open them.",
+      "tags": ["memory", "cpu", "store"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "name": "GlobalUserDisabled", "value": { "dword": 1 }, "default": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "edge-background",
+      "title": "Stop Edge in the background",
+      "sub": "Edge no longer preloads at startup or keeps running after you close it",
+      "category": "Performance",
+      "kind": "registry",
+      "note": "Edge will say that it is managed by your organization. That is only because of this setting.",
+      "tags": ["browser", "memory", "startup"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "StartupBoostEnabled", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "BackgroundModeEnabled", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "widgets",
+      "title": "Turn off Widgets",
+      "sub": "Removes the widget board and its background processes",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["news", "weather", "memory", "taskbar"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Dsh", "name": "AllowNewsAndInterests", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "folder-discovery",
+      "title": "Open large folders faster",
+      "sub": "File Explorer stops guessing the type of every folder",
+      "category": "Performance",
+      "kind": "registry",
+      "requires": "signout",
+      "tags": ["explorer", "downloads", "slow"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell", "name": "FolderType", "value": { "sz": "NotSpecified" } }
+      ]
+    },
+    {
+      "id": "maintenance-wake",
+      "title": "Do not wake the PC for maintenance",
+      "sub": "Automatic maintenance waits until you use the PC",
+      "category": "Performance",
+      "kind": "registry",
+      "tags": ["sleep", "wake", "night"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Task Scheduler\\Maintenance", "name": "WakeUp", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "vendor-software",
+      "title": "Block software from the motherboard",
+      "sub": "Stops the BIOS from installing vendor programs in Windows",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Anti-theft programs that live in the BIOS stop working too.",
+      "tags": ["wpbt", "bios", "armoury crate", "bloat"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager", "name": "DisableWpbtExecution", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "device-apps",
+      "title": "Stop companion apps for new devices",
+      "sub": "Plugging in a mouse or headset no longer installs its app",
+      "category": "Performance",
+      "kind": "registry",
+      "note": "Drivers still install as usual.",
+      "tags": ["razer", "logitech", "peripherals"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Device Metadata", "name": "PreventDeviceMetadataFromNetwork", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "suggested-apps",
+      "title": "Stop suggested apps from installing",
+      "sub": "Windows no longer adds games and apps you did not ask for",
+      "category": "Performance",
+      "kind": "registry",
+      "tags": ["bloat", "candy crush", "store"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsConsumerFeatures", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "driver-updates",
+      "title": "Keep Windows Update away from drivers",
+      "sub": "Windows no longer replaces your graphics driver",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "You need to update drivers yourself from the maker's site.",
+      "tags": ["gpu", "nvidia", "amd", "driver"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ExcludeWUDriversInQualityUpdate", "value": { "dword": 1 } }
       ]
     },
     {
@@ -140,7 +503,9 @@
       "requires": "restart",
       "note": "Needs a supported graphics card and driver. The effect differs between games.",
       "tags": ["gpu", "fps", "latency", "hags"],
-      "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "HwSchMode", "value": { "dword": 2 }, "default": { "dword": 1 } } ]
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "HwSchMode", "value": { "dword": 2 }, "default": { "dword": 1 } }
+      ]
     },
     {
       "id": "windows-game-mode",
@@ -150,21 +515,9 @@
       "kind": "choice",
       "tags": ["fps", "game mode"],
       "options": [
-        { "id": "on", "label": "On", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "value": { "dword": 1 }, "default": { "dword": 1 } } ] },
-        { "id": "off", "label": "Off", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } } ] }
+        { "id": "on", "label": "On", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "value": { "dword": 1 }, "default": { "dword": 1 } }] },
+        { "id": "off", "label": "Off", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "AutoGameModeEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }] }
       ]
-    },
-    {
-      "id": "power-throttling",
-      "title": "Turn off power throttling",
-      "sub": "Windows stops slowing down programs to save power",
-      "category": "Performance",
-      "kind": "registry",
-      "advanced": true,
-      "requires": "restart",
-      "note": "Uses more battery on laptops.",
-      "tags": ["cpu", "power", "fps"],
-      "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling", "name": "PowerThrottlingOff", "value": { "dword": 1 } } ]
     },
     {
       "id": "game-bar-capture",
@@ -181,6 +534,100 @@
       ]
     },
     {
+      "id": "memory-integrity",
+      "title": "Turn off Memory Integrity",
+      "sub": "Can raise FPS and 1% lows, but makes Windows less secure",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Lowers protection against harmful drivers. Do not use it if you play on FACEIT or use the on-demand mode of Riot Vanguard: they can require it. Does not work if your PC maker or workplace has locked the setting.",
+      "tags": ["fps", "1% low", "hvci", "vbs", "core isolation"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "name": "Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "sticky-keys",
+      "title": "Turn off Sticky Keys shortcuts",
+      "sub": "No pop-up when you press Shift five times in a game",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Leave this off if you use these accessibility features.",
+      "tags": ["shift", "filter keys", "toggle keys", "keyboard"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Accessibility\\StickyKeys", "name": "Flags", "value": { "sz": "506" }, "default": { "sz": "510" } },
+        { "hive": "HKCU", "key": "Control Panel\\Accessibility\\ToggleKeys", "name": "Flags", "value": { "sz": "58" }, "default": { "sz": "62" } },
+        { "hive": "HKCU", "key": "Control Panel\\Accessibility\\Keyboard Response", "name": "Flags", "value": { "sz": "122" }, "default": { "sz": "126" } }
+      ]
+    },
+    {
+      "id": "game-bar-controller",
+      "title": "Stop the controller from opening Game Bar",
+      "sub": "The Xbox button no longer opens Game Bar over your game",
+      "category": "Gaming",
+      "kind": "registry",
+      "tags": ["xbox", "controller", "overlay"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "UseNexusForGameBarEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "call-volume",
+      "title": "Keep game volume during calls",
+      "sub": "Windows no longer turns down the game when you are in a call",
+      "category": "Gaming",
+      "kind": "registry",
+      "tags": ["sound", "discord", "audio", "voice"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Multimedia\\Audio", "name": "UserDuckingPreference", "value": { "dword": 3 } }
+      ]
+    },
+    {
+      "id": "notifications",
+      "title": "Turn off pop-up notifications",
+      "sub": "Nothing slides in over your game",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Turns off pop-ups from every app, including calendar and mail.",
+      "tags": ["toast", "alerts", "focus"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "name": "ToastEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "mmcss-reserve",
+      "title": "Reserve less CPU for background tasks",
+      "sub": "Lets games that use the Windows multimedia scheduler take up to 90% instead of 80%",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "The effect is small and differs between games. Measure before and after.",
+      "tags": ["cpu", "mmcss", "1% low"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "name": "SystemResponsiveness", "value": { "dword": 10 }, "default": { "dword": 20 } }
+      ]
+    },
+    {
+      "id": "multiplane-overlay",
+      "title": "Turn off multiplane overlay",
+      "sub": "A fix for flicker or stutter on some graphics cards",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only use this if you have flicker or stutter. On a PC without the problem it can add latency in borderless games.",
+      "tags": ["mpo", "flicker", "stutter", "multi-monitor"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "value": { "dword": 5 } }
+      ]
+    },
+    {
       "id": "taskbar-alignment",
       "title": "Taskbar alignment",
       "sub": "Left-aligned or centered icons",
@@ -189,18 +636,107 @@
       "requires": "signout",
       "tags": ["taskbar", "start menu", "layout"],
       "options": [
-        { "id": "center", "label": "Center", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": { "dword": 1 }, "default": { "dword": 1 } } ] },
-        { "id": "left", "label": "Left", "ops": [ { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": { "dword": 0 }, "default": { "dword": 1 } } ] }
+        { "id": "center", "label": "Center", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": { "dword": 1 }, "default": { "dword": 1 } }] },
+        { "id": "left", "label": "Left", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "TaskbarAl", "value": { "dword": 0 }, "default": { "dword": 1 } }] }
       ]
     },
     {
-      "id": "network-latency",
-      "title": "Lower network latency",
-      "sub": "Turns off packet batching",
-      "category": "Network",
-      "kind": "planned",
+      "id": "theme",
+      "title": "Windows theme",
+      "sub": "Light or dark for Windows and apps",
+      "category": "Appearance",
+      "kind": "choice",
+      "tags": ["dark mode", "colors"],
+      "options": [
+        { "id": "light", "label": "Light", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "AppsUseLightTheme", "value": { "dword": 1 }, "default": { "dword": 1 } }, { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "SystemUsesLightTheme", "value": { "dword": 1 }, "default": { "dword": 1 } }] },
+        { "id": "dark", "label": "Dark", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "AppsUseLightTheme", "value": { "dword": 0 }, "default": { "dword": 1 } }, { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "SystemUsesLightTheme", "value": { "dword": 0 }, "default": { "dword": 1 } }] }
+      ]
+    },
+    {
+      "id": "file-extensions",
+      "title": "Show file extensions",
+      "sub": "See .exe, .zip and .png after file names",
+      "category": "Appearance",
+      "kind": "registry",
       "advanced": true,
-      "tags": ["nagle", "tcp", "ping"]
+      "tags": ["explorer", "files"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "HideFileExt", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "hidden-files",
+      "title": "Show hidden files",
+      "sub": "Files and folders Windows normally hides",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["explorer", "appdata"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Hidden", "value": { "dword": 1 }, "default": { "dword": 2 } }
+      ]
+    },
+    {
+      "id": "explorer-start",
+      "title": "File Explorer opens to",
+      "sub": "The first thing you see in a new window",
+      "category": "Appearance",
+      "kind": "choice",
+      "tags": ["explorer", "this pc"],
+      "options": [
+        { "id": "home", "label": "Home", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "LaunchTo", "value": { "dword": 2 }, "default": { "dword": 2 } }] },
+        { "id": "this-pc", "label": "This PC", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "LaunchTo", "value": { "dword": 1 }, "default": { "dword": 2 } }] }
+      ]
+    },
+    {
+      "id": "end-task",
+      "title": "End task from the taskbar",
+      "sub": "Right-click a frozen game and close it",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Ending a task closes the program at once, so unsaved work is lost.",
+      "min_build": 22631,
+      "tags": ["frozen", "kill", "close"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "name": "TaskbarEndTask", "value": { "dword": 1 }, "default": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "task-view",
+      "title": "Hide the Task view button",
+      "sub": "One icon less on the taskbar",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["taskbar"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowTaskViewButton", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "taskbar-search",
+      "title": "Search on the taskbar",
+      "sub": "How much room Search takes",
+      "category": "Appearance",
+      "kind": "choice",
+      "tags": ["taskbar", "search box"],
+      "options": [
+        { "id": "box", "label": "Box", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": { "dword": 2 }, "default": { "dword": 2 } }] },
+        { "id": "icon", "label": "Icon", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": { "dword": 1 }, "default": { "dword": 2 } }] },
+        { "id": "hidden", "label": "Hidden", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": { "dword": 0 }, "default": { "dword": 2 } }] }
+      ]
+    },
+    {
+      "id": "delivery-optimization",
+      "title": "Do not share updates with other PCs",
+      "sub": "Windows Update stops uploading over your connection",
+      "category": "Network",
+      "kind": "registry",
+      "tags": ["bandwidth", "upload", "ping", "p2p"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "name": "DODownloadMode", "value": { "dword": 0 } }
+      ]
     }
   ]
 }

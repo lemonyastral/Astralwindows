@@ -1052,7 +1052,7 @@ mod tests {
     #[test]
     fn planned_tweaks_are_refused() {
         let mut r = rig("planned", true, None);
-        assert!(r.eng.set("visual-effects", true).is_err());
+        assert!(r.eng.set("game-priority", true).is_err());
     }
 
     #[test]

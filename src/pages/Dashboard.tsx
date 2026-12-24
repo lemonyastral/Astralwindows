@@ -41,7 +41,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
   const impl = tweaks.filter((t) => t.implemented);
   const on = impl.filter((t) => t.applied).length;
   const pendingSafe = impl.filter((t) => !t.advanced && !t.applied).length;
-  const forGaming = impl.filter((t) => t.kind === "toggle" && !t.advanced && (t.category === "Gaming" || t.category === "Performance")).slice(0, 4);
+  const forGaming = impl.filter((t) => t.kind === "toggle" && !t.advanced && (t.category === "Gaming" || t.id === "ultimate-power-plan")).slice(0, 4);
 
   async function run(id: string, work: () => Promise<void>) {
     setBusy(id);

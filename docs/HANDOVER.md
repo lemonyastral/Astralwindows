@@ -121,7 +121,7 @@ Engine facts you must not break:
 | Startup apps, Network (DNS + repairs), Debloat (curated list), Benchmark (before/after) | Done, CI green; Debloat removal not exercised on CI (no such apps) |
 | Settings page, reduce-motion, localStorage settings | Done |
 | The user's 100+ tweaks | **Not imported yet** |
-| Tweaks marked `planned`: visual-effects, game-priority, network-latency | Placeholders (`pause-services` is now a real service tweak) (`dns-servers` removed: the Network page covers it) |
+| Tweaks marked `planned`: game-priority | Placeholders (`pause-services` is now a real service tweak) (`dns-servers` removed: the Network page covers it) |
 | Design artifact (claude.ai/artifact/ANZ1vnRxrwpd2sQHkzqTnb) | Out of date. Optional: refresh with screenshots of the real pages |
 | README and ADDING_TWEAKS | Both current |
 | Code signing | None: Windows SmartScreen will warn. Free options are limited; tell the user honestly |
@@ -160,14 +160,17 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 
 ## 13. Current state (2026-12-24)
 
-- Catalogue: 17 tweaks, including `gpu-scheduling`, `windows-game-mode` and `power-throttling`.
+- Catalogue: 57 tweaks (branch `feat/reviewed-tweaks`). WinUtil (MIT) and AtlasOS (GPL-3) were read for settings only; no code or text was copied, and AtlasOS must never be copied from. `network-latency` was removed (Nagle is TCP only). `memory-integrity` is advanced: FACEIT and Vanguard on demand can require it.
+- The guard also refuses harmful settings (`HARMFUL_TARGETS`, `HARMFUL_ARGS`), with a reason for each. Never remove an entry to make an import pass.
+- New design: approved as a sketch (claude.ai/artifact/B9ACLg53hhveLne9daHJK9): 3D logo, moving nebula, everything scales with the window from 1040x680 to 4K. Not built into the app yet.
+- Next: real FPS and 1% low measurement (PresentMon), so tweaks can be judged per game.
 - UI: labelled sidebar (Home, Tweaks, Cleaner, Benchmark, Remove apps, Startup apps, Network, Settings), Ctrl+K search (`CommandPalette.tsx`), `Starfield.tsx`, `Effects.tsx` (launch sequence, sparks), Sora font. Home is `pages/Dashboard.tsx`.
 - Settings has `gamePowerPlan` and `gamePauseServices` switches for Game Mode.
 - Screenshots and five short videos for the website were sent to the user (`astral-media.zip`, not in the repo). They show the real UI with example hardware, sizes, ping and apps.
 - **No faked performance numbers.** A request for invented FPS/latency gains was declined. Only publish numbers measured on a real PC (CapFrameX plus the app's Benchmark).
 
 Open items:
-1. Small bug: "Turn off hibernation" shows under "Recommended for gaming" (`forGaming` in `Dashboard.tsx` includes Performance).
+1. Fixed: "Turn off hibernation" no longer shows under "Recommended for gaming".
 2. Offered, not yet answered: fix item 1, build or remove the "Coming soon" tweaks, publish a GitHub release for direct download.
 3. The user should test the app on their own Windows 11 PC.
 4. Last: import the user's 100+ tweaks, then real measurements.

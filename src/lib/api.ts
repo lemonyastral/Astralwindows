@@ -20,14 +20,13 @@ const base: [string, string, string, string, boolean, Requires, TweakInfo["kind"
   ["advertising-id", "Remove advertising ID", "No personalised ads inside apps", "Privacy", false, "none", "toggle"],
   ["recall-copilot", "Disable Recall and Copilot", "No AI indexing running in the background", "Privacy", false, "signout", "toggle"],
   ["ultimate-power-plan", "Ultimate Performance power plan", "Keeps the CPU at full speed", "Performance", false, "none", "toggle"],
-  ["visual-effects", "Reduce visual effects", "Snappier menus and windows", "Performance", false, "none", "planned"],
+  ["visual-effects", "Reduce visual effects", "Turns off window animations and transparency", "Performance", true, "signout", "toggle"],
   ["pause-services", "Pause unused services", "Frees memory and CPU time", "Performance", true, "none", "planned"],
   ["menu-delay", "Menu open delay", "How long Windows waits before opening a menu", "Performance", false, "signout", "choice"],
   ["mouse-acceleration", "Disable mouse acceleration", "Raw, consistent aim", "Gaming", false, "signout", "toggle"],
   ["game-priority", "Prioritise game processes", "Gives your game more CPU time", "Gaming", false, "none", "planned"],
   ["game-bar-capture", "Turn off Xbox Game Bar capture", "Stops background game recording", "Gaming", true, "signout", "toggle"],
   ["taskbar-alignment", "Taskbar alignment", "Left-aligned or centered icons", "Appearance", false, "signout", "choice"],
-  ["network-latency", "Lower network latency", "Turns off packet batching", "Network", true, "none", "planned"],
 ];
 const choiceOptions: Record<string, { options: OptionInfo[]; baseline: string }> = {
   "menu-delay": { options: [{ id: "default", label: "Default" }, { id: "fast", label: "Fast" }, { id: "instant", label: "Instant" }], baseline: "default" },
