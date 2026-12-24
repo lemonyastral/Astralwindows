@@ -16,7 +16,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use sysinfo::{CpuRefreshKind, System};
-use tauri::State;
+use tauri::{Manager, State};
+use tauri_plugin_window_state::StateFlags;
 
 #[cfg(windows)]
 type Eng = Engine<astral_core::real::WinRegistry, astral_core::real::WinShell>;
@@ -385,14 +386,39 @@ fn make_engine() -> Result<Eng, Vec<String>> {
     }
 }
 
+/// F11.
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<(), String> {
+    let on = window.is_fullscreen().map_err(|e| e.to_string())?;
+    window.set_fullscreen(!on).map_err(|e| e.to_string())
+}
+
+/// On a small or strongly scaled screen the window would not fit, so start maximized there.
+fn fit_to_screen(window: &tauri::WebviewWindow) {
+    let (Ok(size), Ok(Some(monitor))) = (window.outer_size(), window.current_monitor()) else { return };
+    let screen = monitor.size();
+    if size.width > screen.width || size.height + 40 > screen.height {
+        let _ = window.maximize();
+    }
+}
+
 fn main() {
     let mut sys = System::new();
     sys.refresh_cpu_usage();
     sys.refresh_memory();
 
     tauri::Builder::default()
+        // Remembers where the window was and how big. Never full screen: the app should not surprise anyone at the next start.
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED).build())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                fit_to_screen(&window);
+            }
+            Ok(())
+        })
         .manage(AppState { engine: Mutex::new(make_engine()), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })
         .invoke_handler(tauri::generate_handler![
+            toggle_fullscreen,
             app_info,
             list_tweaks,
             set_tweak,

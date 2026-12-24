@@ -58,11 +58,11 @@ export default function Network({ say, log }: Props) {
 
   const same = info?.current === pick;
   return (
-    <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-10">
-      <PageHeader eyebrow="Network" title="Faster, steadier connection" />
+    <div className="flex min-h-full flex-col gap-5 px-8 pb-10">
+      <PageHeader title="Faster, steadier connection" sub="Pick a quicker DNS server, or repair a connection that misbehaves." />
       <section className="flex flex-col gap-3">
-        <h2 className="font-display text-[17px] font-semibold">DNS server</h2>
-        <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
+        <h2 className="font-display text-[1.0625rem] font-semibold">DNS server</h2>
+        <p className="max-w-2xl text-[0.8438rem] leading-relaxed text-mute">
           Applies to every connected network adapter{info && info.adapters.length > 0 ? ` (${info.adapters.map((a) => a.name).join(", ")})` : ""}. Your original setting is saved, and Undo all changes in the sidebar puts it back.
           {info?.current === "custom" && " Your adapters currently use a custom DNS setup."}
         </p>
@@ -70,9 +70,9 @@ export default function Network({ say, log }: Props) {
           {DNS.map((d) => {
             const sel = pick === d.id;
             return (
-              <button key={d.id} role="radio" aria-checked={sel} onClick={() => setPick(d.id)} className="card !rounded-[18px] px-5 py-4 text-left" style={{ borderColor: sel ? "rgba(185,156,248,.55)" : undefined, background: sel ? "rgba(185,156,248,.08)" : undefined }}>
-                <div className="text-[15px] font-medium">{d.name}{info?.current === d.id && <span className="ml-2 text-[11px] text-dim">in use</span>}</div>
-                <div className="mt-1 text-[12.5px] text-mute">{d.sub}</div>
+              <button key={d.id} role="radio" aria-checked={sel} onClick={() => setPick(d.id)} className="card !rounded-[1.125rem] px-5 py-4 text-left" style={{ borderColor: sel ? "rgba(185,156,248,.55)" : undefined, background: sel ? "rgba(185,156,248,.08)" : undefined }}>
+                <div className="text-[0.9375rem] font-medium">{d.name}{info?.current === d.id && <span className="ml-2 text-[0.75rem] text-dim">in use</span>}</div>
+                <div className="mt-1 text-[0.7812rem] text-mute">{d.sub}</div>
               </button>
             );
           })}
@@ -80,12 +80,12 @@ export default function Network({ say, log }: Props) {
         <div><button className="btn-primary px-6 py-3 text-sm" disabled={busy !== null || !info || same} onClick={apply}>{busy === "dns" ? "Applying" : "Apply DNS"}</button></div>
       </section>
       <section className="flex flex-col gap-3">
-        <h2 className="font-display text-[17px] font-semibold">Repair</h2>
+        <h2 className="font-display text-[1.0625rem] font-semibold">Repair</h2>
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
           {REPAIRS.map((r) => (
-            <button key={r.id} className="card !rounded-[18px] px-5 py-4 text-left disabled:opacity-50" disabled={busy !== null} onClick={() => repair(r.id)}>
-              <div className="text-[15px] font-medium">{busy === r.id ? "Working" : r.title}</div>
-              <div className="mt-1 text-[12.5px] text-mute">{r.sub}</div>
+            <button key={r.id} className="card !rounded-[1.125rem] px-5 py-4 text-left disabled:opacity-50" disabled={busy !== null} onClick={() => repair(r.id)}>
+              <div className="text-[0.9375rem] font-medium">{busy === r.id ? "Working" : r.title}</div>
+              <div className="mt-1 text-[0.7812rem] text-mute">{r.sub}</div>
             </button>
           ))}
         </div>

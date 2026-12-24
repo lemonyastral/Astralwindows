@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Burst, Launch } from "./components/Effects";
+import Space, { type Sequence } from "./components/Space";
+import { centerOf, core, corePoint, spark } from "./lib/core3d";
 import CommandPalette, { type Command } from "./components/CommandPalette";
 import Icon from "./components/Icon";
-import Starfield from "./components/Starfield";
 import Sidebar, { type Page } from "./components/Sidebar";
 import Splash from "./components/Splash";
 import { api } from "./lib/api";
@@ -54,14 +54,13 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [palette, setPalette] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
-  const [launch, setLaunch] = useState<"start" | "stop" | "undo" | null>(null);
-  const [burst, setBurst] = useState(0);
+  const [launch, setLaunch] = useState<Sequence>(null);
   const restoreDone = useRef(false);
   const noticeTimer = useRef<number>();
 
   const say = useCallback((n: Notice) => {
     setNotice(n);
-    if (n.kind === "ok") setBurst((v) => v + 1);
+    if (n.kind === "ok") core.pulse(0.8);
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(null), n.kind === "error" ? 9000 : 5000);
   }, []);
@@ -80,6 +79,10 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F11") {
+        e.preventDefault();
+        void api.toggleFullscreen();
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((v) => !v);
@@ -205,6 +208,19 @@ export default function App() {
     }
   }
 
+  /** A spark flies from the switch to the logo when something is turned on, and back when it is turned off. */
+  function showChange(id: string, on: boolean) {
+    const el = document.querySelector(`[data-tweak="${id}"]`);
+    if (!el) return;
+    if (on) {
+      core.spin += Math.PI;
+      void spark(centerOf(el), corePoint()).then(() => core.pulse(0.5));
+    } else {
+      core.pulse(0.25);
+      void spark(corePoint(), centerOf(el), "#b99cf8");
+    }
+  }
+
   async function applyChanges(changes: Change[]) {
     if (changes.length === 0) return;
     if (settings.restorePointFirst && !restoreDone.current) {
@@ -228,10 +244,12 @@ export default function App() {
         if ("option" in c) {
           setListing(await api.setChoice(c.id, c.option));
           log(`${name}: ${t?.options.find((o) => o.id === c.option)?.label ?? c.option}`);
+          showChange(c.id, c.option !== t?.baseline);
           if (c.option !== t?.baseline && t?.note) notes.add(t.note);
         } else {
           setListing(await api.setTweak(c.id, c.enabled));
           log(`${name} ${c.enabled ? "turned on" : "turned off"}`);
+          showChange(c.id, c.enabled);
           if (c.enabled && t?.note) notes.add(t.note);
         }
         done++;
@@ -249,9 +267,9 @@ export default function App() {
   }
 
   /** Plays a full-screen sequence around `work`, long enough to be seen even when Windows answers at once. */
-  async function withSequence(kind: "start" | "stop" | "undo", work: () => Promise<void>) {
+  async function withSequence(kind: NonNullable<Sequence>, work: () => Promise<void>) {
     setLaunch(kind);
-    const shown = new Promise((r) => setTimeout(r, settings.reduceMotion ? 0 : 1900));
+    const shown = new Promise((r) => setTimeout(r, settings.reduceMotion ? 0 : kind === "start" ? 2500 : 1900));
     try {
       await work();
       await shown;
@@ -268,7 +286,6 @@ export default function App() {
       setGame(now);
       setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
-      if (now) setBurst((v) => v + 1);
     });
   }
 
@@ -305,18 +322,15 @@ export default function App() {
 
   return (
     <div className="relative flex h-full overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
-      <div className="nebula" aria-hidden="true" />
-      <Starfield warp={game || launch !== null} still={settings.reduceMotion} />
-      <Launch state={launch} steps={launchSteps} />
-      {!settings.reduceMotion && <Burst n={burst} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
 
       {info && (
         <div className="relative flex h-full w-full">
-          <Sidebar onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
-          <main className="min-w-0 flex-1 overflow-y-auto">
+          <Sidebar changed={tweaks.filter((t) => t.applied).length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
+          <Space load={stats?.cpu ?? null} temp={live?.cpu_temp_c ?? live?.gpus[0]?.temp_c ?? null} game={game} still={settings.reduceMotion} sequence={launch} steps={launchSteps}>
+          <main className="h-full overflow-x-hidden overflow-y-auto">
             <AnimatePresence mode="wait">
-              <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="min-h-full">
+              <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="page min-h-full">
                 {page === "dashboard" && (
                   <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} />
                 )}
@@ -330,6 +344,7 @@ export default function App() {
               </motion.div>
             </AnimatePresence>
           </main>
+          </Space>
         </div>
       )}
 
@@ -341,7 +356,7 @@ export default function App() {
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed right-6 bottom-6 z-40 flex max-w-[460px] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[18px] py-4 text-[13.5px] leading-relaxed shadow-2xl"
+            className="fixed right-6 bottom-6 z-40 flex max-w-[28.75rem] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[1.125rem] py-4 text-[0.8438rem] leading-relaxed shadow-2xl"
             style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(185,156,248,.35)" }}
           >
             <span className="mt-0.5 shrink-0">

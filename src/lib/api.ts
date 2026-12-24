@@ -1,4 +1,5 @@
 import type { AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
+import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -14,36 +15,18 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 
 // ---------- demo data (browser only) ----------
 // Only used when the interface runs in a plain browser. It mimics a large catalogue so the layout can be judged at scale.
-const CATS = ["Privacy", "Performance", "Gaming", "Appearance", "Network"];
-const base: [string, string, string, string, boolean, Requires, TweakInfo["kind"]][] = [
-  ["telemetry", "Disable telemetry", "Limits diagnostic data sent to Microsoft", "Privacy", false, "none", "toggle"],
-  ["advertising-id", "Remove advertising ID", "No personalised ads inside apps", "Privacy", false, "none", "toggle"],
-  ["recall-copilot", "Disable Recall and Copilot", "No AI indexing running in the background", "Privacy", false, "signout", "toggle"],
-  ["ultimate-power-plan", "Ultimate Performance power plan", "Keeps the CPU at full speed", "Performance", false, "none", "toggle"],
-  ["visual-effects", "Reduce visual effects", "Turns off window animations and transparency", "Performance", true, "signout", "toggle"],
-  ["pause-services", "Pause unused services", "Frees memory and CPU time", "Performance", true, "none", "planned"],
-  ["menu-delay", "Menu open delay", "How long Windows waits before opening a menu", "Performance", false, "signout", "choice"],
-  ["mouse-acceleration", "Disable mouse acceleration", "Raw, consistent aim", "Gaming", false, "signout", "toggle"],
-  ["game-priority", "Prioritise game processes", "Gives your game more CPU time", "Gaming", false, "none", "planned"],
-  ["game-bar-capture", "Turn off Xbox Game Bar capture", "Stops background game recording", "Gaming", true, "signout", "toggle"],
-  ["taskbar-alignment", "Taskbar alignment", "Left-aligned or centered icons", "Appearance", false, "signout", "choice"],
-];
-const choiceOptions: Record<string, { options: OptionInfo[]; baseline: string }> = {
-  "menu-delay": { options: [{ id: "default", label: "Default" }, { id: "fast", label: "Fast" }, { id: "instant", label: "Instant" }], baseline: "default" },
-  "taskbar-alignment": { options: [{ id: "center", label: "Center" }, { id: "left", label: "Left" }], baseline: "center" },
-};
-const mk = (id: string, title: string, sub: string, category: string, advanced: boolean, requires: Requires, kind: TweakInfo["kind"]): TweakInfo => {
-  const c = choiceOptions[id];
+const CATS = catalogue.categories;
+interface CatalogueEntry { id: string; title: string; sub: string; category: string; kind: string; advanced?: boolean; requires?: string; note?: string; tags?: string[]; options?: { id: string; label: string; ops: { value: unknown; default?: unknown }[] }[] }
+// The real catalogue, so the preview always shows what the app really has.
+const demoTweaks: TweakInfo[] = (catalogue.tweaks as CatalogueEntry[]).map((t) => {
+  const baseline = t.options?.find((o) => o.ops.every((op) => JSON.stringify(op.value) === JSON.stringify(op.default)))?.id ?? null;
   return {
-    id, title, sub, category, advanced, requires, note: null, tags: [], kind,
-    options: c?.options ?? [], selected: c?.baseline ?? null, baseline: c?.baseline ?? null,
-    implemented: kind !== "planned", unsupported_reason: null, applied: false,
+    id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: !!t.advanced, requires: (t.requires ?? "none") as Requires, note: t.note ?? null, tags: t.tags ?? [],
+    kind: t.kind === "choice" || t.kind === "planned" ? t.kind : "toggle",
+    options: (t.options ?? []).map(({ id, label }): OptionInfo => ({ id, label })), selected: baseline, baseline,
+    implemented: t.kind !== "planned", unsupported_reason: null, applied: false,
   };
-};
-const demoTweaks: TweakInfo[] = [
-  ...base.map((b) => mk(...b)),
-  ...Array.from({ length: 107 }, (_, i) => mk(`demo-${i}`, `Demo tweak ${i + 1}`, "Placeholder to test the layout with a long list", CATS[i % CATS.length], i % 7 === 0, i % 5 === 0 ? "restart" : "none", "toggle")),
-];
+});
 
 // Sample data for the browser preview of the cleaner pages.
 const demoJunk: JunkItem[] = [
@@ -83,13 +66,15 @@ const demoApps: AppItem[] = [
 let demoBench: BenchResult[] = [];
 let demoAppsLeft = [...demoApps];
 let demoTick = 0;
-// One tweak that this "PC" cannot use, to show how the interface explains it.
-demoTweaks[4] = { ...demoTweaks[4], kind: "toggle", implemented: false, unsupported_reason: "Needs Windows 11 24H2 (build 26100) or newer. This PC has Windows 11 23H2 (build 22631)." };
 let demoGame = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const demoListing = (): Listing => ({ categories: CATS, tweaks: demoTweaks.map((t) => ({ ...t })) });
 
 export const api = {
+  async toggleFullscreen(): Promise<void> {
+    if (inTauri) return call("toggle_fullscreen");
+    await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  },
   async appInfo(): Promise<AppInfo> {
     if (inTauri) return call("app_info");
     return { version: "0.1.0", is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json" };
@@ -236,10 +221,10 @@ export const api = {
   },
   async runBenchmark(label: string): Promise<BenchResult[]> {
     if (inTauri) return call("run_benchmark", { label });
-    await wait(2500);
-    const k = demoBench.length === 0 ? 1 : 1.12;
-    const j = (v: number) => v * k * (0.97 + Math.random() * 0.06);
-    demoBench = [{ taken: Math.floor(Date.now() / 1000), label, cpu_single: j(310), cpu_multi: j(2400), memory_mbs: j(9800), disk_write_mbs: j(780), disk_read_mbs: j(2600), latency_ms: demoBench.length === 0 ? 24 : 19 }, ...demoBench].slice(0, 20);
+    await wait(6000);
+    // Only noise between runs: the preview must never suggest a gain.
+    const j = (v: number) => v * (0.99 + Math.random() * 0.02);
+    demoBench = [{ taken: Math.floor(Date.now() / 1000), label, cpu_single: j(310), cpu_multi: j(2400), memory_mbs: j(9800), disk_write_mbs: j(780), disk_read_mbs: j(2600), latency_ms: 21 }, ...demoBench].slice(0, 20);
     return demoBench;
   },
   async benchmarkHistory(): Promise<BenchResult[]> {

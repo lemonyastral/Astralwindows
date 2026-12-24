@@ -52,52 +52,49 @@ export default function Debloat({ say, log }: Props) {
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-12">
-      <PageHeader eyebrow="Debloat" title="Remove apps you never asked for" />
-      <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
-        Only a short, checked list of preinstalled apps can be removed here. Windows itself, the Microsoft Store, Edge and security components are never on the list. Removed apps are not restored by Undo all, but every one can be installed again from the Microsoft Store.
-      </p>
+    <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
+      <PageHeader title="Remove unwanted apps" sub="Only a short, checked list of preinstalled apps. Windows itself, the Store, Edge and security are never on it. Undo all does not bring apps back, but you can install them again from the Store." />
 
       {failed.length > 0 && (
-        <div role="alert" className="card !rounded-[20px] px-6 py-4 text-[13px]" style={{ borderColor: "rgba(255,194,122,.4)" }}>
+        <div role="alert" className="card !rounded-[1.125rem] px-6 py-4 text-[0.8125rem]" style={{ borderColor: "rgba(255,194,122,.4)" }}>
           <div className="mb-1 font-medium">Windows refused some apps</div>
           {failed.map((f) => <div key={f} className="text-mute">{f}</div>)}
         </div>
       )}
 
       {apps === null ? (
-        <div className="card flex flex-col items-center gap-4 !rounded-[22px] px-6 py-12 text-center">
+        <div className="card flex flex-col items-center gap-4 !rounded-[1.125rem] px-6 py-12 text-center">
           <Icon name="sparkle" size={30} color="var(--color-accent)" />
           <div className="font-display text-lg font-semibold">{busy === "scan" ? "Looking at your apps" : "Find removable apps"}</div>
           <div className="max-w-sm text-sm text-mute">Shows which of the listed apps are installed on this PC. This only reads.</div>
           <button className="btn-primary px-7 py-3 text-sm" disabled={busy !== null} onClick={scan}>{busy === "scan" ? "Scanning" : "Scan apps"}</button>
         </div>
       ) : apps.length === 0 ? (
-        <div className="card !rounded-[20px] px-6 py-8 text-sm text-mute">None of the listed apps are installed. Nothing to remove.</div>
+        <div className="card !rounded-[1.125rem] px-6 py-8 text-sm text-mute">None of the listed apps are installed. Nothing to remove.</div>
       ) : (
         <>
           {groups.map((g) => (
             <section key={g} className="flex flex-col gap-3">
-              <h2 className="font-display text-[17px] font-semibold">{g}</h2>
-              <div className="card divide-y divide-white/[.06] !rounded-[20px] px-5">
+              <h2 className="font-display text-[1.0625rem] font-semibold">{g}</h2>
+              <div className="card divide-y divide-white/[.06] !rounded-[1.125rem] px-5">
                 {apps.filter((a) => a.group === g).map((a) => (
                   <label key={a.id} className="flex cursor-pointer items-center gap-4 py-3.5">
-                    <input type="checkbox" className="h-[18px] w-[18px] accent-[#b99cf8]" checked={!!sel[a.id]} onChange={(e) => setSel((s) => ({ ...s, [a.id]: e.target.checked }))} />
+                    <input type="checkbox" className="h-[1.125rem] w-[1.125rem] accent-[#b99cf8]" checked={!!sel[a.id]} onChange={(e) => setSel((s) => ({ ...s, [a.id]: e.target.checked }))} />
                     <span className="flex-1">
-                      <span className="block text-[15px] font-medium">{a.title}</span>
-                      <span className="block text-[12.5px] text-mute">{a.sub}</span>
+                      <span className="block text-[0.9375rem] font-medium">{a.title}</span>
+                      <span className="block text-[0.7812rem] text-mute">{a.sub}</span>
                     </span>
-                    <span className="text-[13px] text-dim">{a.bytes > 0 ? formatBytes(a.bytes) : ""}</span>
+                    <span className="text-[0.8125rem] text-dim">{a.bytes > 0 ? formatBytes(a.bytes) : ""}</span>
                   </label>
                 ))}
               </div>
             </section>
           ))}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-white/10 bg-white/[.03] px-6 py-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[1.125rem] border border-white/10 bg-white/[.03] px-6 py-5">
             <div className="text-sm text-mute">{picked.length === 0 ? "Pick apps to remove" : `${picked.length} selected, ${formatBytes(total)}`}</div>
             {confirm ? (
               <div className="flex items-center gap-3">
-                <span className="text-[13px] text-mute">Remove {picked.length} apps? Undo all will not bring them back.</span>
+                <span className="text-[0.8125rem] text-mute">Remove {picked.length} apps? Undo all will not bring them back.</span>
                 <button className="btn px-5 py-3 text-sm" disabled={busy !== null} onClick={() => setConfirm(false)}>Cancel</button>
                 <button className="btn-primary px-6 py-3 text-sm" disabled={busy !== null} onClick={remove}>{busy === "remove" ? "Removing" : "Yes, remove"}</button>
               </div>

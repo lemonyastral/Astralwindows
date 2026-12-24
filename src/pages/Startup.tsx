@@ -31,22 +31,19 @@ export default function Startup({ say, log }: Props) {
 
   const sources = [...new Set((items ?? []).map((i) => i.source))];
   return (
-    <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-10">
-      <PageHeader eyebrow="Startup apps" title="Make Windows start faster" />
-      <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
-        Turn off what you do not need right after sign-in. Nothing is deleted: the program stays installed and you can switch it back on here. Undo all changes in the sidebar restores the original choices.
-      </p>
+    <div className="flex min-h-full flex-col gap-5 px-8 pb-10">
+      <PageHeader title="Make Windows start faster" sub="Turn off what you do not need right after you sign in. The program stays installed, and Undo all changes restores your original choices." />
       {items === null && <div className="text-sm text-mute">Reading your startup apps</div>}
-      {items?.length === 0 && <div className="card !rounded-[20px] px-6 py-8 text-sm text-mute">No startup apps were found.</div>}
+      {items?.length === 0 && <div className="card !rounded-[1.125rem] px-6 py-8 text-sm text-mute">No startup apps were found.</div>}
       {sources.map((src) => (
         <section key={src} className="flex flex-col gap-3">
-          <h2 className="font-display text-[17px] font-semibold">{src}</h2>
-          <div className="card divide-y divide-white/[.06] !rounded-[20px] px-5">
+          <h2 className="font-display text-[1.0625rem] font-semibold">{src}</h2>
+          <div className="card divide-y divide-white/[.06] !rounded-[1.125rem] px-5">
             {(items ?? []).filter((i) => i.source === src).map((i) => (
               <div key={i.id} className="flex items-center gap-4 py-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-medium">{i.name}</div>
-                  <div className="truncate text-[12.5px] text-mute" title={i.command}>{i.command}</div>
+                  <div className="text-[0.9375rem] font-medium">{i.name}</div>
+                  <div className="truncate text-[0.7812rem] text-mute" title={i.command}>{i.command}</div>
                 </div>
                 <Toggle on={i.enabled} disabled={busy === i.id} label={`Start ${i.name} with Windows`} onChange={(v) => set(i, v)} />
               </div>

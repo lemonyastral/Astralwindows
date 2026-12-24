@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon, { FALLBACK_TWEAK_ICON, TWEAK_ICON } from "../components/Icon";
+import Stage from "../components/Stage";
 import Toggle from "../components/Toggle";
 import type { Change, Listing, TweakInfo } from "../lib/types";
 
@@ -113,21 +114,13 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-4 px-8 pt-7 pb-28">
-      <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1>Tweaks</h1>
-        </div>
-        <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[.03] px-4 py-[9px] text-[13px] text-mute">
-          <Icon name="check" size={16} color="var(--color-accent)" stroke={2} />
-          {tweaks.length} tweaks, no duplicates
-        </div>
-      </motion.header>
+    <div className="flex min-h-full flex-col gap-4 px-8 pb-28">
+      <Stage low title="Tweaks" sub={<>{tweaks.filter((t) => t.applied).length} of {tweaks.filter((t) => t.implemented).length} are on. Every change is saved first and can be undone.</>} />
 
       <div className="tweak-bar flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex min-w-[260px] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.03] px-4 py-2.5 focus-within:border-[rgba(185,156,248,.6)]">
-          <Icon name="info" size={17} color="var(--color-dim)" />
+        <label className="flex min-w-[16.25rem] flex-1 items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.03] px-4 py-2.5 focus-within:border-[rgba(185,156,248,.6)]">
+          <Icon name="search" size={17} color="var(--color-dim)" />
           <input
             ref={search}
             value={query}
@@ -149,7 +142,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
               key={s}
               aria-pressed={state === s}
               onClick={() => setState(s)}
-              className="rounded-lg px-3.5 py-1.5 text-[13px] font-medium capitalize transition-colors"
+              className="rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-medium capitalize transition-colors"
               style={{ background: state === s ? "rgba(185,156,248,.18)" : "transparent", color: state === s ? "#efe6ff" : "var(--color-mute)" }}
             >
               {s}
@@ -166,7 +159,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
               key={c}
               aria-pressed={sel}
               onClick={() => setCat(c)}
-              className="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors"
+              className="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[0.8125rem] font-medium transition-colors"
               style={{ background: sel ? "rgba(185,156,248,.16)" : "rgba(255,255,255,.03)", borderColor: sel ? "rgba(185,156,248,.5)" : "rgba(255,255,255,.1)", color: sel ? "#efe6ff" : "var(--color-mute)" }}
             >
               {c}
@@ -179,7 +172,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
       </div>
 
       {groups.length === 0 ? (
-        <div className="card flex flex-col items-center gap-3 !rounded-[22px] px-6 py-14 text-center">
+        <div className="card flex flex-col items-center gap-3 !rounded-[1.125rem] px-6 py-14 text-center">
           <Icon name="info" size={28} color="var(--color-dim)" />
           <div className="font-display text-lg font-semibold">{tweaks.length === 0 ? "No tweaks loaded" : "No tweaks match"}</div>
           <div className="max-w-sm text-sm text-mute">
@@ -201,11 +194,11 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
                 <span className="inline-block transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
                   <Icon name="chevron" size={16} color="var(--color-dim)" />
                 </span>
-                <span className="font-display text-[17px] font-semibold">{g.name}</span>
-                <span className="text-[12.5px] text-dim">{g.items.length} tweaks{onCount > 0 ? `, ${onCount} on` : ""}</span>
+                <span className="font-display text-[1.0625rem] font-semibold">{g.name}</span>
+                <span className="text-[0.7812rem] text-dim">{g.items.length} tweaks{onCount > 0 ? `, ${onCount} on` : ""}</span>
               </button>
               {open && (
-                <div className="card divide-y divide-white/[.06] overflow-hidden">
+                <div className="card tweak-list divide-y divide-white/[.06] overflow-hidden">
                   {g.items.map((t) => (
                     <TweakCard key={t.id} t={t} want={want(t)} on={isOn(t)} busy={busy} onWant={(w) => setPending((p) => ({ ...p, [t.id]: w }))} />
                   ))}
@@ -224,15 +217,15 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
-            className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-[rgba(185,156,248,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur"
+            className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[1.125rem] border border-[rgba(185,156,248,.28)] bg-[rgba(14,15,22,.96)] px-6 py-5 backdrop-blur"
           >
             <div className="flex items-center gap-3.5">
-              <div className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[rgba(185,156,248,.12)]">
+              <div className="flex h-[2.625rem] w-[2.625rem] items-center justify-center rounded-xl bg-[rgba(185,156,248,.12)]">
                 <Icon name="shieldCheck" color="var(--color-accent)" />
               </div>
               <div>
                 <div className="font-display text-base font-semibold">{changes.length === 1 ? "1 change ready to apply" : `${changes.length} changes ready to apply`}</div>
-                <div className="mt-[3px] text-[12.5px] text-mute">A restore point is created before anything changes.</div>
+                <div className="mt-[0.1875rem] text-[0.7812rem] text-mute">A restore point is created before anything changes.</div>
               </div>
             </div>
             <div className="flex gap-3">
@@ -251,32 +244,33 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
   const lit = on && !soon;
   return (
     <div
+      data-tweak={t.id}
       className="flex min-w-0 items-center gap-3.5 px-4 py-3 transition-colors hover:bg-accent/[.07]"
-      style={{ boxShadow: lit ? "inset 3px 0 #d980f5" : undefined, opacity: soon ? 0.55 : 1, contentVisibility: "auto", containIntrinsicSize: "auto 82px" }}
+      style={{ boxShadow: lit ? "inset 3px 0 #d980f5" : undefined, opacity: soon ? 0.55 : 1, contentVisibility: "auto", containIntrinsicSize: "auto 5.1rem" }}
     >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px]" style={{ background: lit ? "rgba(185,156,248,.14)" : "rgba(255,255,255,.05)" }}>
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={lit ? "#b99cf8" : "#a0a4b3"} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.8125rem]" style={{ background: lit ? "rgba(185,156,248,.14)" : "rgba(255,255,255,.05)" }}>
+        <svg width="1.3rem" height="1.3rem" viewBox="0 0 24 24" fill="none" stroke={lit ? "#b99cf8" : "#a0a4b3"} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TWEAK_ICON[t.id] ?? FALLBACK_TWEAK_ICON} /></svg>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <div className="text-[15px] font-medium">{t.title}</div>
+          <div className="text-[0.9375rem] font-medium">{t.title}</div>
         <div className="flex flex-wrap items-center gap-1.5">
           {soon ? (
-            <span className="rounded-full border border-white/20 px-[9px] py-[3px] text-[11px] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
+            <span className="rounded-full border border-white/20 px-[0.5625rem] py-[0.1875rem] text-[0.75rem] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
           ) : (
-            <span className="rounded-full border px-[9px] py-[3px] text-[11px]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(185,156,248,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
+            <span className="rounded-full border px-[0.5625rem] py-[0.1875rem] text-[0.75rem]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(185,156,248,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
               {t.advanced ? "Advanced" : "Safe"}
             </span>
           )}
           {t.requires !== "none" && !soon && (
-            <span className="rounded-full border border-white/15 px-[9px] py-[3px] text-[11px] text-mute">{t.requires === "restart" ? "Restart needed" : "Sign-out needed"}</span>
+            <span className="rounded-full border border-white/15 px-[0.5625rem] py-[0.1875rem] text-[0.75rem] text-mute">{t.requires === "restart" ? "Restart needed" : "Sign-out needed"}</span>
           )}
         </div>
         </div>
-        <div className="mt-[3px] text-[13px] leading-snug text-mute">{t.sub}</div>
-        {t.unsupported_reason && <div className="mt-1.5 text-[12.5px] leading-snug text-amber">{t.unsupported_reason}</div>}
+        <div className="mt-[0.1875rem] text-[0.8125rem] leading-snug text-mute">{t.sub}</div>
+        {t.unsupported_reason && <div className="mt-1.5 text-[0.7812rem] leading-snug text-amber">{t.unsupported_reason}</div>}
         {t.kind === "choice" && (
-          <div role="radiogroup" aria-label={t.title} className="mt-2.5 inline-flex flex-wrap rounded-lg border border-white/10 bg-white/[.03] p-[3px]">
+          <div role="radiogroup" aria-label={t.title} className="mt-2.5 inline-flex flex-wrap rounded-lg border border-white/10 bg-white/[.03] p-[0.1875rem]">
             {t.options.map((o) => {
               const sel = want === o.id;
               return (
@@ -286,7 +280,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
                   aria-checked={sel}
                   disabled={busy || soon}
                   onClick={() => onWant(o.id)}
-                  className="rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors"
+                  className="rounded-md px-3 py-1 text-[0.7812rem] font-medium transition-colors"
                   style={{ background: sel ? "rgba(185,156,248,.2)" : "transparent", color: sel ? "#efe6ff" : "var(--color-mute)" }}
                 >
                   {o.label}

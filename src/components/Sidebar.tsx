@@ -22,9 +22,11 @@ interface Props {
   onUndoAll: () => Promise<void>;
   version: string;
   onSearch: () => void;
+  /** How many things Astral has changed right now. */
+  changed: number;
 }
 
-export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch }: Props) {
+export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch, changed }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -39,18 +41,18 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
   }
 
   return (
-    <aside className="flex w-[250px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-white/[.07] bg-[rgba(15,10,25,.85)] px-[18px] pt-5 pb-3">
+    <aside className="flex w-[15.625rem] shrink-0 flex-col gap-3 overflow-y-auto border-r border-white/[.07] bg-[#0d0817] px-[1.125rem] pt-5 pb-3">
       <div className="flex items-center gap-3 px-2">
         <Logo size={46} />
         <div>
-          <div className="font-display text-[15px] font-bold tracking-[.16em]">ASTRAL</div>
-          <div className="mt-0.5 text-[10.5px] tracking-[.24em] text-dim">WINDOWS TOOL</div>
+          <div className="font-display text-[0.9375rem] font-bold tracking-[.16em]">ASTRAL</div>
+          <div className="mt-0.5 text-[0.75rem] tracking-[.24em] text-dim">WINDOWS TOOL</div>
         </div>
       </div>
 
-      <button onClick={onSearch} className="btn flex items-center justify-between px-3 py-2.5 text-[13px] text-mute">
+      <button onClick={onSearch} className="btn flex items-center justify-between px-3 py-2.5 text-[0.8125rem] text-mute">
         <span>Search</span>
-        <kbd className="rounded-md border border-white/15 px-1.5 text-[11px] text-dim">Ctrl K</kbd>
+        <kbd className="rounded-md border border-white/15 px-1.5 text-[0.75rem] text-dim">Ctrl K</kbd>
       </button>
 
       <nav aria-label="Main" className="flex flex-col gap-1">
@@ -61,13 +63,13 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
               key={n.id}
               onClick={() => onNavigate(n.id)}
               aria-current={active ? "page" : undefined}
-              className="relative flex items-center gap-3 rounded-xl px-3 py-[8px] text-left text-sm font-medium transition-colors hover:bg-white/[.06] hover:text-white"
+              className="relative flex items-center gap-3 rounded-xl px-3 py-[0.5rem] text-left text-sm font-medium transition-colors hover:bg-white/[.06] hover:text-white"
               style={{ color: active ? "var(--color-ink)" : "var(--color-mute)" }}
             >
-              {active && <motion.span layoutId="nav-pill" aria-hidden="true" className="absolute inset-0 rounded-xl bg-accent/15 shadow-[inset_3px_0_#d980f5,0_0_22px_rgba(217,128,245,.18)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+              {active && <motion.span layoutId="nav-pill" aria-hidden="true" className="absolute inset-0 rounded-xl bg-accent/15 shadow-[inset_0.1875rem_0_#d980f5,0_0_1.375rem_rgba(217,128,245,.18)]" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
               <Icon name={n.icon} color={active ? "var(--color-accent)" : "currentColor"} />
               <span className="flex-1">{n.label}</span>
-              {n.preview && <span className="rounded-full border border-white/15 px-[7px] py-[1px] text-[10px] tracking-wide text-dim">Preview</span>}
+              {n.preview && <span className="rounded-full border border-white/15 px-[0.4375rem] py-[1px] text-[0.75rem] tracking-wide text-dim">Preview</span>}
             </button>
           );
         })}
@@ -75,28 +77,24 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
 
       <div className="flex-1" />
 
-      <div className="flex flex-col gap-2.5 rounded-[18px] border border-white/[.08] bg-white/[.03] p-4">
-        <div className="flex items-center gap-2.5 text-[13px] font-semibold">
-          <Icon name="shieldCheck" size={18} color="var(--color-accent)" />
-          Every change can be undone
-        </div>
-        <div className="text-[12.5px] leading-normal text-mute">Astral remembers what Windows looked like before it touched anything.</div>
-        {confirming ? (
+      {confirming ? (
+        <div className="flex flex-col gap-2.5 rounded-xl border border-accent/40 p-3 text-[.8125rem]">
+          <span>Put everything Astral has changed back?</span>
           <div className="flex gap-2">
-            <button className="btn-primary flex-1 py-2 text-[13px]" disabled={busy} onClick={undo}>
-              {busy ? "Undoing" : "Yes, undo all"}
-            </button>
-            <button className="btn flex-1 py-2 text-[13px]" disabled={busy} onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
+            <button className="btn-primary flex-1 py-2" disabled={busy} onClick={undo}>{busy ? "Undoing" : "Undo all"}</button>
+            <button className="btn flex-1 py-2" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
           </div>
-        ) : (
-          <button className="btn py-2.5 text-[13px] font-medium" onClick={() => setConfirming(true)}>
+        </div>
+      ) : (
+        <button className="btn flex items-center gap-3 px-3 py-2.5 text-left" onClick={() => setConfirming(true)}>
+          <Icon name="undo" color="var(--color-accent)" />
+          <span className="text-[.8125rem] font-semibold">
             Undo all changes
-          </button>
-        )}
-      </div>
-      <div className="px-2 text-[11.5px] text-dim">Version {version} beta</div>
+            <span className="block text-[.75rem] font-normal text-dim">{changed === 0 ? "Nothing is on right now" : `${changed} active ${changed === 1 ? "change" : "changes"}`}</span>
+          </span>
+        </button>
+      )}
+      <div className="px-2 text-[0.75rem] text-dim">Version {version} beta</div>
     </aside>
   );
 }

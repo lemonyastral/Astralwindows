@@ -17,22 +17,22 @@ export default function SettingsPage({ info, settings, onChange }: Props) {
     { key: "reduceMotion", title: "Reduce motion", sub: "Turns off most animations in Astral." },
   ];
   return (
-    <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-10">
-      <PageHeader eyebrow="Settings" title="Make Astral yours" />
-      <div className="card divide-y divide-white/[.06] !rounded-[20px] px-5">
+    <div className="flex min-h-full flex-col gap-5 px-8 pb-10">
+      <PageHeader title="Make Astral yours" sub="Press F11 for full screen. Astral remembers the size of its window." />
+      <div className="card divide-y divide-white/[.06] !rounded-[1.125rem] px-5">
         {rows.map((r) => (
           <div key={r.key} className="flex items-center gap-4 py-4">
             <div className="flex-1">
-              <div className="text-[15px] font-medium">{r.title}</div>
-              <div className="mt-[3px] text-[13px] text-mute">{r.sub}</div>
+              <div className="text-[0.9375rem] font-medium">{r.title}</div>
+              <div className="mt-[0.1875rem] text-[0.8125rem] text-mute">{r.sub}</div>
             </div>
             <Toggle on={settings[r.key]} label={r.title} onChange={(v) => onChange({ ...settings, [r.key]: v })} />
           </div>
         ))}
       </div>
-      <section className="card !rounded-[20px] px-5 py-4">
-        <h2 className="font-display text-[17px] font-semibold">About</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-2 text-[13.5px]" style={{ gridTemplateColumns: "max-content 1fr" }}>
+      <section className="card !rounded-[1.125rem] px-5 py-4">
+        <h2 className="font-display text-[1.0625rem] font-semibold">About</h2>
+        <dl className="mt-3 grid gap-x-6 gap-y-2 text-[0.8438rem]" style={{ gridTemplateColumns: "max-content 1fr" }}>
           <dt className="text-dim">Version</dt><dd>{info.version} beta</dd>
           <dt className="text-dim">System</dt><dd>{info.os}</dd>
           <dt className="text-dim">Administrator</dt><dd>{info.is_admin ? "Yes" : "No, changes to Windows will fail"}</dd>

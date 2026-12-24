@@ -1,7 +1,8 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { PageHeader } from "../components/PageHeader";
+import Stage from "../components/Stage";
 import { api } from "../lib/api";
+import { core } from "../lib/core3d";
 import type { BenchResult } from "../lib/types";
 
 interface Props {
@@ -41,6 +42,28 @@ export default function Benchmark({ say, log }: Props) {
     api.benchmarkHistory().then(setRuns).catch(() => undefined);
   }, []);
 
+  // The ring round the logo is the progress bar. Astral does not know the exact time left, so it slows down near the end.
+  useEffect(() => {
+    if (!busy) return;
+    const from = performance.now();
+    core.energy = 0.6;
+    const id = window.setInterval(() => {
+      core.fill = 1 - Math.exp(-(performance.now() - from) / 5000);
+      core.dirty();
+    }, 50);
+    return () => {
+      window.clearInterval(id);
+      core.fill = 1;
+      core.energy = core.rest;
+      core.spin += Math.PI * 2;
+      core.pulse(1.3);
+      window.setTimeout(() => {
+        core.fill = -1;
+        core.dirty();
+      }, 1200);
+    };
+  }, [busy]);
+
   async function run(label: string) {
     setBusy(true);
     try {
@@ -67,41 +90,39 @@ export default function Benchmark({ say, log }: Props) {
   const compare = runs.length > 1;
 
   return (
-    <div className="flex min-h-full flex-col gap-5 px-8 pt-7 pb-12">
-      <PageHeader eyebrow="Benchmark" title="Before and after">
-        <div className="flex items-center gap-3">
-          {runs.length > 0 && <button className="btn px-5 py-[11px] text-[13px]" disabled={busy} onClick={clear}>Clear results</button>}
-          <button className="btn-primary px-5 py-[11px] text-[13px]" disabled={busy} onClick={() => run(runs.length === 0 ? "Before" : "After")}>
-            {busy ? "Measuring, about 10 seconds" : runs.length === 0 ? "Run first benchmark" : "Run again"}
-          </button>
-        </div>
-      </PageHeader>
-      <p className="max-w-2xl text-[13.5px] leading-relaxed text-mute">
-        Measures what this PC can do: processor, memory, disk and connection. Run it before you apply tweaks and again afterwards. Close other programs first for a fair result. It measures the PC itself, not frame rates in a particular game.
-      </p>
+    <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
+      <Stage
+        title={busy ? "Measuring" : compare ? "Before and after" : after ? "Your starting point" : "How fast is this PC?"}
+        sub={busy ? "About ten seconds. Leave the PC alone for a fair result." : after ? "Run it again after your tweaks to see what really changed. It measures the PC itself, not frame rates in a game." : "Measures processor, memory, disk and connection. Run it before your tweaks and again afterwards, with other programs closed. It does not measure frame rates in a game."}
+      >
+        <button className="btn-primary px-7 py-3 text-[.9375rem]" disabled={busy} onClick={() => run(runs.length === 0 ? "Before" : "After")}>
+          {busy ? "Measuring" : runs.length === 0 ? "Run benchmark" : "Run again"}
+        </button>
+        {runs.length > 0 && <button className="btn px-6 py-3 text-[.9375rem]" disabled={busy} onClick={clear}>Clear results</button>}
+      </Stage>
 
       {!after ? (
-        <div className="card !rounded-[22px] px-6 py-12 text-center text-sm text-mute">No results yet. Run the first benchmark to set your starting point.</div>
+        <p className="text-sm text-mute">No results yet.</p>
       ) : (
         <>
-          {compare && <div className="text-[13px] text-mute">Comparing your first run to the latest one. {runs.length} runs are saved.</div>}
-          <section className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}>
+          {compare && <div className="text-[0.8125rem] text-mute">Comparing your first run to the latest one. {runs.length} runs are saved.</div>}
+          <section className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(18rem, 1fr))" }}>
             {METRICS.map((m, i) => {
               const a = after[m.key] as number | null;
               const b = before[m.key] as number | null;
               const d = compare ? change(b, a, m.lower) : null;
               const max = Math.max(a ?? 0, b ?? 0, 1);
               return (
-                <div key={m.key} className="card !rounded-[20px] px-6 py-[22px]">
-                  <div className="text-[13px] text-mute">{m.label}</div>
+                <div key={m.key} className="card !rounded-[1.125rem] px-6 py-[1.375rem]">
+                  <div className="text-[0.8125rem] text-mute">{m.label}</div>
                   <div className="mt-2.5 flex items-baseline gap-2.5">
-                    {compare && <><span className="font-display text-[20px] font-semibold text-dim">{num(b)}</span><span className="text-dim">to</span></>}
+                    {compare && <><span className="font-display text-[1.25rem] font-semibold text-dim">{num(b)}</span><span className="text-dim">to</span></>}
                     <span className="font-display text-4xl font-semibold">{num(a)}</span>
-                    <span className="text-[12px] text-dim">{m.unit}</span>
+                    <span className="text-[0.75rem] text-dim">{m.unit}</span>
                     {d !== null && <span className="ml-auto font-display text-sm font-semibold" style={{ color: d >= 0 ? "var(--color-accent)" : "var(--color-amber)" }}>{d >= 0 ? "+" : ""}{d.toFixed(0)}%</span>}
                   </div>
                   {compare && (
-                    <div className="mt-[18px] flex flex-col gap-2">
+                    <div className="mt-[1.125rem] flex flex-col gap-2">
                       <div className="h-2 rounded-full bg-white/[.06]"><motion.div {...grow(0.1 + i * 0.05)} className="h-full origin-left rounded-full bg-white/35" style={{ width: `${((b ?? 0) / max) * 100}%` }} /></div>
                       <div className="h-2 rounded-full bg-white/[.06]"><motion.div {...grow(0.2 + i * 0.05)} className="h-full origin-left rounded-full bg-accent" style={{ width: `${((a ?? 0) / max) * 100}%` }} /></div>
                     </div>
@@ -110,7 +131,7 @@ export default function Benchmark({ say, log }: Props) {
               );
             })}
           </section>
-          <p className="max-w-2xl text-[12.5px] leading-relaxed text-dim">Small differences of a few percent are normal noise between runs. Disk reads can be served from Windows' cache, so compare them only with each other.</p>
+          <p className="max-w-2xl text-[0.7812rem] leading-relaxed text-dim">Small differences of a few percent are normal noise between runs. Disk reads can be served from Windows' cache, so compare them only with each other.</p>
         </>
       )}
     </div>

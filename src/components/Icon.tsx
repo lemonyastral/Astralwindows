@@ -16,6 +16,7 @@ const PATHS = {
   ram: "M3 8h18v8H3zM7 12v1M11 12v1M15 12v1M7 16v3M12 16v3M17 16v3",
   monitor: "M4 5h16v11H4zM8 20h8M12 16v4",
   x: "M6 6l12 12M18 6L6 18",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01",
   alert: "M12 3l10 18H2zM12 10v5M12 18h.01",
   sparkle: "M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z",
@@ -26,7 +27,7 @@ export type IconName = keyof typeof PATHS;
 
 export default function Icon({ name, size = 20, color = "currentColor", stroke = 1.7 }: { name: IconName; size?: number; color?: string; stroke?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={`${size / 16}rem`} height={`${size / 16}rem`} className="shrink-0" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
   );

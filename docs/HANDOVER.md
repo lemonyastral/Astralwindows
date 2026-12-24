@@ -162,9 +162,14 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 
 - Catalogue: 57 tweaks (branch `feat/reviewed-tweaks`). WinUtil (MIT) and AtlasOS (GPL-3) were read for settings only; no code or text was copied, and AtlasOS must never be copied from. `network-latency` was removed (Nagle is TCP only). `memory-integrity` is advanced: FACEIT and Vanguard on demand can require it.
 - The guard also refuses harmful settings (`HARMFUL_TARGETS`, `HARMFUL_ARGS`), with a reason for each. Never remove an entry to make an import pass.
-- New design: approved as a sketch (claude.ai/artifact/B9ACLg53hhveLne9daHJK9): 3D logo, moving nebula, everything scales with the window from 1040x680 to 4K. Not built into the app yet.
+- Design (branch `feat/new-design`): one WebGL canvas behind every page (`lib/core3d.ts`, three.js, own shaders). Pages only talk to the `core` object: `Stage.tsx` tells it where the logo belongs, `Space.tsx` feeds it load, temperature, Game Mode and the start/stop/undo sequence, Cleaner sets `suck`, Benchmark sets `fill`. Without WebGL the flat logo is shown.
+- The scene stops drawing while Game Mode is on and another window is in front, lowers its resolution on slow graphics cards, and falls back to a still picture (retried after 15 s).
+- All sizes are in rem and the root size follows the window (`index.css`), so everything scales from 940x560 to 4K. Never add px sizes above 2px.
+- F11 is full screen (`toggle_fullscreen`), and `tauri-plugin-window-state` remembers size, place and maximized.
+- Browser preview uses the real catalogue. Its benchmark only has noise between runs, because the website media is recorded from it: never make it show a gain.
+- The user skipped the in-game overlay for now. The website (win.astralindustries.se) shows an old blue design and features that do not exist; its source is not in GitHub.
 - Next: real FPS and 1% low measurement (PresentMon), so tweaks can be judged per game.
-- UI: labelled sidebar (Home, Tweaks, Cleaner, Benchmark, Remove apps, Startup apps, Network, Settings), Ctrl+K search (`CommandPalette.tsx`), `Starfield.tsx`, `Effects.tsx` (launch sequence, sparks), Sora font. Home is `pages/Dashboard.tsx`.
+- UI: labelled sidebar (Home, Tweaks, Cleaner, Benchmark, Remove apps, Startup apps, Network, Settings), Ctrl+K search (`CommandPalette.tsx`), `Space.tsx` (launch sequence), Sora font. Home is `pages/Dashboard.tsx`.
 - Settings has `gamePowerPlan` and `gamePauseServices` switches for Game Mode.
 - Screenshots and five short videos for the website were sent to the user (`astral-media.zip`, not in the repo). They show the real UI with example hardware, sizes, ping and apps.
 - **No faked performance numbers.** A request for invented FPS/latency gains was declined. Only publish numbers measured on a real PC (CapFrameX plus the app's Benchmark).

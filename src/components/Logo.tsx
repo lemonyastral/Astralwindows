@@ -16,8 +16,8 @@ export default function Logo({ size = 44, animated = true, className, style }: P
   return (
     <svg
       viewBox="96 96 320 320"
-      width={size}
-      height={size}
+      width={`${size / 16}rem`}
+      height={`${size / 16}rem`}
       role="img"
       aria-label="Astral logo"
       className={className}
