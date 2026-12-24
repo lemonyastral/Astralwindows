@@ -5,8 +5,8 @@ Read this whole file before touching anything. It is written for the next Claude
 ## 1. The user and the rules of the collaboration
 
 - The user speaks **Swedish**. Chat replies are in Swedish, short, no code dumps in chat. **The app UI is English** (confirmed by the user).
-- Free Claude plan: no scheduled tasks, no browser control, no computer control. Everything in the project must be free (no paid services).
-- Goal: a Windows 11 optimization program, "Astral Windows Tool", modelled on tinyboost.app. It must work on all Windows 11 versions (builds 22000 and up). Dark theme, real design with animations, animated vector logo.
+- The user moved to a new Claude account with Pro (2026-12-24). Earlier work was done on a free account. Old chats do not carry over, so this file is the memory. Everything in the project must still be free (no paid services).
+- Goal: a Windows 11 optimization program, "Astral Windows Tool", modelled on tinyboost.app. Main target: gaming and FPS (CS2, Valorant, Fortnite, Marvel Rivals) on **25H2 and 26H2**; keep it running on builds 22000 and up. Everything can be switched off, simple for everyone but able to be advanced, **no esport page**. Dark theme, real design with animations, animated vector logo.
 - **"INGA DUBLETTER FÅR FINNAS": no duplicates may ever exist.** This is the user's hardest rule. The catalogue guard (section 5) enforces it. Never bypass it, never weaken it.
 - The user has **100+ tweaks of their own that have NOT been sent yet**. When they arrive, import them through the duplicate guard and report what was merged, rejected or added (section 6).
 - Be honest about limits. Never claim something works on a real PC if only CI tested it.
@@ -14,17 +14,18 @@ Read this whole file before touching anything. It is written for the next Claude
 ## 2. Repo, branches, CI
 
 - Repo: `lemonyastral/Astralwindows` (GitHub). The old URL redirects; pushes print "This repository moved", which is harmless.
-- `main` is the verified, working state (all three CI jobs green at commit `676b84f`). Work on a **new branch from `main`**, push it, check CI, then fast-forward `main` (`git push origin <branch>:main`) once green.
+- `main` is the verified, working state (all four CI jobs green at commit `3060b86`, the new design). Work on a **new branch from `main`**, push it, check CI, then fast-forward `main` (`git push origin <branch>:main`) once green.
 - Push with: `git -c push.negotiate=true push -q origin <branch>`.
 - Commit trailers (required on every commit):
   ```
   Co-Authored-By: Claude <model of the current session> <noreply@anthropic.com>
   Claude-Session: <the current session URL given in the system reminder>
   ```
-- CI: `.github/workflows/build.yml`, three jobs:
+- CI: `.github/workflows/build.yml`, four jobs:
   1. **Core tests** (ubuntu): `cargo test -p astral-core`
   2. **Windows real tests** (windows-latest): `cargo test -p astral-core --test windows_real -- --nocapture --test-threads=1`. These change the real registry, services, tasks and DNS of the runner and check undo restores everything exactly.
   3. **Windows build**: `npm ci`, `npm run build`, `npx tauri build`, uploads artifact `astral-windows-tool`.
+  4. **App screenshots** (section 11).
 - How to watch CI: `gh run list --branch <b> --limit 1`, `gh run view <id> --json conclusion,jobs`, `gh run view <id> --log-failed`. `gh auth status` may claim the token is invalid, but `gh api`, `gh run list` and `gh run view` work.
 - **`gh run download` is blocked by the proxy.** Do not try workarounds. The user downloads the built app from the GitHub Actions page (run "Build", artifact `astral-windows-tool`).
 - The Tauri crate cannot be compiled locally (no GTK on the Linux box). CI is the only compile check for `src-tauri/src/main.rs` and `core/src/real.rs`. Everything else is testable locally.
@@ -68,7 +69,7 @@ Not journaled on purpose: registry cleaner (has its own verified JSON backups wi
 
 ## 5. Tweak catalogue and the duplicate guard
 
-`core/catalogue/tweaks.json`. Kinds: `registry`, `choice`, `service`, `tasks`, `command`, `power`, `planned`. Optional `min_build` / `max_build` (22000=21H2, 22621=22H2, 22631=23H2, 26100=24H2, 26200=25H2). Full syntax is in `docs/ADDING_TWEAKS.md`: read it before editing the catalogue.
+`core/catalogue/tweaks.json`. Kinds: `registry`, `choice`, `service`, `tasks`, `command`, `power`, `planned`. Optional `min_build` / `max_build` (22000=21H2, 22621=22H2, 22631=23H2, 26100=24H2, 26200=25H2, 26300=26H2). Full syntax is in `docs/ADDING_TWEAKS.md`: read it before editing the catalogue.
 
 `Catalogue::parse` rejects the whole file (all errors returned at once, `deny_unknown_fields`) if any of these is violated:
 - unique tweak `id`, and unique **normalized title** (case, spaces and punctuation ignored);
@@ -96,7 +97,7 @@ Engine facts you must not break:
 6. Appx removal is **not** a tweak kind (it lives in Debloat). Items about removing apps go to `apps.json` instead, subject to the protected list.
 7. Report to the user (in Swedish): how many were added, merged, rejected as duplicates (with the reason and which existing tweak), rejected as unsafe, and anything needing a decision.
 8. Update the demo data in `lib/api.ts` only if the UI needs it (it already fakes 120 tweaks).
-9. Push, wait for all three CI jobs, then merge to `main`.
+9. Push, wait for all four CI jobs, then merge to `main`.
 
 ## 7. Hard-won rules (each came from a real bug)
 
@@ -120,7 +121,7 @@ Engine facts you must not break:
 | Startup apps, Network (DNS + repairs), Debloat (curated list), Benchmark (before/after) | Done, CI green; Debloat removal not exercised on CI (no such apps) |
 | Settings page, reduce-motion, localStorage settings | Done |
 | The user's 100+ tweaks | **Not imported yet** |
-| Tweaks marked `planned`: visual-effects, pause-services, game-priority, network-latency | Placeholders (`dns-servers` removed: the Network page covers it) |
+| Tweaks marked `planned`: visual-effects, game-priority, network-latency | Placeholders (`pause-services` is now a real service tweak) (`dns-servers` removed: the Network page covers it) |
 | Design artifact (claude.ai/artifact/ANZ1vnRxrwpd2sQHkzqTnb) | Out of date. Optional: refresh with screenshots of the real pages |
 | README and ADDING_TWEAKS | Both current |
 | Code signing | None: Windows SmartScreen will warn. Free options are limited; tell the user honestly |
@@ -138,7 +139,7 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 
 1. Start with one Swedish sentence saying what you are about to do. Use a task list. Keep narration minimal.
 2. Branch from `main`, small commits with the trailers above.
-3. Never merge to `main` before all three CI jobs are green.
+3. Never merge to `main` before all four CI jobs are green.
 4. Finish with a short Swedish summary: what changed, what is verified on real Windows, what is not, one next step.
 5. If something cannot be verified in CI, say so plainly and ask the user to test it on their PC.
 
@@ -156,3 +157,17 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 - The user wants visible animations and effects when things happen. Keep them, and keep "Reduce motion" working.
 - Show a mockup before any further large redesign. `feat/site-design` was rejected; do not merge it.
 - The website lists features the app lacks (process control, RAM timings calculator, OSD, recording, stress test). Not decided what to do.
+
+## 13. Current state (2026-12-24)
+
+- Catalogue: 17 tweaks, including `gpu-scheduling`, `windows-game-mode` and `power-throttling`.
+- UI: labelled sidebar (Home, Tweaks, Cleaner, Benchmark, Remove apps, Startup apps, Network, Settings), Ctrl+K search (`CommandPalette.tsx`), `Starfield.tsx`, `Effects.tsx` (launch sequence, sparks), Sora font. Home is `pages/Dashboard.tsx`.
+- Settings has `gamePowerPlan` and `gamePauseServices` switches for Game Mode.
+- Screenshots and five short videos for the website were sent to the user (`astral-media.zip`, not in the repo). They show the real UI with example hardware, sizes, ping and apps.
+- **No faked performance numbers.** A request for invented FPS/latency gains was declined. Only publish numbers measured on a real PC (CapFrameX plus the app's Benchmark).
+
+Open items:
+1. Small bug: "Turn off hibernation" shows under "Recommended for gaming" (`forGaming` in `Dashboard.tsx` includes Performance).
+2. Offered, not yet answered: fix item 1, build or remove the "Coming soon" tweaks, publish a GitHub release for direct download.
+3. The user should test the app on their own Windows 11 PC.
+4. Last: import the user's 100+ tweaks, then real measurements.
