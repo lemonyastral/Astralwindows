@@ -47,12 +47,18 @@ export default function Benchmark({ say, log }: Props) {
     if (!busy) return;
     const from = performance.now();
     core.energy = 0.6;
+    core.fill = 0;
+    core.dirty();
+    // Give the logo a moment to settle, then stop drawing while the PC is measured.
+    const quiet = window.setTimeout(() => (core.measuring = true), 250);
     const id = window.setInterval(() => {
       core.fill = 1 - Math.exp(-(performance.now() - from) / 5000);
       core.dirty();
-    }, 50);
+    }, 1000);
     return () => {
       window.clearInterval(id);
+      window.clearTimeout(quiet);
+      core.measuring = false;
       core.fill = 1;
       core.energy = core.rest;
       core.spin += Math.PI * 2;
@@ -67,6 +73,7 @@ export default function Benchmark({ say, log }: Props) {
   async function run(label: string) {
     setBusy(true);
     try {
+      await new Promise((r) => setTimeout(r, 400));
       setRuns(await api.runBenchmark(label));
       log(`Benchmark finished (${label})`);
     } catch (e) {

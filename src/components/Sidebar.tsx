@@ -90,7 +90,7 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
           <Icon name="undo" color="var(--color-accent)" />
           <span className="text-[.8125rem] font-semibold">
             Undo all changes
-            <span className="block text-[.75rem] font-normal text-dim">{changed === 0 ? "Nothing is on right now" : `${changed} active ${changed === 1 ? "change" : "changes"}`}</span>
+            <span className="block text-[.75rem] font-normal text-dim">{changed === 0 ? "Nothing is on right now" : `${changed} ${changed === 1 ? "tweak is" : "tweaks are"} on`}</span>
           </span>
         </button>
       )}

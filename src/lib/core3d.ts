@@ -29,6 +29,8 @@ export const core = {
   still: false,
   /** Game Mode is on and another window is in front: draw nothing, so the game gets everything. */
   resting: false,
+  /** A benchmark is running: draw only when asked, so the picture does not disturb the numbers. */
+  measuring: false,
   /** The PC has no usable WebGL: pages show the flat logo instead. */
   failed: false,
   pulse: (_strength?: number): void => undefined,
@@ -376,6 +378,7 @@ export function startCore(cv: HTMLCanvasElement, main: HTMLElement): () => void 
     slow = 0,
     lite = false,
     retry = 0,
+    pause = 15000,
     wide = false,
     tx = 0,
     ty = 0,
@@ -464,7 +467,7 @@ export function startCore(cv: HTMLCanvasElement, main: HTMLElement): () => void 
       lite = false;
       clock = 0;
     }
-    const calm = core.still || lite;
+    const calm = core.still || core.measuring || lite;
     if (document.hidden || (core.resting && !dirty) || (calm && !dirty)) return;
     if (dirty) dirty--;
     if (!calm && !core.resting && clock > 1.5) {
@@ -478,7 +481,8 @@ export function startCore(cv: HTMLCanvasElement, main: HTMLElement): () => void 
           size();
         } else if (real > 45) {
           lite = true;
-          retry = now + 15000;
+          retry = now + pause;
+          pause *= 4;
           dirty = 3;
         }
       }
@@ -487,7 +491,7 @@ export function startCore(cv: HTMLCanvasElement, main: HTMLElement): () => void 
     ready = true;
   }
   function paint(dt: number) {
-    const calm = core.still || lite;
+    const calm = core.still || core.measuring || lite;
     const snap = calm || core.resting,
       k = (r: number) => (snap ? 1 : 1 - Math.exp(-dt * r));
     const m = main.getBoundingClientRect(),

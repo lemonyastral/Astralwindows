@@ -55,7 +55,15 @@ export default function App() {
   const [palette, setPalette] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
   const [launch, setLaunch] = useState<Sequence>(null);
+  const scroller = useRef<HTMLElement>(null);
   const restoreDone = useRef(false);
+
+  // Every page starts at the top. The old page fades out first (0.24 s).
+  useEffect(() => {
+    const id = window.setTimeout(() => scroller.current?.scrollTo(0, 0), 240);
+    return () => window.clearTimeout(id);
+  }, [page]);
+
   const noticeTimer = useRef<number>();
 
   const say = useCallback((n: Notice) => {
@@ -328,7 +336,7 @@ export default function App() {
         <div className="relative flex h-full w-full">
           <Sidebar changed={tweaks.filter((t) => t.applied).length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
           <Space load={stats?.cpu ?? null} temp={live?.cpu_temp_c ?? live?.gpus[0]?.temp_c ?? null} game={game} still={settings.reduceMotion} sequence={launch} steps={launchSteps}>
-          <main className="h-full overflow-x-hidden overflow-y-auto">
+          <main ref={scroller} className="h-full overflow-x-hidden overflow-y-auto">
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="page min-h-full">
                 {page === "dashboard" && (
