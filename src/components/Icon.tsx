@@ -25,9 +25,9 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export default function Icon({ name, size = 20, color = "currentColor", stroke = 1.7 }: { name: IconName; size?: number; color?: string; stroke?: number }) {
+export default function Icon({ name, size = 20, color = "currentColor", stroke = 1.7, className = "" }: { name: IconName; size?: number; color?: string; stroke?: number; className?: string }) {
   return (
-    <svg width={`${size / 16}rem`} height={`${size / 16}rem`} className="shrink-0" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={`${size / 16}rem`} height={`${size / 16}rem`} className={`shrink-0 ${className}`} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
   );

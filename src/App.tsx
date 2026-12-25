@@ -359,7 +359,7 @@ export default function App() {
       {info && (
         <div className="relative flex h-full w-full">
           <Sidebar changed={tweaks.filter((t) => t.origin === "astral").length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="relative flex min-w-0 flex-1" data-console={settings.consoleOpen ? "open" : "closed"}>
           <Space load={stats?.cpu ?? null} temp={live?.cpu_temp_c ?? live?.gpus[0]?.temp_c ?? null} game={game} still={settings.reduceMotion} sequence={launch} steps={launchSteps}>
           <main ref={scroller} className="h-full overflow-x-hidden overflow-y-auto">
             <AnimatePresence mode="wait">
@@ -391,8 +391,8 @@ export default function App() {
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed right-6 bottom-12 z-40 flex max-w-[28.75rem] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[1.125rem] py-4 text-[0.8438rem] leading-relaxed shadow-2xl"
-            style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(185,156,248,.35)" }}
+            className="fixed bottom-6 z-40 flex max-w-[28.75rem] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[1.125rem] py-4 text-[0.8438rem] leading-relaxed shadow-2xl"
+            style={{ right: `calc(${settings.consoleOpen ? "var(--console-open)" : "var(--console-closed)"} + 1.5rem)`, borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(185,156,248,.35)" }}
           >
             <span className="mt-0.5 shrink-0">
               <Icon name={notice.kind === "error" ? "alert" : notice.kind === "ok" ? "shieldCheck" : "info"} size={18} color={notice.kind === "error" ? "var(--color-amber)" : "var(--color-accent)"} />
