@@ -94,3 +94,57 @@ jobs:
           git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
+
+  game-benchmark:
+    name: Game benchmark
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gamebench
+      - name: Run unit tests
+        working-directory: gamebench
+        run: cargo test --release
+      - name: Build the benchmark
+        working-directory: gamebench
+        run: cargo build --release
+      - name: Upload the benchmark
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-city
+          if-no-files-found: error
+          path: gamebench/target/release/astral-city.exe
+      # The runner has no graphics card. Windows' own software renderer shows whether DirectX 12 accepts everything.
+      - name: Draw a picture with DirectX 12
+        shell: bash
+        timeout-minutes: 25
+        working-directory: gamebench
+        run: |
+          mkdir shots
+          target/release/astral-city.exe --api dx12 --shot 5.62 --size 640x360 --warm 3 --materials 512 --out shots/dx12 2>&1 | tee shots/log.txt
+          target/release/astral-city.exe --api dx12 --no-ray-tracing --shot 5.62 --size 640x360 --warm 3 --materials 512 --out shots/dx12-no-rt 2>&1 | tee -a shots/log.txt
+      - name: Measure in a real window
+        shell: bash
+        timeout-minutes: 10
+        working-directory: gamebench
+        run: |
+          target/release/astral-city.exe --window --size 320x180 --seconds 2 --passes 3 --materials 512 --json "$PWD/shots/result.json" &
+          for i in $(seq 60); do sleep 5; [ -f shots/result.json ] && break; done
+          taskkill //F //IM astral-city.exe || true
+          cat shots/result.json
+      - name: Publish pictures to the ci-gamebench branch
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd gamebench/shots
+          cp "$TEMP/astral-city-error.txt" . || true
+          git init -q -b ci-gamebench
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Game benchmark ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-gamebench
