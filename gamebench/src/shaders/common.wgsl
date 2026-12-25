@@ -10,7 +10,7 @@ struct Globals {
     res: vec2f, jitter: vec2f,
     blast: vec3f, blast_age: f32,
     prev_cam: vec3f, particles: u32,
-    out_res: vec2f, rain: f32, reset: f32,
+    rays: f32, spare: f32, rain: f32, reset: f32,
 };
 struct Light { pos: vec3f, radius: f32, color: vec3f, kind: u32, dir: vec3f, cone: f32 };
 struct Inst { model: mat4x4f, prev: mat4x4f, color: vec4f, glow: f32, layer: f32, first_index: u32, base_vertex: u32 };
@@ -25,6 +25,10 @@ struct Inst { model: mat4x4f, prev: mat4x4f, color: vec4f, glow: f32, layer: f32
 @group(0) @binding(7) var tex_sign: texture_2d_array<f32>;
 @group(0) @binding(8) var samp: sampler;
 @group(0) @binding(9) var clampy: sampler;
+struct PackMat { color: vec3f, rough: f32, metal: f32, bump: f32, glow: f32, kind: u32, tex: i32, a: i32, b: i32, c: i32 };
+@group(0) @binding(10) var<storage, read> mats: array<PackMat>;
+@group(0) @binding(11) var pack_a: texture_2d_array<f32>;
+@group(0) @binding(12) var pack_b: texture_2d_array<f32>;
 
 const PI = 3.14159265;
 
@@ -63,6 +67,9 @@ fn sky(d: vec3f) -> vec3f {
     return glow * (0.55 + 1.1 * c);
 }
 
+// One pixel without a valid number would spread to its neighbours, so it becomes black here instead.
+fn valid(c: vec3f) -> vec3f { return select(vec3f(0.0), c, all(c >= vec3f(0.0)) && all(c < vec3f(1e5))); }
+
 struct Surf { albedo: vec3f, rough: f32, normal: vec3f, metal: f32, emit: vec3f, coat: f32 };
 
 fn to_world(m: mat4x4f, n: vec3f) -> vec3f {
@@ -92,11 +99,11 @@ fn room(u: f32, y: f32, du: f32, dy: f32, dn: f32, cell: vec2f, seed: f32, shop:
         wall = 0.62;
         if (shop) {
             // Shelves full of goods.
-            let s = floor(vec2f(h.x * 30.0, h.y * 5.0));
+            let s = floor(vec2f(h.x * 46.0, h.y * 6.0));
             let k = hash21(s + cell * 7.0);
-            let c = mix(vec3f(0.55), 0.5 + 0.5 * cos(6.283 * (k * 7.0 + vec3f(0.0, 0.33, 0.67))), 0.5) * (0.35 + 0.65 * fract(k * 23.0));
-            let shelf = step(0.12, fract(h.y * 5.0)) * step(h.y, 0.82) * step(fract(h.y * 5.0), 0.3 + 0.6 * k);
-            return warm * mix(vec3f(0.16), c, shelf) * 1.1 * exp(-h.z * 0.35);
+            let c = mix(vec3f(0.5, 0.42, 0.36), 0.5 + 0.5 * cos(6.283 * (k * 7.0 + vec3f(0.0, 0.33, 0.67))), 0.35) * (0.15 + 0.6 * fract(k * 23.0)); let top = 0.25 + 0.9 * smoothstep(0.0, 0.35, abs(fract(h.y * 6.0) - 0.95));
+            let shelf = step(0.1, fract(h.y * 6.0)) * step(h.y, 0.7) * step(fract(h.y * 6.0), 0.45 + 0.4 * k) * step(0.1, fract(h.x * 46.0));
+            return warm * mix(vec3f(0.07), c * top, shelf) * (0.4 + 0.9 * h.y) * exp(-h.z * 0.45);
         }
         let pic = step(0.3, h.x) * step(h.x, 0.62) * step(0.45, h.y) * step(h.y, 0.72);
         wall = mix(wall, 0.15 + 0.3 * r2, pic);
@@ -142,12 +149,45 @@ fn layer_at(uv: vec2f, dx: vec2f, dy: vec2f, l: i32) -> Coat {
 }
 
 /// The look of any point in the city. `o` is the point and `vo` the view direction inside the object.
-fn surface(m: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec3f, id: u32) -> Surf {
+fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec3f, uv0: vec2f, ux: vec2f, uy: vec2f, bumps: bool, id: u32) -> Surf {
+    var m = m_;
     let inst = insts[id];
     let seed = inst.color.w;
     var s: Surf;
     let n = to_world(inst.model, no);
     s.normal = n; s.albedo = inst.color.rgb; s.rough = 0.5; s.metal = 0.0; s.emit = vec3f(0.0); s.coat = 0.0;
+    var grid = vec2f(4.5, 3.4);
+    if (m >= 100u) {
+        let k = mats[m - 100u];
+        if (k.kind == 6u) { m = 6u; grid = vec2f(4.5, 3.0); }
+        else if (k.kind != 0u) { m = k.kind; }
+        else {
+            s.albedo = k.color; s.rough = k.rough; s.metal = k.metal; s.emit = k.color * k.glow;
+            if (k.tex >= 0) {
+                let a = textureSampleGrad(pack_a, samp, uv0, k.tex, ux, uy);
+                let b = textureSampleGrad(pack_b, samp, uv0, k.tex, ux, uy);
+                s.albedo *= a.rgb; s.rough *= b.z; s.metal *= b.w;
+                let r = ux.x * uy.y - uy.x * ux.y;
+                if (bumps && abs(r) > 1e-16) {
+                    let t = (ox * uy.y - oy * ux.y) / r; let bt = (oy * ux.x - ox * uy.x) / r;
+                    let h = (b.xy * 2.0 - 1.0) * k.bump;
+                    let nm = normalize(no * sqrt(max(1.0 - dot(h, h), 0.05)) + normalize(t - no * dot(no, t) + 1e-9) * h.x - normalize(bt - no * dot(no, bt) + 1e-9) * h.y);
+                    let world = to_world(inst.model, nm);
+                    if (dot(world, world) > 0.5 && dot(world, world) < 1.5) { s.normal = world; }
+                }
+            }
+            // Houses get their own paint, and everything outdoors is a little wet.
+            if (inst.layer > 9.5) { s.albedo *= inst.color.rgb * 1.7; }
+            let wet = clamp(s.normal.y * 0.6 + 0.45, 0.12, 1.0) * (1.0 - s.metal);
+            s.rough = mix(s.rough, min(s.rough, 0.32), wet * 0.75); s.albedo *= 1.0 - 0.35 * wet;
+            if (inst.layer > 2.5 && inst.layer < 3.5) {
+                // Burnt.
+                let ash = fbm3(o * 6.0);
+                s.albedo = mix(vec3f(0.006), vec3f(0.07, 0.045, 0.03), smoothstep(0.4, 0.7, ash)); s.rough = 0.85; s.metal = 0.0; s.emit = vec3f(0.0);
+            }
+            return s;
+        }
+    }
 
     if (m <= 5u) {
         // Box mapping, in metres.
@@ -157,10 +197,21 @@ fn surface(m: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec3
         else if (a.x > a.z) { uv = o.zy; dx = ox.zy; dy = oy.zy; t = vec3f(0, 0, 1); b = vec3f(0, 1, 0); }
         else { uv = o.xy; dx = ox.xy; dy = oy.xy; t = vec3f(1, 0, 0); b = vec3f(0, 1, 0); }
         let k = 0.25;
-        let c = layer_at(uv * k + seed, dx * k, dy * k, i32(m));
+        var c = layer_at(uv * k + seed, dx * k, dy * k, i32(m));
         var h = c.b.xy * 2.0 - 1.0;
+        if (m != 4u) {
+            // Scanned material, with the painted 8K one as fine detail on top.
+            let l = array<i32, 6>(0, 1, 4, 2, 3, 2)[m];
+            let q = array<f32, 6>(0.4, 0.34, 0.85, 0.5, 0.6, 0.4)[m];
+            let sa = textureSampleGrad(pack_a, samp, uv * q, l, dx * q, dy * q);
+            let sb = textureSampleGrad(pack_b, samp, uv * q, l, dx * q, dy * q);
+            let fine = select(0.0, 1.0, m <= 1u);
+            c.a = vec4f(sa.rgb * mix(1.0, 0.75 + 0.5 * c.a.w, fine), mix(sa.w, c.a.w, 0.25 * fine));
+            h = (sb.xy * 2.0 - 1.0) * vec2f(1.0, -1.0) + h * 0.35 * fine;
+            c.b.z = sb.z;
+        }
         let grime = fbm2(uv * 0.23 + seed * 7.0);
-        s.albedo = c.a.rgb * select(inst.color.rgb, vec3f(1.0), m <= 1u) * mix(0.62, 1.12, grime);
+        s.albedo = c.a.rgb * select(inst.color.rgb * 1.7, vec3f(1.0), m <= 1u) * mix(0.62, 1.12, grime);
         s.rough = c.b.z;
         s.metal = select(0.0, 0.85, m == 4u);
         if (m <= 1u && no.y > 0.5) {
@@ -196,7 +247,7 @@ fn surface(m: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec3
         let shop = m == 15u;
         let side = abs(no.x) > abs(no.z);
         let u = select(o.x, o.z, side); let du = select(vo.x, vo.z, side);
-        var cu = u / 3.0; var cy = (o.y - 4.5) / 3.4;
+        var cu = u / 3.0; var cy = (o.y - grid.x) / grid.y;
         if (shop) { cu = u / 6.0; cy = o.y / 4.4; }
         let cell = vec2f(floor(cu), floor(cy) + select(0.0, 40.0, shop));
         s.emit = room(fract(cu), fract(cy), du / select(3.2, 6.0, shop), vo.y / 3.4, -dot(vo, no) / 3.2, cell, seed, shop) * select(0.75, 1.5, shop);
@@ -216,23 +267,20 @@ fn surface(m: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec3
         let drop = step(0.62, fract(r * 31.0)) * smoothstep(0.34, 0.24, l) * near;
         s.normal = normalize(n + to_world(inst.model, normalize(f + 1e-3)) * drop * 0.2);
         s.albedo *= 0.85 + 0.15 * r;
-        // Gaps round the doors, and black doors with a name on police cars.
+        // Black doors with a name on police cars.
         let px = 0.5 * (length(ox) + length(oy));
-        if (abs(o.x) > 0.7 && o.y < 0.95 && o.y > 0.27) {
-            let gap = min(abs(o.z + 0.72), min(abs(o.z - 0.33), abs(o.z - 1.02)));
-            let line = 1.0 - smoothstep(0.004, 0.004 + max(px, 0.003), gap);
-            if (inst.layer > 0.5) {
-                if (o.z > -0.72 && o.z < 1.02) {
-                    s.albedo = vec3f(0.012); s.metal = 0.1;
-                    let side = sign(o.x);
-                    let uv = vec2f(0.5 - side * (o.z - 0.15) / 1.5, 0.5 - (o.y - 0.63) / 0.375);
-                    if (all(uv > vec2f(0.05, 0.12)) && all(uv < vec2f(0.95, 0.88))) {
-                        let t = textureSampleLevel(tex_sign, clampy, uv, 14, clamp(log2(px * 700.0), 0.0, 1.0)).r;
-                        s.albedo = mix(s.albedo, vec3f(0.75), t); s.metal *= 1.0 - t;
-                    }
-                }
+        if (inst.layer > 0.5 && inst.layer < 1.5 && abs(o.x) > 0.75 && o.y < 0.86 && o.y > 0.2 && o.z > -0.95 && o.z < 0.6) {
+            s.albedo = vec3f(0.012); s.metal = 0.1;
+            let side = sign(o.x);
+            let uv = vec2f(0.5 - side * (o.z + 0.12) / 1.0, 0.5 - (o.y - 0.6) / 0.25);
+            if (all(uv > vec2f(0.05, 0.12)) && all(uv < vec2f(0.95, 0.88))) {
+                let t = textureSampleLevel(tex_sign, clampy, uv, 14, 0.0).r;
+                s.albedo = mix(s.albedo, vec3f(0.75), t); s.metal *= 1.0 - t;
             }
-            s.albedo *= 1.0 - line * 0.9; s.metal *= 1.0 - line; s.rough = mix(s.rough, 0.9, line);
+        }
+        if (inst.layer > 2.5) {
+            let ash = fbm3(o * 5.0);
+            s.albedo = mix(vec3f(0.008), vec3f(0.09, 0.05, 0.03), smoothstep(0.4, 0.7, ash)); s.metal = 0.0; s.rough = 0.8; s.coat = 0.0;
         }
     } else if (m == 8u) {
         s.albedo = vec3f(0.006, 0.008, 0.01); s.rough = 0.04; s.coat = 1.0;

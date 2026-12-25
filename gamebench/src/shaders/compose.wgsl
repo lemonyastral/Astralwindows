@@ -76,7 +76,7 @@ fn blast(ro: vec3f, rd: vec3f, far: f32, jit: f32) -> vec4f {
         col = textureLoad(direct, c, 0).rgb + a.rgb * (1.0 - a.w) * b + m * f;
     }
     // Wet air that lights up round every lamp.
-    let sig = 0.0085;
+    let sig = 0.006;
     var fog = vec3f(0.0);
     let jit = fract(52.9829189 * fract(dot(fp.xy + 5.588238 * f32(g.frame % 64u), vec2f(0.06711056, 0.00583715))));
     for (var i = 0u; i < g.lights; i++) {
@@ -98,8 +98,8 @@ fn blast(ro: vec3f, rd: vec3f, far: f32, jit: f32) -> vec4f {
         }
     }
     let haze = 1.0 - exp(-far * 0.0105 * exp(-max(rd.y, 0.0) * 3.0));
-    col = mix(col, vec3f(0.03, 0.023, 0.042), haze) + fog;
+    col = mix(col, vec3f(0.017, 0.015, 0.024), haze) + fog;
     let e = blast(g.cam, rd, far, jit);
     col = col * e.a + e.rgb;
-    return vec4f(max(col, vec3f(0.0)), 1.0);
+    return vec4f(valid(col), 1.0);
 }

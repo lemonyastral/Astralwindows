@@ -19,12 +19,13 @@ fn radiance(o: vec3f, d: vec3f, far: f32, cone: f32) -> vec4f {
     let f = inst.first_index + h.primitive_index * 3u;
     let i = vec3u(idx[f], idx[f + 1u], idx[f + 2u]) + inst.base_vertex;
     let b = vec3f(1.0 - h.barycentrics.x - h.barycentrics.y, h.barycentrics);
-    let v0 = verts[i.x * 2u]; let v1 = verts[i.y * 2u]; let v2 = verts[i.z * 2u];
+    let v0 = verts[i.x * 3u]; let v1 = verts[i.y * 3u]; let v2 = verts[i.z * 3u];
     let po = v0.xyz * b.x + v1.xyz * b.y + v2.xyz * b.z;
-    let no = normalize(verts[i.x * 2u + 1u].xyz * b.x + verts[i.y * 2u + 1u].xyz * b.y + verts[i.z * 2u + 1u].xyz * b.z);
+    let no = normalize(verts[i.x * 3u + 1u].xyz * b.x + verts[i.y * 3u + 1u].xyz * b.y + verts[i.z * 3u + 1u].xyz * b.z);
+    let uv = verts[i.x * 3u + 2u].xy * b.x + verts[i.y * 3u + 2u].xy * b.y + verts[i.z * 3u + 2u].xy * b.z;
     let p = o + d * h.t;
     let vo = vec3f(dot(inst.model[0].xyz, d), dot(inst.model[1].xyz, d), dot(inst.model[2].xyz, d));
     let foot = vec3f(0.004 + h.t * (0.0012 + cone));
-    let s = surface(bitcast<u32>(v0.w), po, no, p, normalize(vo), foot, foot.zxy * vec3f(1, -1, 1), id);
+    let s = surface(bitcast<u32>(v0.w), po, no, p, normalize(vo), foot, foot.zxy * vec3f(1, -1, 1), uv, vec2f(foot.x, 0.0), vec2f(0.0, foot.x), false, id);
     return vec4f(shade_far(s, p, bitcast<u32>(v0.w), cone), h.t);
 }

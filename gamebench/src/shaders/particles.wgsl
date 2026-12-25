@@ -46,7 +46,7 @@ fn lit(p: vec3f) -> vec3f {
         } else {
             let side = normalize(cross(b.dir, b.pos - g.cam) + 1e-5);
             p = b.pos + side * corner.x * max(b.size, 0.0007 * distance(b.pos, g.cam)) + b.dir * corner.y;
-            v.color = b.color;
+            v.color = b.color * smoothstep(0.8, 3.0, distance(b.pos, g.cam));
         }
     }
     v.pos = g.view_proj * vec4f(p, 1.0);

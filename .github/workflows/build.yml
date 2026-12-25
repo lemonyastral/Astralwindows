@@ -95,8 +95,39 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
 
+  game-models:
+    name: Game models
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Building takes a while, so the finished pack is kept until the tools change.
+      - uses: actions/cache@v4
+        id: pack
+        with:
+          path: city.pack
+          key: city-pack-${{ hashFiles('gamebench/tools/*') }}
+      - uses: actions/setup-python@v5
+        if: steps.pack.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.13"
+      - name: Fetch the free models and build the pack
+        if: steps.pack.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libxrender1 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxxf86vm1 libxfixes3
+          pip install -q bpy==5.3.1 opencv-python-headless pillow numpy
+          mkdir -p "$RUNNER_TEMP/models"
+          bash gamebench/tools/fetch.sh "$RUNNER_TEMP/models"
+          ASSETS="$RUNNER_TEMP/models" python gamebench/tools/pack.py "$PWD/city.pack"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: city-pack
+          path: city.pack
+          if-no-files-found: error
+          retention-days: 3
+
   game-benchmark:
     name: Game benchmark
+    needs: game-models
     runs-on: windows-latest
     permissions:
       contents: write
@@ -106,26 +137,37 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: gamebench
+      - uses: actions/download-artifact@v4
+        with:
+          name: city-pack
+          path: gamebench/target/release
       - name: Run unit tests
         working-directory: gamebench
+        env:
+          CITY_PACK: ${{ github.workspace }}/gamebench/target/release/city.pack
         run: cargo test --release
       - name: Build the benchmark
         working-directory: gamebench
-        run: cargo build --release
+        run: |
+          cargo build --release
+          copy CREDITS.md target/release/
       - name: Upload the benchmark
         uses: actions/upload-artifact@v4
         with:
           name: astral-city
           if-no-files-found: error
-          path: gamebench/target/release/astral-city.exe
+          path: |
+            gamebench/target/release/astral-city.exe
+            gamebench/target/release/city.pack
+            gamebench/target/release/CREDITS.md
       # The runner has no graphics card. Windows' own software renderer shows whether DirectX 12 accepts everything.
       - name: Draw a picture with DirectX 12
         shell: bash
-        timeout-minutes: 25
+        timeout-minutes: 40
         working-directory: gamebench
         run: |
           mkdir shots
-          target/release/astral-city.exe --api dx12 --shot 5.62 --size 640x360 --warm 3 --materials 512 --out shots/dx12 2>&1 | tee shots/log.txt
+          target/release/astral-city.exe --api dx12 --shot 5.62,16.45 --size 640x360 --warm 3 --materials 512 --out shots/dx12 2>&1 | tee shots/log.txt
           target/release/astral-city.exe --api dx12 --no-ray-tracing --shot 5.62 --size 640x360 --warm 3 --materials 512 --out shots/dx12-no-rt 2>&1 | tee -a shots/log.txt
       - name: Measure in a real window
         shell: bash

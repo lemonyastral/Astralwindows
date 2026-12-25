@@ -1,7 +1,7 @@
 //! The street: what stands where, and what happens at every moment. The same second always looks exactly the same.
 
-use crate::mesh::{car, mat, wheel, CarShape, Mesh, WHEEL_R, WHEEL_Z};
-use crate::people;
+use crate::mesh::{mat, Mesh};
+use crate::pack::Pack;
 use bytemuck::{Pod, Zeroable};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec3, Vec4};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -96,6 +96,10 @@ struct Shooter {
 }
 
 pub struct Scene {
+    /// The mesh that is drawn as glass.
+    pub glass: usize,
+    /// First picture and number of pictures of everybody who runs.
+    runs: Vec<(usize, usize)>,
     pub meshes: Vec<Mesh>,
     fixed: Vec<Thing>,
     fixed_lights: Vec<Light>,
@@ -103,146 +107,94 @@ pub struct Scene {
 }
 
 // Meshes with a fixed number.
-const SEDAN: usize = 0;
-const COUPE: usize = 1;
-const SUV: usize = 2;
-const WHEEL: usize = 3;
+const CAR: usize = 0;
+const GLASS: usize = 1;
+const WHEEL: usize = 2;
+const COVERED: usize = 3;
 const BAR: usize = 4;
 const BULB: usize = 5;
 const SIGN: usize = 6;
-const COP_STAND: usize = 7;
-const COP_KNEEL: usize = 8;
-const BAD_STAND: usize = 9;
-const BAD_KNEEL: usize = 10;
-const CHUNK: usize = 11;
-const SHELL: usize = 12;
-const LAMP: usize = 13;
-const GROUND: usize = 14;
-const PROPS: usize = 15;
-const HOUSES: usize = 16;
+const CHUNK: usize = 7;
+const SHELL: usize = 8;
+const LAMP: usize = 9;
+const GROUND: usize = 10;
+const SMALL: usize = 11;
+const PISTOL: usize = 12;
+const HYDRANT: usize = 13;
+const BIN: usize = 14;
+const BAG: usize = 15;
+const BOX: usize = 16;
+const BARRIER: usize = 17;
+const CABINET: usize = 18;
+const COVER: usize = 19;
+const DRUM: usize = 20;
+const HOUSES: usize = 21;
+const PEOPLE: usize = HOUSES + 6;
 
-/// One house. The front looks to +x, the ground floor is 4.5 m and every floor above is 3.4 m.
-fn house(bays: i32, floors: i32, wall: u32, seed: u32) -> Mesh {
-    let mut m = Mesh::default();
-    let (w, deep, base) = (bays as f32 * 3.0, 14.0, 4.5);
-    let h = base + floors as f32 * 3.4;
-    let left = -w * 0.5 - if bays % 2 == 1 { 1.5 } else { 0.0 };
-    // Windows sit on a 3 m grid that the shader knows about, so the middle may be half a window off.
+const WHEEL_R: f32 = 0.38;
+/// Where the wheels sit: half the width, front and back.
+const WHEELS: (f32, f32, f32) = (0.975, -1.487, 1.31);
+
+/// One house. The front looks to +x. The upper floors are ready-made pieces, the shops and the back are built here.
+fn house(pack: &Pack, name: &str, wall: u32, seed: u32) -> Result<Mesh, String> {
+    let mut m = pack.mesh(name)?;
+    let (left, bays, floors) = pack.plan(name)?;
+    let (w, deep) = (bays as f32 * 3.0, 14.0);
+    let h = 4.5 + floors as f32 * 3.0;
     let mid = left + w * 0.5;
-    m.cube(Vec3::new(-deep * 0.5 - 0.3, h * 0.5, mid), Vec3::new(deep, h, w), wall);
-    let trim = if wall == mat::BRICK { mat::CONCRETE } else { mat::PLASTER };
-    for b in 0..=bays {
-        let z = left + b as f32 * 3.0;
-        let wide = if b == 0 || b == bays { 0.65 } else { 1.3 };
-        let zz = if b == 0 { z + 0.325 } else if b == bays { z - 0.325 } else { z };
-        m.cube(Vec3::new(-0.15, base + (h - base) * 0.5, zz), Vec3::new(0.32, h - base, wide), wall);
+    m.cube(Vec3::new(-deep * 0.5 - 0.32, h * 0.5, mid), Vec3::new(deep, h, w), wall);
+    for z in [left + 0.02, left + w - 0.02] {
+        m.cube(Vec3::new(-0.17, h * 0.5, z), Vec3::new(0.33, h, 0.04), wall);
     }
-    for f in 0..floors {
-        let y = base + f as f32 * 3.4;
-        m.cube(Vec3::new(-0.165, y + 0.4, mid), Vec3::new(0.29, 0.8, w), wall);
-        m.cube(Vec3::new(-0.165, y + 3.15, mid), Vec3::new(0.29, 0.5, w), wall);
-        for b in 0..bays {
-            let z = left + b as f32 * 3.0 + 1.5;
-            // Glass, frame, sill and lintel.
-            m.cube(Vec3::new(-0.27, y + 1.85, z), Vec3::new(0.02, 2.1, 1.72), mat::WINDOW);
-            for (dy, dz, sy, sz) in [(1.85, -0.83, 2.1, 0.07), (1.85, 0.83, 2.1, 0.07), (1.85, 0.0, 2.1, 0.045), (0.84, 0.0, 0.07, 1.72), (2.86, 0.0, 0.07, 1.72), (1.95, 0.0, 0.05, 1.72)] {
-                m.bevel(Vec3::new(-0.225, y + dy, z + dz), Vec3::new(0.08, sy, sz), 0.01, mat::PLASTIC);
-            }
-            m.bevel(Vec3::new(0.04, y + 0.78, z), Vec3::new(0.22, 0.09, 1.95), 0.02, trim);
-            m.bevel(Vec3::new(0.02, y + 3.0, z), Vec3::new(0.12, 0.2, 1.95), 0.02, trim);
-            let k = rnd(seed * 97 + f as u32 * 13, b as u32);
-            if k > 0.72 {
-                // Air conditioner on brackets.
-                m.bevel(Vec3::new(0.27, y + 0.42, z + 0.25), Vec3::new(0.42, 0.55, 0.8), 0.03, mat::METAL);
-                m.lathe_x(Vec3::new(0.482, y + 0.42, z + 0.17), &[(0.0, 0.0), (0.0, 0.21), (0.012, 0.21), (0.012, 0.19), (0.002, 0.19)], 20, mat::PLASTIC);
-                m.tube(Vec3::new(0.0, y + 0.1, z + 0.55), Vec3::new(0.44, y + 0.14, z + 0.55), 0.015, 6, mat::METAL);
-            } else if k < 0.1 {
-                // Flower box.
-                m.bevel(Vec3::new(0.2, y + 0.92, z), Vec3::new(0.24, 0.2, 1.5), 0.02, mat::PLASTIC);
-            }
-        }
-        if f == 0 || f + 1 == floors || seed % 2 == 0 {
-            m.bevel(Vec3::new(0.05, y + 0.02, mid), Vec3::new(0.2, 0.16, w), 0.03, trim);
-        }
-    }
-    // Cornice and roof.
-    m.bevel(Vec3::new(0.12, h - 0.05, mid), Vec3::new(0.6, 0.22, w + 0.1), 0.05, trim);
-    m.bevel(Vec3::new(0.02, h + 0.4, mid), Vec3::new(0.32, 0.75, w), 0.05, wall);
-    m.bevel(Vec3::new(0.06, h + 0.82, mid), Vec3::new(0.5, 0.12, w + 0.06), 0.03, trim);
-    for b in 0..bays * 2 {
-        m.bevel(Vec3::new(0.16, h - 0.28, left + b as f32 * 1.5 + 0.75), Vec3::new(0.36, 0.3, 0.16), 0.03, trim);
-    }
+    m.cube(Vec3::new(-0.3, h + 0.35, mid), Vec3::new(0.4, 0.75, w), wall);
     m.bevel(Vec3::new(-5.0, h + 0.9, mid + 1.0), Vec3::new(2.4, 1.6, 2.0), 0.05, mat::METAL);
     m.tube(Vec3::new(-3.0, h, mid - 2.0), Vec3::new(-3.0, h + 4.5, mid - 2.0), 0.03, 6, mat::METAL);
-
+    // Air conditioners hang under some of the windows.
+    for f in 0..floors {
+        for b in 0..bays {
+            if rnd(seed * 97 + f as u32 * 13, b as u32) > 0.8 {
+                let ac = pack.mesh(if (f + b) % 2 == 0 { "exterior_aircon_unit-0" } else { "exterior_aircon_unit-1" })?;
+                m.add(&ac, Vec3::new(0.24, 4.5 + f as f32 * 3.0 - 0.42, left + b as f32 * 3.0 + 1.1), Mat3::from_rotation_y(-FRAC_PI_2));
+            }
+        }
+    }
     // Shops.
     let shops = (bays / 2).max(1);
     let sw = w / shops as f32;
-    m.cube(Vec3::new(-0.16, 4.08, mid), Vec3::new(0.34, 0.84, w), mat::CONCRETE);
+    m.cube(Vec3::new(-0.14, 4.08, mid), Vec3::new(0.38, 0.84, w), mat::CONCRETE);
+    m.bevel(Vec3::new(0.06, 4.44, mid), Vec3::new(0.34, 0.14, w), 0.03, mat::CONCRETE);
     for s in 0..=shops {
         let z = (left + s as f32 * sw).clamp(left + 0.3, left + w - 0.3);
-        m.bevel(Vec3::new(-0.1, 1.85, z), Vec3::new(0.5, 3.7, 0.6), 0.04, mat::CONCRETE);
-        m.bevel(Vec3::new(-0.08, 0.2, z), Vec3::new(0.58, 0.4, 0.7), 0.04, trim);
+        m.bevel(Vec3::new(-0.1, 1.85, z), Vec3::new(0.5, 3.7, 0.6), 0.03, mat::CONCRETE);
+        m.bevel(Vec3::new(-0.08, 0.2, z), Vec3::new(0.58, 0.4, 0.7), 0.03, mat::CONCRETE);
+        m.bevel(Vec3::new(-0.08, 3.6, z), Vec3::new(0.58, 0.16, 0.7), 0.03, mat::CONCRETE);
     }
     for s in 0..shops {
         let z = left + (s as f32 + 0.5) * sw;
         let k = rnd(seed, 40 + s as u32);
-        if k < 0.24 {
-            // Closed, with a roller shutter.
-            m.cube(Vec3::new(-0.24, 1.9, z), Vec3::new(0.06, 3.6, sw - 0.6), mat::METAL);
+        if k < 0.3 {
+            // Closed, with roller shutters.
+            m.cube(Vec3::new(-0.3, 1.9, z), Vec3::new(0.04, 3.7, sw - 0.6), mat::CONCRETE);
+            let n = ((sw - 0.7) / 1.5) as i32;
+            for i in 0..n {
+                let d = pack.mesh(if (i + s) % 2 == 0 { "rollershutter_door-0" } else { "rollershutter_door-1" })?;
+                let mut big = Mesh::default();
+                big.add(&d, Vec3::ZERO, Mat3::from_diagonal(Vec3::new(1.34, 1.42, 1.0)));
+                m.add(&big, Vec3::new(-0.14, 0.02, z + (i as f32 - (n - 1) as f32 * 0.5) * 1.5), Mat3::from_rotation_y(-FRAC_PI_2));
+            }
         } else {
             m.cube(Vec3::new(-0.27, 2.0, z), Vec3::new(0.03, 3.3, sw - 0.6), mat::SHOP);
-            m.bevel(Vec3::new(-0.2, 0.3, z), Vec3::new(0.2, 0.6, sw - 0.6), 0.02, mat::PAINT);
+            m.bevel(Vec3::new(-0.2, 0.3, z), Vec3::new(0.2, 0.6, sw - 0.6), 0.02, mat::CONCRETE);
             let n = 4;
             for i in 0..=n {
                 let zz = z + (i as f32 / n as f32 - 0.5) * (sw - 0.65);
                 m.bevel(Vec3::new(-0.2, 2.0, zz), Vec3::new(0.09, 3.3, 0.06), 0.01, mat::PLASTIC);
             }
             m.bevel(Vec3::new(-0.2, 2.75, z), Vec3::new(0.09, 0.06, sw - 0.6), 0.01, mat::PLASTIC);
-            if k > 0.5 {
-                // Awning.
-                let mut a = Mesh::default();
-                a.bevel(Vec3::ZERO, Vec3::new(1.5, 0.04, sw - 0.7), 0.01, mat::CLOTH);
-                m.add(&a, Vec3::new(0.62, 3.28, z), Mat3::from_rotation_z(-0.36));
-                m.cube(Vec3::new(1.32, 2.93, z), Vec3::new(0.02, 0.2, sw - 0.7), mat::CLOTH);
-            }
         }
     }
-    // Rain pipe.
-    m.tube(Vec3::new(0.1, 0.1, left + 0.2), Vec3::new(0.1, h, left + 0.2), 0.055, 10, mat::METAL);
-    if wall == mat::BRICK && bays >= 4 {
-        // Fire escape.
-        let z = left + 4.5;
-        for f in 0..floors {
-            let y = base + f as f32 * 3.4 + 0.72;
-            for i in 0..9 {
-                m.cube(Vec3::new(0.2 + i as f32 * 0.115, y, z), Vec3::new(0.035, 0.03, 4.4), mat::PLASTIC);
-            }
-            for i in 0..=3 {
-                m.cube(Vec3::new(0.65, y - 0.03, z - 2.15 + i as f32 * 1.43), Vec3::new(1.2, 0.05, 0.05), mat::PLASTIC);
-            }
-            for e in [1.05f32, 0.55] {
-                m.tube(Vec3::new(1.2, y + e, z - 2.2), Vec3::new(1.2, y + e, z + 2.2), 0.018, 6, mat::PLASTIC);
-                for s in [-2.2f32, 2.2] {
-                    m.tube(Vec3::new(0.1, y + e, z + s), Vec3::new(1.2, y + e, z + s), 0.018, 6, mat::PLASTIC);
-                }
-            }
-            for i in 0..=18 {
-                m.cube(Vec3::new(1.2, y + 0.53, z - 2.2 + i as f32 * 0.244), Vec3::new(0.014, 1.05, 0.014), mat::PLASTIC);
-            }
-            if f + 1 < floors {
-                let dir = if f % 2 == 0 { 1.0 } else { -1.0 };
-                for x in [0.55f32, 1.02] {
-                    m.tube(Vec3::new(x, y, z - 1.7 * dir), Vec3::new(x, y + 3.4, z + 1.2 * dir), 0.022, 6, mat::PLASTIC);
-                }
-                for i in 1..13 {
-                    let t = i as f32 / 13.0;
-                    m.cube(Vec3::new(0.785, y + 3.4 * t, z + (-1.7 + 2.9 * t) * dir), Vec3::new(0.47, 0.02, 0.14), mat::PLASTIC);
-                }
-            }
-        }
-    }
-    m
+    m.tube(Vec3::new(0.12, 0.1, left + 0.2), Vec3::new(0.12, h, left + 0.2), 0.055, 12, mat::METAL);
+    Ok(m)
 }
 
 fn lamp() -> Mesh {
@@ -275,60 +227,15 @@ fn ground() -> Mesh {
 }
 
 fn props(m: &mut Mesh) {
-    // Everything small on the pavements, as one shape.
-    for i in 0..26u32 {
-        let s = if i % 2 == 0 { 1.0f32 } else { -1.0 };
-        let z = 44.0 - i as f32 * 6.1 + rnd(i, 1) * 2.0;
-        if (z - CROSS).abs() < 9.5 {
-            continue;
-        }
-        let x = s * 8.05;
-        let y = 0.15;
-        match i % 5 {
-            0 => {
-                // Hydrant.
-                m.tube(Vec3::new(x, y, z), Vec3::new(x, y + 0.6, z), 0.11, 16, mat::PAINT);
-                m.tube(Vec3::new(x, y + 0.6, z), Vec3::new(x, y + 0.72, z), 0.075, 14, mat::PAINT);
-                m.tube(Vec3::new(x - 0.19, y + 0.42, z), Vec3::new(x + 0.19, y + 0.42, z), 0.055, 12, mat::PAINT);
-                m.tube(Vec3::new(x, y, z), Vec3::new(x, y + 0.06, z), 0.16, 16, mat::PAINT);
-            }
-            1 => {
-                // Bin.
-                m.tube(Vec3::new(x, y + 0.08, z), Vec3::new(x, y + 0.95, z), 0.27, 22, mat::METAL);
-                m.tube(Vec3::new(x, y + 0.95, z), Vec3::new(x, y + 1.02, z), 0.3, 22, mat::PLASTIC);
-            }
-            2 => {
-                // Bench.
-                for k in 0..4 {
-                    m.bevel(Vec3::new(x + (k as f32 * 0.13 - 0.2) * s, y + 0.46, z), Vec3::new(0.1, 0.04, 1.8), 0.012, mat::CLOTH);
-                }
-                for e in [-0.75f32, 0.75] {
-                    m.bevel(Vec3::new(x, y + 0.22, z + e), Vec3::new(0.46, 0.44, 0.05), 0.012, mat::PLASTIC);
-                }
-            }
-            3 => {
-                for k in 0..4 {
-                    let zz = z + k as f32 * 1.3;
-                    if (zz - CROSS).abs() > 8.0 {
-                        m.tube(Vec3::new(x - 0.5 * s, y, zz), Vec3::new(x - 0.5 * s, y + 0.95, zz), 0.055, 14, mat::PLASTIC);
-                        m.tube(Vec3::new(x - 0.5 * s, y + 0.8, zz), Vec3::new(x - 0.5 * s, y + 0.87, zz), 0.058, 14, mat::CHROME);
-                    }
-                }
-            }
-            _ => {
-                // Boxes and bags by the wall.
-                for k in 0..5u32 {
-                    let sz = 0.35 + rnd(i, k + 5) * 0.35;
-                    let mut b = Mesh::default();
-                    b.bevel(Vec3::ZERO, Vec3::new(sz, sz * 0.8, sz * 1.1), 0.02, mat::CLOTH);
-                    m.add(&b, Vec3::new(s * (10.2 - rnd(i, k) * 0.6), y + sz * 0.4 + if k > 3 { 0.5 } else { 0.0 }, z + k as f32 * 0.55), Mat3::from_rotation_y(rnd(i, k + 9) * 3.0));
-                }
+    // Posts along the kerb.
+    for s in [-1.0f32, 1.0] {
+        for (from, n) in [(8.0f32, 5), (30.0, 4), (-14.0, 4)] {
+            for k in 0..n {
+                let (x, z) = (s * 7.65, from + k as f32 * 1.4);
+                m.tube(Vec3::new(x, 0.15, z), Vec3::new(x, 1.1, z), 0.055, 18, mat::PLASTIC);
+                m.tube(Vec3::new(x, 0.95, z), Vec3::new(x, 1.02, z), 0.058, 18, mat::CHROME);
             }
         }
-    }
-    // Manhole covers.
-    for (x, z) in [(1.6f32, 16.0f32), (-3.3, 4.0), (2.4, -13.0)] {
-        m.tube(Vec3::new(x, -0.04, z), Vec3::new(x, 0.012, z), 0.36, 32, mat::METAL);
     }
     // Cables over the street.
     for k in 0..9u32 {
@@ -354,15 +261,10 @@ fn paint(r: f32, g: f32, b: f32, seed: f32) -> Vec4 {
 }
 
 impl Scene {
-    pub fn new() -> Scene {
-        let mut meshes = vec![
-            car(&CarShape { roof: 1.43, cabin: [-0.98, -0.18, 0.78, 1.72], nose: 0.72, tail: 0.95, width: 0.92 }),
-            car(&CarShape { roof: 1.27, cabin: [-0.72, 0.12, 0.7, 2.0], nose: 0.62, tail: 0.86, width: 0.95 }),
-            car(&CarShape { roof: 1.7, cabin: [-1.05, -0.42, 1.75, 2.2], nose: 0.92, tail: 1.05, width: 0.95 }),
-            wheel(),
-        ];
+    pub fn new(pack: &Pack) -> Result<Scene, String> {
+        let mut meshes = vec![pack.mesh("car")?, pack.mesh("car-glass")?, pack.mesh("wheel")?, pack.mesh("covered")?];
         let mut bar = Mesh::default();
-        bar.bevel(Vec3::ZERO, Vec3::new(0.52, 0.11, 0.24), 0.04, mat::GLOW);
+        bar.bevel(Vec3::ZERO, Vec3::new(0.5, 0.1, 0.24), 0.035, mat::GLOW);
         meshes.push(bar);
         let mut bulb = Mesh::default();
         bulb.bevel(Vec3::ZERO, Vec3::ONE, 0.2, mat::GLOW);
@@ -370,8 +272,6 @@ impl Scene {
         let mut sign = Mesh::default();
         sign.cube(Vec3::ZERO, Vec3::ONE, mat::SIGN);
         meshes.push(sign);
-        let (up, down) = (people::standing(), people::kneeling());
-        meshes.extend([people::person(&up, true), people::person(&down, true), people::person(&up, false), people::person(&down, false)]);
         let mut chunk = Mesh::default();
         chunk.bevel(Vec3::ZERO, Vec3::new(1.0, 0.45, 0.7), 0.08, mat::METAL);
         meshes.push(chunk);
@@ -383,23 +283,84 @@ impl Scene {
         let mut small = Mesh::default();
         props(&mut small);
         meshes.push(small);
-        let kinds = [(4, 5, mat::BRICK), (5, 7, mat::PLASTER), (4, 9, mat::CONCRETE), (6, 6, mat::BRICK), (4, 14, mat::CONCRETE), (5, 5, mat::PLASTER)];
-        for (i, (b, f, w)) in kinds.iter().enumerate() {
-            meshes.push(house(*b, *f, *w, i as u32 + 1));
+        for n in ["service_pistol-2", "fire_hydrant-0", "metal_trash_can-1", "trashbag-0", "cardboard_box_01-0", "concrete_road_barrier-0", "utility_box_01-0", "water_manhole_cover-0", "barrel_03-0"] {
+            meshes.push(pack.mesh(n)?);
+        }
+        let mut kinds = Vec::new();
+        for i in 0..6u32 {
+            let name = format!("h{i}");
+            meshes.push(house(pack, &name, if i % 2 == 0 { mat::PLASTER } else { mat::BRICK }, i + 1)?);
+            kinds.push(pack.plan(&name)?);
+        }
+        let cast = ["cop1", "cop2", "cop3", "bad1", "bad2", "bad3"];
+        let mut grips = Vec::new();
+        for c in cast {
+            for n in [c.to_string(), format!("{c}-low")] {
+                meshes.push(pack.mesh(&n)?);
+                grips.push(Vec3::from(pack.grip(&n)?));
+            }
+        }
+        let mut runs = Vec::new();
+        for r in 1..=4 {
+            let first = meshes.len();
+            while pack.has(&format!("run{r}-{}", meshes.len() - first)) {
+                meshes.push(pack.mesh(&format!("run{r}-{}", meshes.len() - first))?);
+            }
+            if meshes.len() == first {
+                return Err("city.pack does not belong to this version".into());
+            }
+            runs.push((first, meshes.len() - first));
         }
 
         let mut fixed = Vec::new();
         let mut lights = Vec::new();
         fixed.push(Thing { mesh: GROUND, at: Mat4::IDENTITY, color: paint(0.42, 0.41, 0.4, 0.3), glow: 0.0, layer: 0.0, solid: true });
-        fixed.push(Thing { mesh: PROPS, at: Mat4::IDENTITY, color: paint(0.4, 0.05, 0.04, 0.3), glow: 0.0, layer: 0.0, solid: true });
-        // Two big screens on the walls towards the crossing.
-        for (x, z, w, y) in [(-17.6f32, CROSS - 10.2, 10.4f32, 11.0f32), (17.4, CROSS - 10.2, 8.6, 9.0)] {
-            fixed.push(Thing { mesh: SIGN, at: Mat4::from_scale_rotation_translation(Vec3::new(w, w * 0.5625, 0.3), Quat::IDENTITY, Vec3::new(x, y, z)), color: paint(1.0, 1.0, 1.0, x), glow: 1.5, layer: 99.0, solid: false });
-            for o in [-0.28f32, 0.28] {
-                lights.push(Light { pos: Vec3::new(x + o * w, y - 1.0, z + 2.0), radius: 26.0, color: Vec3::new(0.75, 0.25, 0.85) * 45.0, kind: 2, dir: Vec3::Y, cone: 0.0 });
+        fixed.push(Thing { mesh: SMALL, at: Mat4::IDENTITY, color: paint(0.4, 0.4, 0.4, 0.3), glow: 0.0, layer: 0.0, solid: true });
+        let mut stand = |mesh: usize, x: f32, y: f32, z: f32, turn: f32| fixed.push(Thing { mesh, at: Mat4::from_translation(Vec3::new(x, y, z)) * Mat4::from_rotation_y(turn), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
+        for i in 0..22u32 {
+            let s = if i % 2 == 0 { 1.0f32 } else { -1.0 };
+            let z = 43.0 - i as f32 * 5.3 + rnd(i, 1) * 2.0;
+            if (z - CROSS).abs() < 10.0 {
+                continue;
+            }
+            let (kerb, wall, r) = (s * 8.1, s * 10.45, rnd(i, 2) * TAU);
+            match i % 6 {
+                0 => stand(HYDRANT, kerb, 0.15, z, r),
+                1 => {
+                    stand(BIN, wall, 0.15, z, r);
+                    stand(BIN, wall - s * 0.1, 0.15, z + 0.95, r * 1.7);
+                    stand(BAG, wall - s * 0.55, 0.15, z + 0.5, r * 2.1);
+                }
+                2 => stand(CABINET, s * 10.6, 0.15, z, if s > 0.0 { FRAC_PI_2 } else { -FRAC_PI_2 }),
+                3 | 4 => {
+                    for k in 0..6u32 {
+                        let (a, b) = (rnd(i * 7, k) * 0.9, k as f32 * 0.5);
+                        stand(if (k + i) % 3 == 0 { BOX } else { BAG }, wall - s * a, 0.15, z + b, r + k as f32 * 2.3);
+                    }
+                    stand(BOX, wall, 0.49, z + 0.5, r);
+                }
+                _ => {
+                    stand(DRUM, wall, 0.15, z, r);
+                    stand(DRUM, wall - s * 0.2, 0.15, z + 0.75, r + 1.0);
+                }
             }
         }
-        let tints = [(0.46, 0.2, 0.14), (0.5, 0.42, 0.33), (0.36, 0.35, 0.36), (0.36, 0.17, 0.13), (0.3, 0.31, 0.35), (0.34, 0.38, 0.36), (0.52, 0.3, 0.2)];
+        for (x, z, r) in [(-6.0f32, 1.6f32, 0.25f32), (6.2, 1.2, -0.2), (-5.4, -21.5, 0.6), (0.0, 7.2, 1.62)] {
+            if x != 0.0 {
+                stand(BARRIER, x, 0.0, z, r);
+            }
+        }
+        for (x, z) in [(1.6f32, 16.0f32), (-3.3, 4.0), (2.4, -13.0)] {
+            stand(COVER, x, -0.055, z, z);
+        }
+        // Two big screens on the walls towards the crossing.
+        for (x, z, w, y) in [(-17.6f32, CROSS - 10.2, 10.4f32, 11.0f32), (17.4, CROSS - 10.2, 8.6, 9.0)] {
+            fixed.push(Thing { mesh: SIGN, at: Mat4::from_scale_rotation_translation(Vec3::new(w, w * 0.5625, 0.3), Quat::IDENTITY, Vec3::new(x, y, z)), color: paint(1.0, 1.0, 1.0, x), glow: 0.85, layer: 99.0, solid: false });
+            for o in [-0.28f32, 0.28] {
+                lights.push(Light { pos: Vec3::new(x + o * w, y - 1.0, z + 2.0), radius: 26.0, color: Vec3::new(0.75, 0.25, 0.85) * 26.0, kind: 2, dir: Vec3::Y, cone: 0.0 });
+            }
+        }
+        let tints = [(0.6, 0.55, 0.5), (0.55, 0.42, 0.34), (0.5, 0.5, 0.52), (0.6, 0.4, 0.34), (0.42, 0.44, 0.5), (0.46, 0.52, 0.48), (0.66, 0.6, 0.52)];
         let neon = [
             Vec3::new(1.0, 0.08, 0.42), Vec3::new(0.05, 0.62, 1.0), Vec3::new(1.0, 0.36, 0.05), Vec3::new(0.45, 0.12, 1.0),
             Vec3::new(0.05, 1.0, 0.55), Vec3::new(1.0, 0.1, 0.08), Vec3::new(0.1, 0.9, 0.95),
@@ -414,13 +375,13 @@ impl Scene {
                     let mut k = (rnd(n, 7) * 6.0) as usize % 6;
                     if first && from < 0.0 { k = 4; }
                     first = false;
-                    let w = kinds[k].0 as f32 * 3.0;
-                    let odd = if kinds[k].0 % 2 == 1 { 1.5 } else { 0.0 };
+                    let w = kinds[k].1 as f32 * 3.0;
+                    let odd = kinds[k].0 + w * 0.5;
                     let turn = if side < 0.0 { 0.0 } else { PI };
                     let c = tints[(rnd(n, 3) * 7.0) as usize % 7];
                     let mid = z - w * 0.5;
-                    let zz = mid + if side < 0.0 { odd } else { -odd };
-                    fixed.push(Thing { mesh: HOUSES + k, at: Mat4::from_translation(Vec3::new(side * 11.2, 0.15, zz)) * Mat4::from_rotation_y(turn), color: paint(c.0, c.1, c.2, rnd(n, 5)), glow: 0.0, layer: 0.0, solid: true });
+                    let zz = mid + if side < 0.0 { -odd } else { odd };
+                    fixed.push(Thing { mesh: HOUSES + k, at: Mat4::from_translation(Vec3::new(side * 11.2, 0.15, zz)) * Mat4::from_rotation_y(turn), color: paint(c.0, c.1, c.2, rnd(n, 5)), glow: 0.0, layer: 10.0, solid: true });
                     if z > -75.0 {
                         // One wide sign above a shop, and one hanging out over the pavement.
                         let col = neon[(rnd(n, 11) * 7.0) as usize % 7];
@@ -448,7 +409,7 @@ impl Scene {
         for i in 0..16u32 {
             let s = if i % 2 == 0 { -1.0f32 } else { 1.0 };
             let at = Vec3::new(s * (30.0 + rnd(i, 31) * 40.0), 0.0, 40.0 - i as f32 * 15.0);
-            fixed.push(Thing { mesh: HOUSES + 4, at: Mat4::from_scale_rotation_translation(Vec3::new(1.0, 1.0, 1.0), Quat::from_rotation_y(if s < 0.0 { 0.0 } else { PI }), at), color: paint(0.25, 0.26, 0.3, rnd(i, 33)), glow: 0.0, layer: 0.0, solid: true });
+            fixed.push(Thing { mesh: HOUSES + 4, at: Mat4::from_scale_rotation_translation(Vec3::new(1.0, 1.0, 1.0), Quat::from_rotation_y(if s < 0.0 { 0.0 } else { PI }), at), color: paint(0.4, 0.4, 0.44, rnd(i, 33)), glow: 0.0, layer: 10.0, solid: true });
         }
         for i in 0..14 {
             let s = if i % 2 == 0 { -1.0f32 } else { 1.0 };
@@ -461,7 +422,7 @@ impl Scene {
             let warm = Vec3::new(1.0, 0.66, 0.36);
             let p = Vec3::new(s * 5.2, 7.78, z);
             fixed.push(Thing { mesh: BULB, at: Mat4::from_scale_rotation_translation(Vec3::new(0.6, 0.03, 0.22), Quat::IDENTITY, p), color: warm.extend(0.0), glow: 30.0, layer: 0.0, solid: false });
-            lights.push(Light { pos: p - Vec3::Y * 0.15, radius: 24.0, color: warm * 62.0, kind: 1, dir: Vec3::new(s * 0.08, -1.0, 0.0).normalize(), cone: 0.12 });
+            lights.push(Light { pos: p - Vec3::Y * 0.15, radius: 24.0, color: warm * 100.0, kind: 1, dir: Vec3::new(s * 0.08, -1.0, 0.0).normalize(), cone: 0.12 });
         }
         for (x, z, d) in [(7.7f32, CROSS + 8.0, -1.0f32), (-7.7, CROSS - 8.0, 1.0)] {
             for o in [2.2f32, 5.0] {
@@ -469,48 +430,51 @@ impl Scene {
             }
         }
 
-        let blue = paint(0.05, 0.062, 0.1, 0.0);
-        let s = |x: f32, z: f32, aim: f32, mesh: usize, color: Vec4, seed: u32| Shooter {
+        // Who stands where, which way they aim, and whether they crouch.
+        let s = |who: usize, low: bool, x: f32, z: f32, aim: f32, seed: u32| Shooter {
             pos: Vec3::new(x, 0.0, z),
             aim,
-            mesh,
-            color,
-            muzzle: people::muzzle(&if mesh == COP_STAND || mesh == BAD_STAND { people::standing() } else { people::kneeling() }),
+            mesh: PEOPLE + who * 2 + low as usize,
+            color: Vec4::ONE,
+            muzzle: grips[who * 2 + low as usize],
             seed,
         };
         let shooters = vec![
-            s(-3.6, 1.7, -0.1, COP_STAND, blue, 1),
-            s(-1.15, 1.5, -0.02, COP_KNEEL, blue, 2),
-            s(3.35, 1.55, 0.1, COP_STAND, blue, 3),
-            s(5.1, 0.2, 0.2, COP_KNEEL, blue, 4),
-            s(1.0, 2.6, 0.03, COP_STAND, blue, 9),
-            s(-1.5, -18.2, PI - 0.05, BAD_STAND, paint(0.09, 0.02, 0.02, 0.0), 5),
-            s(2.8, -17.9, PI + 0.08, BAD_KNEEL, paint(0.07, 0.065, 0.055, 0.0), 6),
-            s(4.4, -20.5, PI + 0.12, BAD_STAND, paint(0.05, 0.05, 0.06, 0.0), 7),
+            s(0, false, -3.7, 1.9, -0.1, 1),
+            s(1, true, -1.2, 1.75, -0.02, 2),
+            s(1, false, 3.5, 1.75, 0.1, 3),
+            s(0, true, 5.0, 0.9, 0.2, 4),
+            s(2, false, 0.75, 2.9, 0.03, 9),
+            s(3, false, -1.6, -18.6, PI - 0.05, 5),
+            s(4, true, 2.8, -18.4, PI + 0.08, 6),
+            s(5, false, 4.6, -20.9, PI + 0.12, 7),
         ];
-        Scene { meshes, fixed, fixed_lights: lights, shooters }
+        Ok(Scene { glass: GLASS, runs, meshes, fixed, fixed_lights: lights, shooters })
     }
 
-    fn car(&self, m: &mut Moment, body: usize, at: Mat4, color: Vec4, roll: f32, lamps: f32) {
-        m.things.push(Thing { mesh: body, at, color, glow: lamps, layer: 0.0, solid: true });
-        for (x, z) in [(-0.82f32, -WHEEL_Z), (0.82, -WHEEL_Z), (-0.82, WHEEL_Z), (0.82, WHEEL_Z)] {
-            m.things.push(Thing { mesh: WHEEL, at: at * Mat4::from_translation(Vec3::new(x, WHEEL_R, z)) * Mat4::from_rotation_x(roll), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
+    /// `layer`: 1 for police colours, 3 for burnt.
+    fn car(&self, m: &mut Moment, at: Mat4, color: Vec4, roll: f32, lamps: f32, layer: f32) {
+        m.things.push(Thing { mesh: CAR, at, color, glow: lamps, layer, solid: true });
+        if layer < 2.5 {
+            m.things.push(Thing { mesh: GLASS, at, color, glow: 0.0, layer: 0.0, solid: false });
+        }
+        let (wx, front, back) = WHEELS;
+        for (x, z) in [(-wx, front), (wx, front), (-wx, back), (wx, back)] {
+            m.things.push(Thing { mesh: WHEEL, at: at * Mat4::from_translation(Vec3::new(x, WHEEL_R, z)) * Mat4::from_rotation_x(roll) * Mat4::from_rotation_y(if x > 0.0 { PI } else { 0.0 }), color: Vec4::ONE, glow: 0.0, layer: if layer > 2.5 { 3.0 } else { 0.0 }, solid: true });
         }
         if lamps > 0.0 {
             let dir = at.transform_vector3(Vec3::new(0.0, -0.1, -1.0)).normalize();
-            m.lights.push(Light { pos: at.transform_point3(Vec3::new(0.0, 0.62, -2.55)), radius: 26.0, color: Vec3::new(1.0, 0.92, 0.8) * 34.0 * lamps, kind: 1, dir, cone: 0.8 });
+            m.lights.push(Light { pos: at.transform_point3(Vec3::new(0.0, 0.64, -2.5)), radius: 26.0, color: Vec3::new(1.0, 0.92, 0.8) * 34.0 * lamps, kind: 1, dir, cone: 0.8 });
         }
     }
 
     fn police(&self, m: &mut Moment, at: Mat4, t: f32, off: f32) {
-        self.car(m, SEDAN, at, paint(0.62, 0.64, 0.68, 0.0), 0.0, 1.0);
-        let body = m.things.len() - 5;
-        m.things[body].layer = 1.0;
+        self.car(m, at, paint(0.62, 0.64, 0.68, 0.0), 0.0, 1.0, 1.0);
         for (x, c, ph) in [(-0.3f32, Vec3::new(1.0, 0.03, 0.02), 0.0f32), (0.3, Vec3::new(0.03, 0.12, 1.0), 0.5)] {
             let k = ((t * 2.3 + off + ph).fract() * 2.0).min(1.0);
             let on = if k < 1.0 && (k * 3.0).fract() < 0.6 { 1.0 } else { 0.05 };
-            m.things.push(Thing { mesh: BAR, at: at * Mat4::from_translation(Vec3::new(x, 1.5, 0.3)), color: c.extend(0.0), glow: 26.0 * on, layer: 0.0, solid: false });
-            m.lights.push(Light { pos: at.transform_point3(Vec3::new(x * 1.5, 1.85, 0.3)), radius: 17.0, color: c * 38.0 * on, kind: 0, dir: Vec3::Y, cone: 0.0 });
+            m.things.push(Thing { mesh: BAR, at: at * Mat4::from_translation(Vec3::new(x, 1.2, 0.12)), color: c.extend(0.0), glow: 26.0 * on, layer: 0.0, solid: false });
+            m.lights.push(Light { pos: at.transform_point3(Vec3::new(x * 1.5, 1.55, 0.12)), radius: 17.0, color: c * 38.0 * on, kind: 0, dir: Vec3::Y, cone: 0.0 });
         }
     }
 
@@ -521,12 +485,34 @@ impl Scene {
         self.police(&mut m, place(-2.6, -0.2, 1.12), t, 0.0);
         self.police(&mut m, place(3.0, -0.6, -1.2), t, 0.37);
         // Getaway cars.
-        self.car(&mut m, SUV, place(1.0, -16.3, 1.25), paint(0.012, 0.012, 0.015, 0.0), 0.0, 0.0);
-        self.car(&mut m, COUPE, place(4.7, -12.2, PI + 0.35), paint(0.5, 0.02, 0.025, 0.0), 0.0, 0.7);
+        self.car(&mut m, place(1.0, -16.3, 1.25), paint(0.03, 0.03, 0.036, 0.0), 0.0, 0.0, 0.0);
+        self.car(&mut m, place(4.7, -12.2, PI + 0.35), paint(0.55, 0.02, 0.025, 0.0), 0.0, 0.7, 0.0);
         // Parked.
-        for (i, (x, z, k)) in [(-5.75f32, 15.5f32, COUPE), (5.8, 12.0, SEDAN), (-5.8, 25.0, SUV), (5.75, 24.5, COUPE), (-5.8, 33.0, SEDAN), (5.8, 36.0, SUV), (5.8, -46.0, SEDAN), (-5.8, -52.0, COUPE)].into_iter().enumerate() {
-            let c = [paint(0.02, 0.16, 0.3, 0.0), paint(0.42, 0.42, 0.44, 0.0), paint(0.03, 0.03, 0.035, 0.0), paint(0.62, 0.3, 0.02, 0.0), paint(0.3, 0.02, 0.03, 0.0), paint(0.5, 0.5, 0.5, 0.0), paint(0.02, 0.1, 0.05, 0.0), paint(0.6, 0.6, 0.62, 0.0)][i];
-            self.car(&mut m, k, place(x, z, if x < 0.0 { PI } else { 0.0 }), c, 0.0, 0.0);
+        for (i, (x, z)) in [(-5.7f32, 15.5f32), (5.75, 12.0), (-5.75, 25.0), (5.7, 24.5), (-5.75, 33.0), (5.75, 36.0), (5.75, -46.0), (-5.75, -52.0)].into_iter().enumerate() {
+            let c = [paint(0.02, 0.2, 0.42, 0.0), paint(0.42, 0.42, 0.44, 0.0), Vec4::ZERO, paint(0.7, 0.3, 0.02, 0.0), paint(0.3, 0.02, 0.03, 0.0), Vec4::ZERO, paint(0.02, 0.14, 0.07, 0.0), paint(0.6, 0.6, 0.62, 0.0)][i];
+            let at = place(x, z, if x < 0.0 { PI } else { 0.0 });
+            if c == Vec4::ZERO {
+                m.things.push(Thing { mesh: COVERED, at, color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
+            } else {
+                self.car(&mut m, at, c, 0.0, 0.0, 0.0);
+            }
+        }
+        // People who run for their lives: from where, how fast and which of them.
+        for (i, (x, z, who, from, speed)) in [(-9.0f32, -6.0f32, 0usize, 0.6f32, 3.4f32), (9.3, -9.0, 1, 0.2, 3.3), (-8.7, -13.0, 2, 1.4, 5.2), (9.0, 3.0, 0, 0.0, 3.4), (8.8, -17.0, 2, 2.0, 5.2), (-9.4, 6.0, 1, 0.4, 3.3)].into_iter().enumerate() {
+            let go = (t - from).max(0.0) * speed;
+            let (first, n) = self.runs[who];
+            let k = ((t * 30.0) as usize + i * 7) % n;
+            m.things.push(Thing { mesh: first + k, at: Mat4::from_translation(Vec3::new(x + (go * 0.21).sin() * 0.25, 0.15, z + go)) * Mat4::from_rotation_y(PI), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
+        }
+        // More police come running from behind.
+        for i in 0..3u32 {
+            let go = ((t - 0.5 - i as f32 * 0.5) * 3.6).clamp(0.0, 60.0);
+            let (first, n) = self.runs[3];
+            let stop = 40.0 - go;
+            if stop > 3.4 + i as f32 {
+                let x = [-4.6f32, 2.6, 4.2][i as usize];
+                m.things.push(Thing { mesh: first + ((t * 30.0) as usize + i as usize * 9) % n, at: place(x, stop, 0.0), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
+            }
         }
         // Traffic on the crossing road.
         for i in 0..8u32 {
@@ -534,8 +520,7 @@ impl Scene {
             let speed = 9.0 + rnd(i, 50) * 5.0;
             let x = ((i as f32 * 27.0 + t * speed) % 200.0 - 100.0) * dir;
             let c = paint(rnd(i, 51) * 0.5, rnd(i, 52) * 0.4, rnd(i, 53) * 0.5, 0.0);
-            let k = [SEDAN, SUV, COUPE][i as usize % 3];
-            self.car(&mut m, k, place(x, CROSS + dir * 2.6 + if i % 4 > 1 { dir * 0.7 } else { 0.0 }, -dir * FRAC_PI_2), c, -t * speed / WHEEL_R, 0.8);
+            self.car(&mut m, place(x, CROSS + dir * 2.6 + if i % 4 > 1 { dir * 0.7 } else { 0.0 }, -dir * FRAC_PI_2), c, -t * speed / WHEEL_R, 0.8, 0.0);
         }
 
         // The car that blows up.
@@ -544,13 +529,13 @@ impl Scene {
         m.blast = home;
         m.blast_age = b.max(0.0);
         if b < 0.0 {
-            self.car(&mut m, SEDAN, place(home.x, home.z, 0.25), paint(0.05, 0.2, 0.22, 0.0), 0.0, 0.0);
+            self.car(&mut m, place(home.x, home.z, 0.25), paint(0.05, 0.24, 0.26, 0.0), 0.0, 0.0, 0.0);
         } else {
             let air = (b / 1.5).min(1.0);
             let y = 2.7 * 4.0 * air * (1.0 - air) + 0.05;
             let tip = Quat::from_euler(EulerRot::YXZ, 0.25 + air * 0.5, air * 0.35 * (1.0 - air) * 4.0, (1.0 - (1.0 - air).powi(2)) * 0.12);
             let at = Mat4::from_rotation_translation(tip, home + Vec3::new(-0.4 * air, y, -0.8 * air));
-            self.car(&mut m, SEDAN, at, paint(0.012, 0.011, 0.01, 0.0), 0.0, 0.0);
+            self.car(&mut m, at, paint(0.012, 0.011, 0.01, 0.0), 0.0, 0.0, 3.0);
             let flash = 900.0 * (-b * 5.0).exp() + 210.0 * (-b * 1.3).exp() + 26.0 * (0.8 + 0.2 * (b * 23.0).sin() * (b * 37.0).sin());
             m.lights.push(Light { pos: home + Vec3::new(0.0, 2.2 + b.min(2.0), 0.3), radius: 48.0, color: Vec3::new(1.0, 0.46, 0.16) * flash, kind: 0, dir: Vec3::Y, cone: 0.0 });
             // Pieces and sparks.
@@ -623,11 +608,11 @@ impl Scene {
     fn shoot(&self, m: &mut Moment, s: &Shooter, t: f32) {
         // Short bursts with pauses, different for everyone.
         let cycle = 1.5 + 0.9 * rnd(s.seed, 1);
-        let gap = 0.092;
+        let gap = 0.21;
         let start = 1.0 + rnd(s.seed, 2) * 1.2;
         let mut kick = 0.0f32;
         let turn = Mat4::from_translation(s.pos) * Mat4::from_rotation_y(s.aim);
-        let gun = turn.transform_point3(s.muzzle);
+        let gun = turn.transform_point3(s.muzzle + Vec3::new(0.0, 0.045, -0.2));
         let first = ((t - start - 4.0) / cycle).floor().max(0.0) as i32;
         let last = ((t - start) / cycle).floor() as i32;
         for c in first..=last {
@@ -672,7 +657,7 @@ impl Scene {
                 }
                 // Empty shell.
                 let v = turn.transform_vector3(Vec3::new(2.2 + rnd(id, 8), 2.0 + rnd(id, 9), 0.6 * rnd(id, 10)));
-                let from = turn.transform_point3(s.muzzle + Vec3::Z * 0.65);
+                let from = turn.transform_point3(s.muzzle + Vec3::Y * 0.05);
                 let land = (v.y + (v.y * v.y + 2.0 * 9.81 * from.y).sqrt()) / 9.81;
                 let a = age.min(land);
                 let p = from + v * a - Vec3::Y * 4.905 * a * a + Vec3::Y * 0.01;
@@ -681,7 +666,10 @@ impl Scene {
         }
         let sway = (t * 1.3 + s.seed as f32).sin() * 0.012;
         let at = turn * Mat4::from_translation(Vec3::Z * kick * 0.018) * Mat4::from_rotation_y(sway);
-        m.things.push(Thing { mesh: s.mesh, at, color: s.color, glow: 0.0, layer: 2.0, solid: true });
+        m.things.push(Thing { mesh: s.mesh, at, color: s.color, glow: 0.0, layer: 0.0, solid: true });
+        // The pistol jumps a little with every shot.
+        let hold = s.muzzle + Vec3::new(0.0, -0.075, -0.045);
+        m.things.push(Thing { mesh: PISTOL, at: at * Mat4::from_translation(hold) * Mat4::from_rotation_x(kick * 0.13) * Mat4::from_rotation_y(FRAC_PI_2), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
     }
 
     pub fn camera(&self, t: f32) -> Camera {
@@ -689,11 +677,11 @@ impl Scene {
         let keys: [(f32, Vec3, Vec3, f32); 10] = [
             (0.0, Vec3::new(-1.5, 1.0, 40.0), Vec3::new(0.5, 3.4, 0.0), 58.0),
             (3.5, Vec3::new(0.8, 0.75, 20.0), Vec3::new(0.2, 1.9, -8.0), 56.0),
-            (6.0, Vec3::new(1.9, 1.55, 7.2), Vec3::new(0.0, 1.2, -10.0), 56.0),
-            (8.3, Vec3::new(-0.2, 1.75, 4.6), Vec3::new(-2.6, 1.3, -12.0), 58.0),
+            (6.0, Vec3::new(-0.1, 1.45, 5.3), Vec3::new(-0.7, 1.25, -10.0), 56.0),
+            (8.3, Vec3::new(-0.35, 1.6, 4.4), Vec3::new(-2.6, 1.3, -12.0), 58.0),
             (10.5, Vec3::new(0.3, 1.8, 5.2), Vec3::new(-3.2, 2.6, -12.0), 60.0),
             (13.5, Vec3::new(0.25, 1.0, -0.5), Vec3::new(1.4, 1.1, -16.0), 56.0),
-            (16.5, Vec3::new(3.0, 1.5, -8.0), Vec3::new(0.8, 2.4, -24.0), 60.0),
+            (16.5, Vec3::new(-0.9, 1.5, -13.6), Vec3::new(-1.0, 1.4, -19.5), 56.0),
             (19.0, Vec3::new(1.4, 6.5, -5.0), Vec3::new(0.0, 1.5, -27.0), 62.0),
             (22.0, Vec3::new(0.0, 14.0, 12.0), Vec3::new(0.0, 4.0, -30.0), 62.0),
             (SECONDS + 1.0, Vec3::new(0.0, 17.0, 24.0), Vec3::new(0.0, 6.0, -30.0), 62.0),
@@ -726,7 +714,8 @@ mod tests {
 
     #[test]
     fn the_same_second_is_always_the_same() {
-        let s = Scene::new();
+        let Ok(p) = Pack::load() else { return println!("city.pack is not here") };
+        let s = Scene::new(&p).unwrap();
         for t in [0.0, 5.0, 9.3, 20.0] {
             let (a, b) = (s.at(t), s.at(t));
             assert_eq!(a.things.len(), b.things.len());
@@ -737,7 +726,8 @@ mod tests {
 
     #[test]
     fn everything_fits_in_the_buffers_and_stays_finite() {
-        let s = Scene::new();
+        let Ok(p) = Pack::load() else { return println!("city.pack is not here") };
+        let s = Scene::new(&p).unwrap();
         for i in 0..=(SECONDS * 20.0) as i32 {
             let t = i as f32 / 20.0;
             let m = s.at(t);

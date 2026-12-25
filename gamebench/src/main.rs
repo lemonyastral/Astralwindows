@@ -3,7 +3,7 @@
 
 mod gpu;
 mod mesh;
-mod people;
+mod pack;
 mod scene;
 mod stats;
 mod text;
@@ -27,6 +27,7 @@ struct Options {
     warm: u32,
     res: Option<(u32, u32)>,
     material: u32,
+    rays: u32,
     ray_tracing: bool,
     backends: Option<wgpu::Backends>,
     passes: usize,
@@ -36,7 +37,7 @@ struct Options {
 }
 
 fn options() -> Result<Options, String> {
-    let mut o = Options { shots: vec![], out: "shot".into(), warm: 24, res: None, material: 2048, ray_tracing: true, backends: None, passes: 3, json: None, windowed: false, seconds: SECONDS };
+    let mut o = Options { shots: vec![], out: "shot".into(), warm: 24, res: None, material: 2048, rays: 1, ray_tracing: true, backends: None, passes: 3, json: None, windowed: false, seconds: SECONDS };
     let mut a = std::env::args().skip(1);
     while let Some(k) = a.next() {
         let mut v = || a.next().ok_or(format!("{k} needs a value"));
@@ -59,6 +60,13 @@ fn options() -> Result<Options, String> {
                 if ![512, 1024, 2048, 4096, 8192].contains(&o.material) {
                     return Err("Materials can be 512, 1024, 2048, 4096 or 8192".into());
                 }
+            }
+            "--rays" => o.rays = v()?.parse::<u32>().map_err(|_| bad("--rays"))?.clamp(1, 16),
+            "--extreme" => {
+                // 4K picture, 8K materials and four times as many rays.
+                o.res = Some((3840, 2160));
+                o.material = 8192;
+                o.rays = 4;
             }
             "--no-ray-tracing" => o.ray_tracing = false,
             "--api" => o.backends = Some(match v()?.as_str() { "dx12" => wgpu::Backends::DX12, "vulkan" => wgpu::Backends::VULKAN, _ => return Err("--api can be dx12 or vulkan".into()) }),
@@ -99,13 +107,14 @@ async fn pick(want_rt: bool, only: Option<wgpu::Backends>, window: Option<&Arc<W
 
 fn shots(o: &Options) -> Result<(), String> {
     let start = Instant::now();
-    let scene = Scene::new();
+    let pack = pack::Pack::load()?;
+    let scene = Scene::new(&pack)?;
     let tris: usize = scene.at(5.0).things.iter().map(|t| scene.meshes[t.mesh].i.len() / 3).sum();
     println!("{} triangles in the street, shapes made in {:.1} s", tris, start.elapsed().as_secs_f32());
     let (adapter, _) = pollster::block_on(pick(o.ray_tracing, o.backends, None))?;
     let res = o.res.unwrap_or((1280, 720));
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    let mut gpu = pollster::block_on(Gpu::new(&adapter, &scene, &Setup { res, material: o.material, ray_tracing: o.ray_tracing, format }))?;
+    let mut gpu = pollster::block_on(Gpu::new(&adapter, &scene, &pack, &Setup { res, material: o.material, rays: o.rays, ray_tracing: o.ray_tracing, format }))?;
     println!("{} ({}), ray tracing: {}", gpu.info.name, gpu.info.backend, gpu.ray_tracing);
     let size = wgpu::Extent3d { width: res.0, height: res.1, depth_or_array_layers: 1 };
     let tex = gpu.device.create_texture(&wgpu::TextureDescriptor { label: None, size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, texture_binding_view_dimension: None, view_formats: &[] });
@@ -147,6 +156,7 @@ struct Report {
     width: u32,
     height: u32,
     materials: u32,
+    rays: u32,
     average: f64,
     low1: f64,
     low01: f64,
@@ -163,6 +173,7 @@ struct Live {
 struct App {
     o: Options,
     scene: Scene,
+    pack: pack::Pack,
     pen: Pen,
     live: Option<Live>,
     error: Option<String>,
@@ -195,7 +206,7 @@ impl App {
         config.present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Immediate) { wgpu::PresentMode::Immediate } else { wgpu::PresentMode::AutoNoVsync };
         config.desired_maximum_frame_latency = 2;
         let res = self.o.res.unwrap_or((config.width, config.height));
-        let gpu = pollster::block_on(Gpu::new(&adapter, &self.scene, &Setup { res, material: self.o.material, ray_tracing: self.o.ray_tracing, format }))?;
+        let gpu = pollster::block_on(Gpu::new(&adapter, &self.scene, &self.pack, &Setup { res, material: self.o.material, rays: self.o.rays, ray_tracing: self.o.ray_tracing, format }))?;
         surface.configure(&gpu.device, &config);
         gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
         self.live = Some(Live { window, surface, config, gpu });
@@ -220,6 +231,7 @@ impl App {
             width: g.res.0,
             height: g.res.1,
             materials: self.o.material,
+            rays: self.o.rays,
             average: mid(|p| p.average),
             low1: mid(|p| p.low1),
             low01: mid(|p| p.low01),
@@ -345,8 +357,10 @@ fn run() -> Result<(), String> {
     }
     let el = EventLoop::new().map_err(|e| e.to_string())?;
     el.set_control_flow(ControlFlow::Poll);
+    let pack = pack::Pack::load()?;
+    let scene = Scene::new(&pack)?;
     let now = Instant::now();
-    let mut app = App { o, scene: Scene::new(), pen: Pen::new(), live: None, error: None, begin: now, last: now, ms: Vec::with_capacity(1 << 16), passes: vec![], hud_from: now, hud_frames: 0, done: false };
+    let mut app = App { o, scene, pack, pen: Pen::new(), live: None, error: None, begin: now, last: now, ms: Vec::with_capacity(1 << 16), passes: vec![], hud_from: now, hud_frames: 0, done: false };
     el.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
 }

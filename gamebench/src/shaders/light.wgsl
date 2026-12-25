@@ -14,7 +14,7 @@ fn shade_far(s: Surf, p: vec3f, m: u32, cone: f32) -> vec3f {
         let a = light_at(lights[i], p);
         c += s.albedo * lights[i].color * a.w * max(dot(s.normal, a.xyz), 0.0) / PI;
     }
-    c += s.albedo * vec3f(0.018, 0.017, 0.026);
+    c += s.albedo * vec3f(0.03, 0.029, 0.038);
     // Fog hides what is far away in the reflection too.
     return c;
 }
@@ -87,13 +87,18 @@ struct Out { @location(0) direct: vec4f, @location(1) bounce: vec4f, @location(2
         let len = length(to);
         if (!occluded(start, to / len, len - 0.25)) { sum += best[k].rgb; }
     }
-    o.direct = vec4f(sum, 1.0);
+    o.direct = vec4f(valid(sum), 1.0);
 
     // One bounce of light from everything around.
-    let r1 = rand(); let r2 = rand() * 2.0 * PI;
-    let bd = normalize(basis(n) * vec3f(sqrt(r1) * cos(r2), sqrt(r1) * sin(r2), sqrt(1.0 - r1)));
-    let b = radiance(start, bd, 40.0, 0.3);
-    o.bounce = vec4f(min(b.rgb, vec3f(3.0)), clamp(b.w, 0.0, 40.0));
+    let rays = u32(g.rays);
+    var bounced = vec4f(0.0);
+    for (var i = 0u; i < rays; i++) {
+        let r1 = rand(); let r2 = rand() * 2.0 * PI;
+        let bd = normalize(basis(n) * vec3f(sqrt(r1) * cos(r2), sqrt(r1) * sin(r2), sqrt(1.0 - r1)));
+        let b = radiance(start, bd, 40.0, 0.3);
+        bounced += vec4f(min(b.rgb, vec3f(3.0)), clamp(b.w, 0.0, 40.0));
+    }
+    o.bounce = bounced / g.rays;
 
     // Reflection. Very rough surfaces reuse the bounced light instead.
     var mr = rough;
@@ -101,6 +106,8 @@ struct Out { @location(0) direct: vec4f, @location(1) bounce: vec4f, @location(2
     let nm = select(n, n, coat > 0.0);
     if (mr < 0.55) {
         let ma = mr * mr;
+        var mirrored = vec4f(0.0);
+        for (var i = 0u; i < rays; i++) {
         let u = rand() * 0.92; let ph = rand() * 2.0 * PI;
         let ct = sqrt((1.0 - u) / (1.0 + (ma * ma - 1.0) * u)); let st = sqrt(max(0.0, 1.0 - ct * ct));
         let h = normalize(basis(nm) * vec3f(st * cos(ph), st * sin(ph), ct));
@@ -108,9 +115,43 @@ struct Out { @location(0) direct: vec4f, @location(1) bounce: vec4f, @location(2
         if (dot(rd, n) < 0.0) { rd = reflect(rd, n); }
         let r = radiance(start, rd, 160.0, ma);
         let fog = 1.0 - exp(-r.w * 0.009);
-        o.mirror = vec4f(min(mix(r.rgb, vec3f(0.035, 0.026, 0.045), fog), vec3f(14.0)), r.w);
+        mirrored += vec4f(min(mix(r.rgb, vec3f(0.017, 0.015, 0.024), fog), vec3f(14.0)), r.w);
+        }
+        o.mirror = mirrored / g.rays;
     } else {
         o.mirror = vec4f(o.bounce.rgb, 40.0);
     }
+    o.bounce = vec4f(valid(o.bounce.rgb), o.bounce.w); o.mirror = vec4f(valid(o.mirror.rgb), o.mirror.w);
     return o;
+}
+
+// Car windows: you see through them, and they mirror the street.
+struct G { @builtin(position) pos: vec4f, @location(0) w: vec3f, @location(1) n: vec3f, @location(2) o: vec3f };
+@vertex fn vs_glass(@location(0) p: vec3f, @location(2) n: vec3f, @builtin(instance_index) id: u32) -> G {
+    var v: G;
+    let w = insts[id].model * vec4f(p, 1.0);
+    v.w = w.xyz; v.o = p; v.n = to_world(insts[id].model, n);
+    v.pos = g.view_proj * w; v.pos += vec4f(g.jitter * v.pos.w, 0.0, 0.0);
+    return v;
+}
+@fragment fn fs_glass(v: G) -> @location(0) vec4f {
+    let d = normalize(v.w - g.cam);
+    var n = normalize(v.n);
+    if (dot(n, d) > 0.0) { n = -n; }
+    // Rain drops.
+    let q = v.o * 55.0; let c = floor(q); let f = fract(q) - 0.5; let r = hash31(c);
+    let near = 1.0 - smoothstep(0.004, 0.02, length(dpdx(v.o)) + length(dpdy(v.o)));
+    let drop = step(0.6, r) * smoothstep(0.36, 0.2, length(f)) * near;
+    n = normalize(n + f * drop * 0.7);
+    let fr = 0.05 + 0.95 * pow(1.0 - max(dot(n, -d), 0.0), 5.0);
+    let start = v.w + n * 0.02;
+    var c0 = min(radiance(start, reflect(d, n), 120.0, 0.001).rgb, vec3f(12.0)) * fr;
+    for (var i = 0u; i < g.lights; i++) {
+        let l = lights[i]; let at = light_at(l, v.w);
+        if (at.w <= 0.0) { continue; }
+        let h = normalize(at.xyz - d);
+        c0 += l.color * at.w * min(ggx(max(dot(n, h), 0.0), 0.012), 300.0) * 0.012 * max(dot(n, at.xyz), 0.0);
+    }
+    let fog = exp(-distance(v.w, g.cam) * 0.0105);
+    return vec4f(valid(min(c0, vec3f(20.0))) * fog, 0.32 + 0.6 * fr + drop * 0.08);
 }
