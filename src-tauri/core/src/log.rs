@@ -205,6 +205,12 @@ fn shorten(text: &str, max: usize) -> String {
 }
 
 impl<S: Shell> Shell for LoggedShell<S> {
+    fn service_start_type(&self, name: &str, start: u32) -> Result<(), String> {
+        self.0.service_start_type(name, start)
+    }
+    fn settings_changed(&self, keys: &[String]) {
+        self.0.settings_changed(keys)
+    }
     fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String> {
         if !active() || only_looks(program, args) {
             return self.0.run(program, args);

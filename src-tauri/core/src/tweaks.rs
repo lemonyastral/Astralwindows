@@ -20,6 +20,37 @@ pub struct RegOp {
     /// What Windows uses by default. Leave out when the value does not exist by default.
     #[serde(default)]
     pub default: Option<RawVal>,
+    /// Some values hold a list such as `A=1;B=0;`. With `part` only that entry is read and written, and the rest is left alone.
+    #[serde(default)]
+    pub part: Option<String>,
+}
+
+impl RegOp {
+    /// Reads one entry from a `A=1;B=0;` list.
+    pub fn part_of(list: &str, part: &str) -> Option<String> {
+        list.split(';').filter_map(|e| e.split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case(part)).map(|(_, v)| v.trim().to_string())
+    }
+
+    /// The list with one entry changed, added, or removed (`None`). Everything else keeps its place.
+    pub fn with_part(list: &str, part: &str, value: Option<&str>) -> String {
+        let mut out = String::new();
+        let mut done = false;
+        for e in list.split(';').filter(|e| !e.trim().is_empty()) {
+            if e.split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(part)) {
+                if let (Some(v), false) = (value, done) {
+                    out.push_str(&format!("{part}={v};"));
+                }
+                done = true;
+            } else {
+                out.push_str(e);
+                out.push(';');
+            }
+        }
+        if let (Some(v), false) = (value, done) {
+            out.push_str(&format!("{part}={v};"));
+        }
+        out
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -157,7 +188,7 @@ pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
 /// The registry values behind a set of services, so services use the same journal, undo and duplicate rules as any registry tweak.
 pub fn service_ops(defs: &[ServiceDef]) -> Vec<RegOp> {
     defs.iter()
-        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)) })
+        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)), part: None })
         .collect()
 }
 
@@ -317,7 +348,13 @@ impl Catalogue {
                 if op.key.trim().is_empty() || op.key.starts_with('\\') {
                     errors.push(format!("{label}: registry key \"{}\" is empty or starts with a backslash.", op.key));
                 }
-                let tg = target(op.hive, &op.key, &op.name);
+                let mut tg = target(op.hive, &op.key, &op.name);
+                if let Some(p) = &op.part {
+                    tg = format!("{tg}|{}", p.to_lowercase());
+                    if p.is_empty() || p.contains(['=', ';']) || !matches!(&op.value, RawVal::Str(v) if !v.contains([';', '='])) {
+                        errors.push(format!("{label}: \"part\" needs a plain name and a plain text value."));
+                    }
+                }
                 if let Some((_, why)) = HARMFUL_TARGETS.iter().find(|(p, _)| tg.starts_with(p)) {
                     errors.push(format!("{label}: {tg} is not allowed: {why}."));
                 }

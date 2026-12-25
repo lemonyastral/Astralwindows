@@ -3,6 +3,7 @@
 #![cfg(windows)]
 
 use astral_core::log::{self, LoggedRegistry, LoggedShell};
+use astral_core::native;
 use astral_core::real::{ForcedRegistry, WinRegistry, WinShell};
 use astral_core::tweaks::{service_ops, Action, Catalogue, RegOp};
 use astral_core::{Engine, Hive, RawVal, Registry};
@@ -47,7 +48,8 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
         match &t.action {
             Action::Registry(ops) => {
                 eng.set(&t.id, true).unwrap_or_else(|e| panic!("{}: apply failed: {e}", t.id));
-                for o in ops {
+                // Values that are one part of a list are checked through the listing below.
+                for o in ops.iter().filter(|o| o.part.is_none()) {
                     let now = WinRegistry.read(o.hive, &o.key, &o.name).unwrap();
                     assert_eq!(now.as_ref(), Some(&o.value), "{}: {} not written", t.id, o.name);
                 }
@@ -500,4 +502,50 @@ fn classic_menu_undo_leaves_no_keys() {
     assert!(there());
     eng.set("classic-menu", false).unwrap();
     assert!(!there());
+}
+
+#[test]
+fn mouse_acceleration_changes_at_once() {
+    let before = native::mouse_in_use();
+    native::use_mouse([6, 10, 1]);
+    let mut eng = engine("mouse-now");
+    eng.set("mouse-acceleration", true).unwrap();
+    assert_eq!(native::mouse_in_use(), [0, 0, 0], "must work without signing out");
+    eng.set("mouse-acceleration", false).unwrap();
+    println!("mouse before {before:?}, after undo {:?}", native::mouse_in_use());
+    native::use_mouse(before);
+}
+
+/// The service manager keeps its own copy of the start type. It must follow, or a disabled service can still be started.
+#[test]
+fn windows_knows_at_once_that_a_service_is_disabled() {
+    let start = || ps("(Get-Service Spooler -ErrorAction SilentlyContinue).StartType; exit 0").trim().to_string();
+    let before = start();
+    println!("Spooler start type: {before}");
+    if before.is_empty() || before == "Disabled" {
+        return;
+    }
+    let mut eng = engine("service-now");
+    eng.set("print-service", true).unwrap();
+    assert_eq!(start(), "Disabled");
+    eng.set("print-service", false).unwrap();
+    assert_eq!(start(), before);
+}
+
+#[test]
+fn native_calls_answer_sensibly() {
+    assert!(native::is_elevated(), "the CI runner is an administrator");
+    assert_eq!(native::other_user(), None);
+    assert!(native::system_program("sc").unwrap().is_file());
+    assert!(native::system_program("powershell").unwrap().is_file());
+    assert!(native::system_program("nothing-like-this").is_none());
+    assert!(native::system_program("..\\sc").is_none());
+    assert_eq!(native::decode_output("Trådlös".as_bytes()), "Trådlös");
+    // 0x86 is "å" in the code pages Western Windows uses, and is not valid UTF-8.
+    let old = native::decode_output(b"Tr\x86dl");
+    println!("old code page: {old}");
+    assert!(!old.contains('\u{fffd}'));
+    let screens = native::displays();
+    println!("screens: {screens:?}");
+    assert!(screens.iter().all(|d| d.max_hz >= d.hz && d.width > 0));
 }

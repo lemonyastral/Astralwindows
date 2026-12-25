@@ -116,6 +116,8 @@ struct AppInfo {
     is_admin: bool,
     os: String,
     journal_path: String,
+    /// Who is signed in, when Astral runs as another account.
+    other_user: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -129,14 +131,7 @@ struct Stats {
 fn is_admin() -> bool {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        // `net session` only succeeds with administrator rights.
-        std::process::Command::new("net")
-            .arg("session")
-            .creation_flags(0x0800_0000)
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
+        astral_core::native::is_elevated()
     }
     #[cfg(not(windows))]
     {
@@ -158,6 +153,10 @@ async fn app_info() -> Result<AppInfo, String> {
         is_admin: is_admin(),
         os: System::long_os_version().unwrap_or_else(|| "Windows".to_string()),
         journal_path: journal_path().display().to_string(),
+        #[cfg(windows)]
+        other_user: astral_core::native::other_user(),
+        #[cfg(not(windows))]
+        other_user: None,
     })
 }
 
@@ -419,6 +418,51 @@ async fn repair_fix(state: State<'_, AppState>, ids: Vec<String>) -> Result<Vec<
     with_engine(&state, |e| log::scope("Repair settings", || e.repair_fix(&ids)))
 }
 
+#[cfg(windows)]
+mod screen {
+    use astral_core::log::{self, Level};
+    use astral_core::native::{self, Display};
+
+    #[tauri::command]
+    pub async fn displays() -> Vec<Display> {
+        native::displays()
+    }
+
+    /// Tries the fastest refresh rate. The interface asks "can you see this?" and then calls `display_keep` or `display_reset`.
+    #[tauri::command]
+    pub async fn display_try(id: String) -> Result<(), String> {
+        log::scope("Try the fastest refresh rate", || native::fastest_refresh(&id, false))
+    }
+
+    #[tauri::command]
+    pub async fn display_keep(id: String) -> Result<(), String> {
+        log::scope("Keep the refresh rate", || native::fastest_refresh(&id, true))
+    }
+
+    #[tauri::command]
+    pub async fn display_reset(id: String) {
+        log::line(Level::Info, "The old refresh rate is back.");
+        native::reset_display(&id);
+    }
+}
+#[cfg(not(windows))]
+mod screen {
+    #[tauri::command]
+    pub async fn displays() -> Vec<()> {
+        Vec::new()
+    }
+    #[tauri::command]
+    pub async fn display_try(_id: String) -> Result<(), String> {
+        Err("Only on Windows.".into())
+    }
+    #[tauri::command]
+    pub async fn display_keep(_id: String) -> Result<(), String> {
+        Err("Only on Windows.".into())
+    }
+    #[tauri::command]
+    pub async fn display_reset(_id: String) {}
+}
+
 fn make_engine() -> Result<Eng, Vec<String>> {
     let catalogue = Catalogue::embedded()?;
     #[cfg(windows)]
@@ -455,6 +499,13 @@ fn main() {
     log::line(Level::Info, format!("Astral {} started. Administrator: {}.", env!("CARGO_PKG_VERSION"), if is_admin() { "yes" } else { "no" }));
 
     tauri::Builder::default()
+        // Must be first. Two Astrals at once would overwrite each other's undo history, so a second start shows the first window.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         // Remembers where the window was and how big. Never full screen: the app should not surprise anyone at the next start.
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED).build())
         .setup(|app| {
@@ -497,7 +548,11 @@ fn main() {
             console_lines,
             console_clear,
             repair_scan,
-            repair_fix
+            repair_fix,
+            screen::displays,
+            screen::display_try,
+            screen::display_keep,
+            screen::display_reset
         ])
         .run(tauri::generate_context!())
         .expect("error while running Astral Windows Tool");

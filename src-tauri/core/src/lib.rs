@@ -20,6 +20,8 @@ pub mod tweaks;
 pub mod types;
 
 #[cfg(windows)]
+pub mod native;
+#[cfg(windows)]
 pub mod real;
 
 pub use engine::{Engine, Listing, OptionInfo, RestoreOutcome, TweakInfo};

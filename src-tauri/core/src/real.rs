@@ -243,15 +243,52 @@ pub struct WinShell;
 
 impl Shell for WinShell {
     fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String> {
-        let out = Command::new(program)
+        let path = crate::native::system_program(program).ok_or_else(|| format!("{program} was not found on this PC."))?;
+        let out = Command::new(path)
             .args(args)
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|e| format!("Cannot run {program}: {e}"))?;
         Ok(ShellOutput {
             ok: out.status.success(),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            stdout: crate::native::decode_output(&out.stdout),
+            stderr: crate::native::decode_output(&out.stderr),
         })
+    }
+
+    fn service_start_type(&self, name: &str, start: u32) -> Result<(), String> {
+        crate::native::service_start_type(name, start)
+    }
+
+    fn settings_changed(&self, keys: &[String]) {
+        use crate::native;
+        let keys: Vec<String> = keys.iter().map(|k| k.to_lowercase()).collect();
+        let has = |part: &str| keys.iter().any(|k| k.contains(part));
+        let number = |key: &str, name: &str| match WinRegistry.read(Hive::Hkcu, key, name) {
+            Ok(Some(RawVal::Str(t))) => t.trim().parse::<u32>().ok(),
+            _ => None,
+        };
+        if has("control panel\\mouse") {
+            const MOUSE: &str = "Control Panel\\Mouse";
+            if let (Some(a), Some(b), Some(s)) = (number(MOUSE, "MouseThreshold1"), number(MOUSE, "MouseThreshold2"), number(MOUSE, "MouseSpeed")) {
+                native::use_mouse([a as i32, b as i32, s as i32]);
+            }
+            native::use_hover_delay(number(MOUSE, "MouseHoverTime").unwrap_or(400));
+        }
+        if has("control panel\\desktop") {
+            native::use_menu_delay(number("Control Panel\\Desktop", "MenuShowDelay").unwrap_or(400));
+        }
+        let mut topics = Vec::new();
+        if has("themes\\personalize") {
+            topics.push("ImmersiveColorSet");
+        }
+        if has("explorer\\advanced") || has("currentversion\\search") {
+            topics.push("TraySettings");
+        }
+        if has("\\policies\\") {
+            topics.push("Policy");
+        }
+        // Every window is asked in turn, so this must not hold Astral up.
+        std::thread::spawn(move || topics.into_iter().for_each(native::broadcast));
     }
 }

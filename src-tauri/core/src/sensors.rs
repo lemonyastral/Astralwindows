@@ -40,6 +40,8 @@ pub struct HardwareInfo {
     pub cpu: CpuStatic,
     pub ram: RamStatic,
     pub gpus: Vec<String>,
+    /// Whether Memory Integrity runs right now, not just what the setting says.
+    pub memory_integrity: Option<bool>,
 }
 
 fn na(s: &str) -> Option<f32> {
@@ -203,13 +205,14 @@ pub fn parse_hardware_info(text: &str) -> Option<HardwareInfo> {
         modules: mods.len() as u32,
     };
     let gpus = items(&v["gpu"]).iter().filter_map(|g| g["Name"].as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect();
-    Some(HardwareInfo { cpu: cpu.unwrap_or_default(), ram, gpus })
+    Some(HardwareInfo { cpu: cpu.unwrap_or_default(), ram, gpus, memory_integrity: v["hvci"].as_bool() })
 }
 
 pub const INFO_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
 $o = @{ cpu = @(Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed); \
 ram = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType); \
 gpu = @(Get-CimInstance Win32_VideoController | Select-Object Name) }; \
+$g = Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard -ClassName Win32_DeviceGuard; if ($g) { $o.hvci = @($g.SecurityServicesRunning) -contains 2 }; \
 ConvertTo-Json -Compress -Depth 4 -InputObject $o; exit 0";
 
 pub fn read_hardware_info(sh: &dyn Shell) -> Option<HardwareInfo> {

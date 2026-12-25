@@ -4,6 +4,7 @@ import Icon from "../components/Icon";
 import type { Page } from "../components/Sidebar";
 import Toggle from "../components/Toggle";
 import Stage from "../components/Stage";
+import FpsChecks from "../components/FpsChecks";
 import HardwareCards from "../components/HardwareCards";
 import type { AppInfo, HardwareInfo, LiveHardware, Stats, TweakInfo } from "../lib/types";
 
@@ -26,6 +27,8 @@ interface Props {
   onNavigate: (p: Page) => void;
   onRecommended: () => void;
   onToggle: (id: string, enabled: boolean) => Promise<void>;
+  onShowTweak: (title: string) => void;
+  onError: (text: string) => void;
 }
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.55, delay: 0.06 * i, ease: "easeOut" as const } });
@@ -37,7 +40,7 @@ function timeLabel(t: number) {
   return d.toDateString() === today.toDateString() ? `Today, ${hm}` : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${hm}`;
 }
 
-export default function Dashboard({ info, tweaks, game, onGame, stats, history, live, hw, onRestorePoint, activity, onNavigate, onRecommended, onToggle }: Props) {
+export default function Dashboard({ info, tweaks, game, onGame, stats, history, live, hw, onRestorePoint, activity, onNavigate, onRecommended, onToggle, onShowTweak, onError }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const impl = tweaks.filter((t) => t.implemented);
   const on = impl.filter((t) => t.applied).length;
@@ -65,9 +68,12 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
           {game ? "Stop" : "Start"}
         </motion.button>
         {!info.is_admin && <span className="text-[.8125rem] text-amber">Run as administrator to make changes</span>}
+        {info.other_user && <span className="max-w-[24rem] text-[.8125rem] text-amber">Astral runs as another account than {info.other_user}. Personal settings would end up on the wrong one. Sign in as an administrator instead.</span>}
       </Stage>
 
       <HardwareCards latency={stats?.latency_ms ?? null} stats={stats} live={live} hw={hw} history={history} />
+
+      <FpsChecks hw={hw} tweaks={tweaks} onToggle={onToggle} onShow={onShowTweak} onError={onError} />
 
       <div className="flex flex-wrap items-start gap-4">
         <motion.section {...rise(5)} className="card min-w-[26.25rem] flex-[3_1_26.25rem] px-5 py-4">

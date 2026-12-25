@@ -1,4 +1,4 @@
-import type { Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
+import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
@@ -33,6 +33,8 @@ function sayTweak(id: string, on: boolean, option?: string) {
   t.services?.forEach((s) => say("command", `sc ${on ? "stop" : "start"} ${s.name}`));
   say("ok", "Done");
 }
+let demoDisplay: Display = { id: "demo", name: "Example monitor", width: 2560, height: 1440, hz: 60, max_hz: 165 };
+let demoTrial = false;
 let demoFindings: Finding[] = [
   { id: "input-buffer", title: "Mouse and keyboard buffer is too small", why: "It can drop mouse movement and key presses, and gives no lower delay.", details: ["MouseDataQueueSize is 30, normally 100"] },
 ];
@@ -56,7 +58,7 @@ const demoJunk: JunkItem[] = [
   { id: "thumbnail-cache", title: "Thumbnail cache", sub: "Picture previews, rebuilt when needed", group: "Windows", files: 6, bytes: 96_000_000 },
   { id: "update-cache", title: "Windows Update downloads", sub: "Already installed update files", group: "Windows", files: 88, bytes: 3_200_000_000 },
   { id: "recycle-bin", title: "Recycle Bin", sub: "Deleted files waiting to be removed for good", group: "Windows", files: 41, bytes: 720_000_000 },
-  { id: "shader-cache", title: "Graphics shader caches", sub: "DirectX, NVIDIA and AMD caches, rebuilt by your games", group: "Gaming", files: 904, bytes: 1_100_000_000 },
+  { id: "shader-cache", title: "Graphics shader caches", sub: "Only for graphics bugs. Games stutter until they have rebuilt it", group: "Gaming", files: 904, bytes: 1_100_000_000 },
   { id: "chrome-cache", title: "Google Chrome cache", sub: "Cached pages and images. Passwords and history are kept", group: "Browsers", files: 5120, bytes: 940_000_000 },
   { id: "edge-cache", title: "Microsoft Edge cache", sub: "Cached pages and images. Passwords and history are kept", group: "Browsers", files: 0, bytes: 0 },
 ];
@@ -98,7 +100,7 @@ export const api = {
   },
   async appInfo(): Promise<AppInfo> {
     if (inTauri) return call("app_info");
-    return { version: "0.1.0", is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json" };
+    return { version: "0.1.0", is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json", other_user: null };
   },
   async listTweaks(): Promise<Listing> {
     if (inTauri) return call("list_tweaks");
@@ -164,7 +166,7 @@ export const api = {
   },
   async hardwareInfo(): Promise<HardwareInfo | null> {
     if (inTauri) return call("hardware_info");
-    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"] };
+    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"], memory_integrity: true };
   },
   async liveHardware(): Promise<LiveHardware> {
     if (inTauri) return call("live_hardware");
@@ -269,6 +271,23 @@ export const api = {
   },
   async consoleClear(): Promise<void> {
     if (inTauri) return call("console_clear");
+  },
+  async displays(): Promise<Display[]> {
+    if (inTauri) return call("displays");
+    return [{ ...demoDisplay, hz: demoTrial ? demoDisplay.max_hz : demoDisplay.hz }];
+  },
+  /** Uses the fastest refresh rate until `displayKeep` or `displayReset`. */
+  async displayTry(id: string): Promise<void> {
+    if (inTauri) return call("display_try", { id });
+    demoTrial = true;
+  },
+  async displayKeep(id: string): Promise<void> {
+    if (inTauri) return call("display_keep", { id });
+    demoDisplay = { ...demoDisplay, hz: demoDisplay.max_hz };
+  },
+  async displayReset(id: string): Promise<void> {
+    if (inTauri) return call("display_reset", { id });
+    demoTrial = false;
   },
   async repairScan(): Promise<Finding[]> {
     if (inTauri) return call("repair_scan");

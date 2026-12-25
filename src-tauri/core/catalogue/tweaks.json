@@ -370,7 +370,6 @@
       "sub": "How long Windows waits before opening a menu",
       "category": "Performance",
       "kind": "choice",
-      "requires": "signout",
       "tags": ["menu", "speed", "responsiveness"],
       "options": [
         { "id": "default", "label": "Default", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "400" }, "default": { "sz": "400" } }] },
@@ -384,7 +383,6 @@
       "sub": "How long the mouse must rest before tips and previews show",
       "category": "Performance",
       "kind": "choice",
-      "requires": "signout",
       "tags": ["mouse", "tooltip", "speed"],
       "options": [
         { "id": "default", "label": "Default", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseHoverTime", "value": { "sz": "400" }, "default": { "sz": "400" } }] },
@@ -558,7 +556,6 @@
       "sub": "Raw, consistent aim",
       "category": "Gaming",
       "kind": "registry",
-      "requires": "signout",
       "tags": ["mouse", "aim", "pointer precision"],
       "ops": [
         { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseSpeed", "value": { "sz": "0" }, "default": { "sz": "1" } },
@@ -573,6 +570,18 @@
       "category": "Gaming",
       "kind": "planned",
       "tags": ["cpu", "priority"]
+    },
+    {
+      "id": "windowed-games",
+      "title": "Faster windowed games",
+      "sub": "Lower delay in borderless and windowed DirectX 10 and 11 games",
+      "category": "Gaming",
+      "kind": "registry",
+      "note": "Restart the game to use it. Games in exclusive full screen or DirectX 12 are not affected.",
+      "tags": ["latency", "borderless", "flip model", "input lag"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\DirectX\\UserGpuPreferences", "name": "DirectXUserGlobalSettings", "part": "SwapEffectUpgradeEnable", "value": { "sz": "1" } }
+      ]
     },
     {
       "id": "gpu-scheduling",

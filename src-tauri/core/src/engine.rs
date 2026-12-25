@@ -239,9 +239,47 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         Ok(Listing { categories: self.cat.categories.clone(), tweaks })
     }
 
+    /// Reads a value, or one part of a `Name=value;` list.
+    fn read_part(&self, hive: Hive, key: &str, name: &str, part: Option<&str>) -> Result<Option<RawVal>, String> {
+        let whole = self.reg.read(hive, key, name)?;
+        Ok(match (part, whole) {
+            (None, v) => v,
+            (Some(p), Some(RawVal::Str(t) | RawVal::ExpandStr(t))) => RegOp::part_of(&t, p).map(RawVal::Str),
+            (Some(_), _) => None,
+        })
+    }
+
+    /// Writes a value or one part of a list, or removes it when `value` is `None`.
+    fn write_part(&mut self, hive: Hive, key: &str, name: &str, part: Option<&str>, value: Option<&RawVal>) -> Result<(), String> {
+        let Some(p) = part else {
+            return match value {
+                Some(v) => self.reg.write(hive, key, name, v),
+                None => self.reg.delete(hive, key, name),
+            };
+        };
+        let list = match self.reg.read(hive, key, name)? {
+            Some(RawVal::Str(t) | RawVal::ExpandStr(t)) => t,
+            _ => String::new(),
+        };
+        let text = match value {
+            Some(RawVal::Str(t)) => Some(t.as_str()),
+            _ => None,
+        };
+        let new = RegOp::with_part(&list, p, text);
+        if new.is_empty() {
+            self.reg.delete(hive, key, name)
+        } else {
+            self.reg.write(hive, key, name, &RawVal::Str(new))
+        }
+    }
+
+    fn read_op(&self, op: &RegOp) -> Result<Option<RawVal>, String> {
+        self.read_part(op.hive, &op.key, &op.name, op.part.as_deref())
+    }
+
     /// What the registry holds for an op, or Windows' default when the value is absent.
     fn effective(&self, op: &RegOp) -> Option<RawVal> {
-        match self.reg.read(op.hive, &op.key, &op.name) {
+        match self.read_op(op) {
             Ok(Some(v)) => Some(v),
             Ok(None) => op.default.clone(),
             Err(_) => None,
@@ -324,6 +362,19 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     pub fn set(&mut self, id: &str, enabled: bool) -> Result<(), String> {
         let t = self.def(id)?;
+        self.set_inner(&t, enabled)?;
+        self.announce(&self.ops_of(&t));
+        Ok(())
+    }
+
+    fn announce(&self, ops: &[RegOp]) {
+        let keys: Vec<String> = ops.iter().map(|o| o.key.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+        if !keys.is_empty() {
+            self.sh.settings_changed(&keys);
+        }
+    }
+
+    fn set_inner(&mut self, t: &TweakDef, enabled: bool) -> Result<(), String> {
         if let Some(why) = self.unsupported(&t, self.task_states().as_ref()) {
             return Err(format!("\"{}\" is not available on this PC. {why}", t.title));
         }
@@ -356,22 +407,29 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let chosen = options.iter().find(|o| o.id == option).ok_or_else(|| format!("\"{}\" has no option \"{option}\".", t.title))?;
         let is_baseline = chosen.ops.iter().all(|op| op.default.as_ref() == Some(&op.value));
         if is_baseline {
-            self.revert_tweak(&t)
+            self.revert_tweak(&t)?;
         } else {
             let ops = chosen.ops.clone();
-            self.apply_ops(&t, &ops)
+            self.apply_ops(&t, &ops)?;
         }
+        self.announce(&self.ops_of(&t));
+        Ok(())
     }
 
-    /// Captures the original values of every target the tweak can touch, once.
+    /// Captures the original values of every target the tweak can touch, once per target.
+    /// A newer Astral can give a tweak more targets, so ones that were not saved before are added.
     fn capture(&mut self, t: &TweakDef, j: &mut Journal) -> Result<(), String> {
-        if j.tweaks.contains_key(&t.id) {
-            return Ok(());
-        }
-        let mut saved = Vec::new();
+        let mut saved = j.tweaks.get(&t.id).cloned().unwrap_or_default();
+        let before = saved.len();
         for op in self.ops_of(t) {
-            let prev = self.reg.read(op.hive, &op.key, &op.name)?;
-            saved.push(Saved { hive: op.hive, key: op.key.clone(), name: op.name.clone(), prev });
+            if saved.iter().any(|s| s.hive == op.hive && s.key.eq_ignore_ascii_case(&op.key) && s.name.eq_ignore_ascii_case(&op.name) && s.part == op.part) {
+                continue;
+            }
+            let prev = self.read_op(&op)?;
+            saved.push(Saved { hive: op.hive, key: op.key.clone(), name: op.name.clone(), prev, part: op.part.clone() });
+        }
+        if before > 0 && saved.len() == before {
+            return Ok(());
         }
         j.tweaks.insert(t.id.clone(), saved);
         // Journal first, registry second: a crash in between can never lose the originals.
@@ -387,7 +445,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             self.restore_one(s)?;
         }
         for op in ops {
-            if let Err(e) = self.reg.write(op.hive, &op.key, &op.name, &op.value) {
+            if let Err(e) = self.write_part(op.hive, &op.key, &op.name, op.part.as_deref(), Some(&op.value)) {
                 for s in &saved {
                     let _ = self.restore_one(s);
                 }
@@ -397,7 +455,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             }
         }
         // Windows can accept a value and quietly put the old one back. Never call that done.
-        if let Some(op) = ops.iter().find(|op| !matches!(self.reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if v == op.value)) {
+        if let Some(op) = ops.iter().find(|op| !matches!(self.read_op(op), Ok(Some(v)) if v == op.value)) {
             for s in &saved {
                 let _ = self.restore_one(s);
             }
@@ -407,6 +465,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
         // A disabled service keeps running until it is stopped. Failing to stop it is not an error: it stops at the next restart.
         for op in ops {
+            if let (Some(svc), RawVal::Dword(start)) = (service_of(op.hive, &op.key, &op.name), &op.value) {
+                let _ = self.sh.service_start_type(&svc, *start);
+            }
             if let (Some(svc), RawVal::Dword(4)) = (service_of(op.hive, &op.key, &op.name), &op.value) {
                 let _ = self.sh.run("sc", &["stop", &svc]);
             }
@@ -417,6 +478,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     /// Restores a value and, for a service that goes back to automatic, starts it again.
     fn restore_and_start(&mut self, s: &Saved) -> Result<(), String> {
         self.restore_one(s)?;
+        if let (Some(svc), Some(RawVal::Dword(start))) = (service_of(s.hive, &s.key, &s.name), &s.prev) {
+            let _ = self.sh.service_start_type(&svc, *start);
+        }
         if let (Some(svc), Some(RawVal::Dword(2))) = (service_of(s.hive, &s.key, &s.name), &s.prev) {
             let _ = self.sh.run("sc", &["start", &svc]);
         }
@@ -425,9 +489,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     fn restore_one(&mut self, s: &Saved) -> Result<(), String> {
         match &s.prev {
-            Some(v) => self.reg.write(s.hive, &s.key, &s.name, v),
+            Some(v) => self.write_part(s.hive, &s.key, &s.name, s.part.as_deref(), Some(v)),
             None => {
-                self.reg.delete(s.hive, &s.key, &s.name)?;
+                self.write_part(s.hive, &s.key, &s.name, s.part.as_deref(), None)?;
                 self.drop_empty_class(s);
                 Ok(())
             }
@@ -464,12 +528,15 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     pub fn repair_fix(&mut self, ids: &[String]) -> Result<Vec<crate::repair::Finding>, String> {
         for id in ids {
             let wrong = crate::repair::wrong_values(&self.reg, id);
+            if wrong.is_empty() {
+                continue;
+            }
             let slot = format!("repair:{id}");
             let mut j = self.load()?;
             let saved = j.tweaks.entry(slot).or_default();
             for (hive, key, name, _) in &wrong {
                 if !saved.iter().any(|s| s.hive == *hive && s.key == *key && s.name == *name) {
-                    saved.push(Saved { hive: *hive, key: key.clone(), name: name.clone(), prev: self.reg.read(*hive, key, name)? });
+                    saved.push(Saved { hive: *hive, key: key.clone(), name: name.clone(), prev: self.reg.read(*hive, key, name)?, part: None });
                 }
             }
             self.save(&j)?;
@@ -477,6 +544,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 match normal {
                     Some(v) => self.reg.write(*hive, key, name, v)?,
                     None => self.reg.delete(*hive, key, name)?,
+                }
+                if let (Some(svc), Some(RawVal::Dword(start))) = (service_of(*hive, key, name), normal) {
+                    let _ = self.sh.service_start_type(&svc, *start);
                 }
             }
         }
@@ -500,13 +570,13 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             // Touch only what differs from the default. A missing value already means "default",
             // and writing it would hide the fact that the value did not exist before.
             for op in self.ops_of(t) {
-                let now = self.reg.read(op.hive, &op.key, &op.name)?;
+                let now = self.read_op(&op)?;
                 if now.clone().or_else(|| op.default.clone()) == op.default {
                     continue;
                 }
-                match &op.default {
-                    Some(d) => self.reg.write(op.hive, &op.key, &op.name, d)?,
-                    None => self.reg.delete(op.hive, &op.key, &op.name)?,
+                self.write_part(op.hive, &op.key, &op.name, op.part.as_deref(), op.default.as_ref())?;
+                if let (Some(svc), Some(RawVal::Dword(start))) = (service_of(op.hive, &op.key, &op.name), &op.default) {
+                    let _ = self.sh.service_start_type(&svc, *start);
                 }
             }
             Ok(())
@@ -568,7 +638,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if !j.startup.contains_key(id) {
             let mut saved = Vec::new();
             for (h, k, n) in &item.targets {
-                saved.push(Saved { hive: *h, key: k.clone(), name: n.clone(), prev: self.reg.read(*h, k, n)? });
+                saved.push(Saved { hive: *h, key: k.clone(), name: n.clone(), prev: self.reg.read(*h, k, n)?, part: None });
             }
             j.startup.insert(id.to_string(), saved);
             self.save(&j)?;
@@ -738,8 +808,13 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     fn apply_power(&mut self) -> Result<(), String> {
         let mut j = self.load()?;
-        if j.power.is_some() {
-            return Ok(());
+        if let Some(p) = &j.power {
+            // Astral's plan exists, but someone may have picked another one since.
+            if self.active_scheme()? == p.activated || self.sh.run("powercfg", &["/setactive", &p.activated])?.ok {
+                return Ok(());
+            }
+            // The plan itself is gone: forget it and make a new one.
+            j.power = None;
         }
         let previous = self.active_scheme()?;
         let (activated, created) = {
@@ -885,6 +960,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let _ = self.game_mode_stop();
         let mut j = self.load()?;
         let ids: Vec<String> = j.tweaks.keys().cloned().collect();
+        let keys: Vec<String> = j.tweaks.values().flatten().map(|s| s.key.clone()).collect::<BTreeSet<_>>().into_iter().collect();
         for id in ids {
             let saved = j.tweaks.get(&id).cloned().unwrap_or_default();
             for s in &saved {
@@ -893,6 +969,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             j.tweaks.remove(&id);
             self.save(&j)?;
             undone.push(id);
+        }
+        if !keys.is_empty() {
+            self.sh.settings_changed(&keys);
         }
         let dns_ids: Vec<String> = j.dns.keys().cloned().collect();
         for guid in dns_ids {
@@ -1642,5 +1721,47 @@ mod tests {
         r.eng.revert_all().unwrap();
         assert_eq!(r.store.borrow().get(&mouse), Some(&RawVal::Dword(30)));
         assert_eq!(r.store.borrow().get(&end), Some(&RawVal::Str("1000".into())));
+    }
+
+    #[test]
+    fn a_tweak_that_grew_still_undoes_everything() {
+        // An older Astral saved only one of the values this tweak has today.
+        let mut r = rig("grew", true, None);
+        let Action::Registry(ops) = Catalogue::embedded().unwrap().find("telemetry").unwrap().action.clone() else { unreachable!() };
+        let mut j = Journal::default();
+        j.tweaks.insert("telemetry".into(), vec![Saved { hive: ops[0].hive, key: ops[0].key.clone(), name: ops[0].name.clone(), prev: None, part: None }]);
+        j.save(&r.eng.journal_path).unwrap();
+        r.eng.set("telemetry", true).unwrap();
+        assert!(info(&r, "telemetry").applied);
+        r.eng.revert_all().unwrap();
+        assert!(r.store.borrow().is_empty(), "left behind: {:?}", r.store.borrow());
+    }
+
+    #[test]
+    fn choosing_another_power_plan_by_hand_does_not_break_the_switch() {
+        let mut r = rig("plan-changed", true, None);
+        r.eng.set("ultimate-power-plan", true).unwrap();
+        *r.active.borrow_mut() = BALANCED.to_string();
+        assert!(!info(&r, "ultimate-power-plan").applied);
+        r.eng.set("ultimate-power-plan", true).unwrap();
+        assert!(info(&r, "ultimate-power-plan").applied);
+        r.eng.set("ultimate-power-plan", false).unwrap();
+        assert_eq!(*r.active.borrow(), BALANCED);
+    }
+
+    #[test]
+    fn only_its_own_part_of_a_list_is_changed() {
+        assert_eq!(RegOp::with_part("", "A", Some("1")), "A=1;");
+        assert_eq!(RegOp::with_part("VRROptimizeEnable=0;A=0;", "a", Some("1")), "VRROptimizeEnable=0;a=1;");
+        assert_eq!(RegOp::with_part("A=1;B=2;", "A", None), "B=2;");
+        let mut r = rig("part", true, None);
+        let key = k(Hive::Hkcu, "Software\\Microsoft\\DirectX\\UserGpuPreferences", "DirectXUserGlobalSettings");
+        r.store.borrow_mut().insert(key.clone(), RawVal::Str("VRROptimizeEnable=1;".into()));
+        r.eng.set("windowed-games", true).unwrap();
+        assert_eq!(r.store.borrow().get(&key), Some(&RawVal::Str("VRROptimizeEnable=1;SwapEffectUpgradeEnable=1;".into())));
+        // Changed by the user in between: undo must not touch it.
+        r.store.borrow_mut().insert(key.clone(), RawVal::Str("VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;".into()));
+        r.eng.set("windowed-games", false).unwrap();
+        assert_eq!(r.store.borrow().get(&key), Some(&RawVal::Str("VRROptimizeEnable=0;".into())));
     }
 }

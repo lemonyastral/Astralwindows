@@ -12,6 +12,9 @@ interface Props {
   log: (text: string) => void;
 }
 
+/** Never ticked from the start: deleted files are gone for good, and games stutter until the shader cache is rebuilt. */
+const OPT_IN = ["recycle-bin", "shader-cache"];
+
 type Tab = "junk" | "registry";
 
 const CHECK_TITLE: Record<string, { title: string; sub: string }> = {
@@ -59,7 +62,7 @@ function Junk({ say, log, tabs }: Props & { tabs: React.ReactNode }) {
       const found = await api.scanJunk();
       setItems(found);
       // Everything with something in it is ticked, except the Recycle Bin: people often want those files back.
-      setSel(Object.fromEntries(found.map((i) => [i.id, i.bytes > 0 && i.id !== "recycle-bin"])));
+      setSel(Object.fromEntries(found.map((i) => [i.id, i.bytes > 0 && !OPT_IN.includes(i.id)])));
     } catch (e) {
       say({ kind: "error", text: (e as Error).message });
     } finally {

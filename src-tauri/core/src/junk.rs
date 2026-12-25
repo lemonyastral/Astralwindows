@@ -66,7 +66,7 @@ pub const CATEGORIES: &[Category] = &[
     Category {
         id: "shader-cache",
         title: "Graphics shader caches",
-        sub: "DirectX, NVIDIA and AMD caches, rebuilt by your games",
+        sub: "Only for graphics bugs. Games stutter until they have rebuilt it",
         group: "Gaming",
         kind: Kind::Folders(&[t("%LOCALAPPDATA%\\D3DSCache"), t("%LOCALAPPDATA%\\NVIDIA\\DXCache"), t("%LOCALAPPDATA%\\NVIDIA\\GLCache"), t("%LOCALAPPDATA%\\AMD\\DxCache")]),
     },

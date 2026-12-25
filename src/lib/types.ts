@@ -64,6 +64,8 @@ export interface AppInfo {
   is_admin: boolean;
   os: string;
   journal_path: string;
+  /** Who is signed in, when Astral runs as another account. */
+  other_user: string | null;
 }
 
 export interface Stats {
@@ -105,6 +107,18 @@ export interface HardwareInfo {
   cpu: { name: string; cores: number; threads: number; max_mhz: number };
   ram: { kind: string; speed_mts: number | null; modules: number };
   gpus: string[];
+  /** Whether Memory Integrity runs right now. */
+  memory_integrity: boolean | null;
+}
+
+export interface Display {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  hz: number;
+  /** The highest refresh rate at this resolution. */
+  max_hz: number;
 }
 
 export interface JunkItem {

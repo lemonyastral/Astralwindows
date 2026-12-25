@@ -81,4 +81,13 @@ pub struct ShellOutput {
 
 pub trait Shell {
     fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String>;
+
+    /// Tells the running service manager about a new start type (2 automatic, 3 manual, 4 disabled).
+    /// It only reads the registry when Windows starts, so without this a service that was just disabled can still be started.
+    fn service_start_type(&self, _name: &str, _start: u32) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Makes running programs notice changed settings now instead of at the next sign-in. `keys` are the registry keys that changed.
+    fn settings_changed(&self, _keys: &[String]) {}
 }
