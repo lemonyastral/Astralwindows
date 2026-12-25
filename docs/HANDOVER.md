@@ -188,3 +188,9 @@ Open items:
 2. Offered, not yet answered: fix item 1, build or remove the "Coming soon" tweaks, publish a GitHub release for direct download.
 3. The user should test the app on their own Windows 11 PC.
 4. The pack is imported. Next: real measurements.
+
+### Game benchmark (branch `feat/game-benchmark`, built on `feat/import-pack`)
+- `gamebench/` is its own program, `astral-city.exe` (Rust, wgpu 31, DirectX 12 first, Vulkan as spare). See `gamebench/README.md`. The first street is done: rain, neon, traffic, a shootout, an explosion, real ray tracing, a mode without it, 3 runs with average, 1% low and 0.1% low.
+- CI job "Game benchmark" draws a picture with DirectX 12 and runs a short measurement in a window, both on Windows' software renderer. Pictures and `result.json` land on branch `ci-gamebench`.
+- Not tested on a real graphics card yet: speed, 8K materials (about 4.3 GB of graphics memory) and drivers.
+- Next: the user's test, then the whole city, the separate Processor / Graphics / Memory / Everything parts, and a start button plus before/after on the Benchmark page (`stats::compare` already answers "no certain difference").
