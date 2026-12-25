@@ -628,10 +628,10 @@ impl Scene {
                 if age < 0.045 {
                     let f = 1.0 - age / 0.045;
                     kick = kick.max(f);
-                    let hot = Vec4::new(30.0, 17.0, 6.0, 0.0) * f;
+                    let hot = Vec4::new(16.0, 9.0, 3.2, 0.0) * f;
                     m.bits.push(Bit { pos: gun + dir * 0.1, size: 0.42, dir, kind: 3, color: hot, seed: rnd(id, 3), turn: 0.0, pad: [0.0; 2] });
                     m.bits.push(Bit { pos: gun + dir * 0.3, size: 0.2, dir, kind: 3, color: hot, seed: rnd(id, 4), turn: 0.0, pad: [0.0; 2] });
-                    m.lights.push(Light { pos: gun + dir * 0.3, radius: 15.0, color: Vec3::new(1.0, 0.62, 0.28) * 75.0 * f, kind: 0, dir: Vec3::Y, cone: 0.0 });
+                    m.lights.push(Light { pos: gun + dir * 0.3, radius: 15.0, color: Vec3::new(1.0, 0.62, 0.28) * 26.0 * f, kind: 0, dir: Vec3::Y, cone: 0.0 });
                 }
                 // The bullet flies until it hits a car or the road.
                 let reach = 15.0 + 3.0 * rnd(id, 5);

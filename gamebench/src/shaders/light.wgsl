@@ -87,7 +87,7 @@ struct Out { @location(0) direct: vec4f, @location(1) bounce: vec4f, @location(2
         let len = length(to);
         if (!occluded(start, to / len, len - 0.25)) { sum += best[k].rgb; }
     }
-    o.direct = vec4f(valid(sum), 1.0);
+    o.direct = vec4f(min(valid(sum), vec3f(60.0)), 1.0);
 
     // One bounce of light from everything around.
     let rays = u32(g.rays);

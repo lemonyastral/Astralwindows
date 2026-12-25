@@ -101,5 +101,5 @@ fn blast(ro: vec3f, rd: vec3f, far: f32, jit: f32) -> vec4f {
     col = mix(col, vec3f(0.017, 0.015, 0.024), haze) + fog;
     let e = blast(g.cam, rd, far, jit);
     col = col * e.a + e.rgb;
-    return vec4f(valid(col), 1.0);
+    return vec4f(min(valid(col), vec3f(60.0)), 1.0);
 }

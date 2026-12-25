@@ -15,12 +15,12 @@ fn open_(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3
 
 @fragment fn steady(v: V) -> @location(0) vec4f {
     let c = vec2i(v.pos.xy); let top = vec2i(g.res) - 1;
-    let now = squash(textureLoad(a, c, 0).rgb);
+    let now = squash(clamp(textureLoad(a, c, 0).rgb, vec3f(0.0), vec3f(80.0)));
     if (g.reset > 0.5) { return vec4f(open_(now), 1.0); }
     var m = vec3f(0.0); var s = vec3f(0.0); var near = c; var nz = 1e9;
     for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
         let q = clamp(c + vec2i(x, y), vec2i(0), top);
-        let k = squash(textureLoad(a, q, 0).rgb);
+        let k = squash(clamp(textureLoad(a, q, 0).rgb, vec3f(0.0), vec3f(80.0)));
         m += k; s += k * k;
         let z = textureLoad(g3, q, 0);
         if (z.w > 0.0 && z.z < nz) { nz = z.z; near = q; }
@@ -36,7 +36,7 @@ fn open_(c: vec3f) -> vec3f { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3
     }
     let uv = v.uv - mv;
     if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(open_(now), 1.0); }
-    let old = clamp(squash(textureSampleLevel(b, clampy, uv, 0.0).rgb), m - s * 1.25, m + s * 1.25);
+    let old = clamp(squash(textureSampleLevel(b, clampy, uv, 0.0).rgb), max(m - s * 1.25, vec3f(0.0)), min(m + s * 1.25, vec3f(0.995)));
     return vec4f(open_(mix(old, now, 0.1)), 1.0);
 }
 
