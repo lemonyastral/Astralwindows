@@ -329,8 +329,7 @@
         { "name": "Fax", "start": "disabled", "default": "manual" },
         { "name": "MapsBroker", "start": "disabled", "default": "automatic" },
         { "name": "RetailDemo", "start": "disabled", "default": "manual" },
-        { "name": "WMPNetworkSvc", "start": "disabled", "default": "manual" },
-        { "name": "TrkWks", "start": "disabled", "default": "automatic" }
+        { "name": "WMPNetworkSvc", "start": "disabled", "default": "manual" }
       ]
     },
     {
