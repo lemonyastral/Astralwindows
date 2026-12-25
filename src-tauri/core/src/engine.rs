@@ -857,7 +857,23 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if self.service_state(name).contains("RUNNING") {
             return true;
         }
-        self.sh.run("sc", &["start", name]).map(|o| o.ok).unwrap_or(false)
+        // `sc start` answers before the service is up, and Windows sometimes stops it again right away. Wait and see, and try again.
+        for _ in 0..3 {
+            if !self.sh.run("sc", &["start", name]).map(|o| o.ok).unwrap_or(false) {
+                return false;
+            }
+            for _ in 0..20 {
+                if !self.service_state(name).contains("START_PENDING") {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            if !self.service_state(name).contains("STOPPED") {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        false
     }
 
     // ---------- undo everything ----------
