@@ -481,6 +481,12 @@ impl App {
         let mut finished = None;
         if let Stage::Bench(run, rounds) = &mut self.stage {
             let g = self.live.as_mut().and_then(|l| l.gpu.as_mut());
+            // The processor and memory tests start from rest: nothing may still be drawing while they measure.
+            if matches!(run.test(), Test::Cpu | Test::Memory) {
+                if let Some(g) = &g {
+                    g.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+                }
+            }
             match run.tick(self.system.available_memory()) {
                 Next::Go => {}
                 Next::Cut => {
