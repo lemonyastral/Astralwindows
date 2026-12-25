@@ -1,7 +1,7 @@
 import type { Settings } from "./types";
 
 const KEY = "astral.settings";
-export const DEFAULT_SETTINGS: Settings = { restorePointFirst: true, showAdvanced: true, reduceMotion: false, gamePowerPlan: true, gamePauseServices: true };
+export const DEFAULT_SETTINGS: Settings = { restorePointFirst: true, showAdvanced: true, reduceMotion: false, gamePowerPlan: true, gamePauseServices: true, consoleOpen: false };
 
 export function loadSettings(): Settings {
   try {

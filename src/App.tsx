@@ -2,13 +2,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Space, { type Sequence } from "./components/Space";
 import { centerOf, core, corePoint, spark } from "./lib/core3d";
+import Console from "./components/Console";
 import CommandPalette, { type Command } from "./components/CommandPalette";
 import Icon from "./components/Icon";
 import Sidebar, { type Page } from "./components/Sidebar";
 import Splash from "./components/Splash";
 import { api } from "./lib/api";
 import { loadSettings, saveSettings } from "./lib/settings";
-import type { AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats } from "./lib/types";
+import type { Finding, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
 import Cleaner from "./pages/Cleaner";
@@ -51,12 +52,14 @@ export default function App() {
   const [live, setLive] = useState<LiveHardware | null>(null);
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [activity, setActivity] = useState<Activity[]>(loadActivity);
+  const [findings, setFindings] = useState<Finding[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [palette, setPalette] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
   const [launch, setLaunch] = useState<Sequence>(null);
   const scroller = useRef<HTMLElement>(null);
   const restoreDone = useRef(false);
+  const toggleConsole = useRef(() => {});
 
   // Every page starts at the top. The old page fades out first (0.24 s).
   useEffect(() => {
@@ -94,6 +97,10 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((v) => !v);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        toggleConsole.current();
       }
     };
     const onMove = (e: PointerEvent) => {
@@ -134,6 +141,8 @@ export default function App() {
         setInfo(i);
         setListing(t);
         setGame(g);
+        // Not worth holding the start back for: the Tweaks page shows it when it is there.
+        api.repairScan().then((f) => alive && setFindings(f)).catch(() => {});
         setSplashMsg("Ready");
       } catch (e) {
         if (!alive) return;
@@ -274,6 +283,19 @@ export default function App() {
     saveSettings(s);
   }
 
+  toggleConsole.current = () => changeSettings({ ...settings, consoleOpen: !settings.consoleOpen });
+
+  async function repair(ids: string[]) {
+    try {
+      setFindings(await api.repairFix(ids));
+      setListing(await api.listTweaks());
+      log("Harmful settings repaired");
+      say({ kind: "ok", text: "Windows' own settings are back. Restart the PC to finish." });
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    }
+  }
+
   /** Plays a full-screen sequence around `work`, long enough to be seen even when Windows answers at once. */
   async function withSequence(kind: NonNullable<Sequence>, work: () => Promise<void>) {
     setLaunch(kind);
@@ -302,6 +324,7 @@ export default function App() {
       const undone = await api.revertAll();
       setGame(false);
       setListing(await api.listTweaks());
+      setFindings(await api.repairScan());
       log("Everything undone");
       say({ kind: "ok", text: undone.length ? `Undid ${undone.length} ${undone.length === 1 ? "change" : "changes"}. Windows is back to how it was.` : "Nothing to undo. Windows is already as Astral found it." });
     });
@@ -322,6 +345,7 @@ export default function App() {
   const commands: Command[] = [
     { id: "game", label: game ? "Stop Game Mode" : "Start Game Mode", hint: "Action", icon: "bolt", run: () => void setGameMode(!game) },
     { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
+    { id: "console", label: settings.consoleOpen ? "Close the console" : "Open the console", hint: "Ctrl J", icon: "chevron", run: () => toggleConsole.current() },
     ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Remove apps", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
       ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
     ),
@@ -334,7 +358,8 @@ export default function App() {
 
       {info && (
         <div className="relative flex h-full w-full">
-          <Sidebar changed={tweaks.filter((t) => t.applied).length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
+          <Sidebar changed={tweaks.filter((t) => t.origin === "astral").length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
+          <div className="flex min-w-0 flex-1 flex-col">
           <Space load={stats?.cpu ?? null} temp={live?.cpu_temp_c ?? live?.gpus[0]?.temp_c ?? null} game={game} still={settings.reduceMotion} sequence={launch} steps={launchSteps}>
           <main ref={scroller} className="h-full overflow-x-hidden overflow-y-auto">
             <AnimatePresence mode="wait">
@@ -342,7 +367,7 @@ export default function App() {
                 {page === "dashboard" && (
                   <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} />
                 )}
-                {page === "tweaks" && <Tweaks jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
+                {page === "tweaks" && <Tweaks findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
                 {page === "debloat" && <Debloat say={say} log={log} />}
                 {page === "startup" && <Startup say={say} log={log} />}
@@ -353,6 +378,8 @@ export default function App() {
             </AnimatePresence>
           </main>
           </Space>
+          <Console open={settings.consoleOpen} onToggle={() => toggleConsole.current()} />
+          </div>
         </div>
       )}
 
@@ -364,7 +391,7 @@ export default function App() {
             initial={{ opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed right-6 bottom-6 z-40 flex max-w-[28.75rem] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[1.125rem] py-4 text-[0.8438rem] leading-relaxed shadow-2xl"
+            className="fixed right-6 bottom-12 z-40 flex max-w-[28.75rem] items-start gap-3 rounded-2xl border bg-[rgba(14,15,22,.97)] px-[1.125rem] py-4 text-[0.8438rem] leading-relaxed shadow-2xl"
             style={{ borderColor: notice.kind === "error" ? "rgba(255,194,122,.5)" : "rgba(185,156,248,.35)" }}
           >
             <span className="mt-0.5 shrink-0">

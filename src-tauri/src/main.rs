@@ -3,6 +3,8 @@
 
 use astral_core::bench::{self, BenchResult, Plan};
 use astral_core::debloat::{self, AppItem, Apps, RemoveReport};
+use astral_core::log::{self, Level, Line, LoggedRegistry, LoggedShell};
+use astral_core::repair::Finding;
 use astral_core::junk::{CleanReport, Cleaner, JunkItem};
 use astral_core::network::NetworkInfo;
 use astral_core::startup::StartupItem;
@@ -20,7 +22,7 @@ use tauri::{Manager, State};
 use tauri_plugin_window_state::StateFlags;
 
 #[cfg(windows)]
-type Eng = Engine<astral_core::real::WinRegistry, astral_core::real::WinShell>;
+type Eng = Engine<LoggedRegistry<astral_core::real::ForcedRegistry>, LoggedShell<astral_core::real::WinShell>>;
 
 // Astral only changes Windows. On other systems the commands answer with a clear error,
 // which keeps `npm run tauri dev` usable for interface work.
@@ -47,23 +49,23 @@ mod unsupported {
     }
 }
 #[cfg(not(windows))]
-type Eng = Engine<unsupported::Nope, unsupported::Nope>;
+type Eng = Engine<LoggedRegistry<unsupported::Nope>, LoggedShell<unsupported::Nope>>;
 
 #[cfg(windows)]
-fn new_reg() -> astral_core::real::WinRegistry {
-    astral_core::real::WinRegistry
+fn new_reg() -> LoggedRegistry<astral_core::real::WinRegistry> {
+    LoggedRegistry(astral_core::real::WinRegistry)
 }
 #[cfg(windows)]
-fn new_sh() -> astral_core::real::WinShell {
-    astral_core::real::WinShell
+fn new_sh() -> LoggedShell<astral_core::real::WinShell> {
+    LoggedShell(astral_core::real::WinShell)
 }
 #[cfg(not(windows))]
-fn new_reg() -> unsupported::Nope {
-    unsupported::Nope
+fn new_reg() -> LoggedRegistry<unsupported::Nope> {
+    LoggedRegistry(unsupported::Nope)
 }
 #[cfg(not(windows))]
-fn new_sh() -> unsupported::Nope {
-    unsupported::Nope
+fn new_sh() -> LoggedShell<unsupported::Nope> {
+    LoggedShell(unsupported::Nope)
 }
 
 fn env_var(name: &str) -> Option<String> {
@@ -167,7 +169,8 @@ async fn list_tweaks(state: State<'_, AppState>) -> Result<Listing, String> {
 #[tauri::command]
 async fn set_tweak(state: State<'_, AppState>, id: String, enabled: bool) -> Result<Listing, String> {
     with_engine(&state, |e| {
-        e.set(&id, enabled)?;
+        let title = format!("{}: {}", e.title(&id), if enabled { "turn on" } else { "turn off" });
+        log::scope(&title, || e.set(&id, enabled))?;
         e.list()
     })
 }
@@ -175,14 +178,19 @@ async fn set_tweak(state: State<'_, AppState>, id: String, enabled: bool) -> Res
 #[tauri::command]
 async fn set_choice(state: State<'_, AppState>, id: String, option: String) -> Result<Listing, String> {
     with_engine(&state, |e| {
-        e.set_choice(&id, &option)?;
+        let title = format!("{}: {option}", e.title(&id));
+        log::scope(&title, || e.set_choice(&id, &option))?;
         e.list()
     })
 }
 
 #[tauri::command]
 async fn create_restore_point(state: State<'_, AppState>) -> Result<RestoreOutcome, String> {
-    with_engine(&state, |e| e.create_restore_point())
+    with_engine(&state, |e| log::scope("Create a restore point", || {
+        let r = e.create_restore_point()?;
+        log::line(Level::Info, r.message.clone());
+        Ok(r)
+    }))
 }
 
 #[tauri::command]
@@ -193,18 +201,20 @@ async fn game_mode_status(state: State<'_, AppState>) -> Result<bool, String> {
 #[tauri::command]
 async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, services: bool) -> Result<bool, String> {
     with_engine(&state, |e| {
-        if active {
-            e.game_mode_start_with(power, services)?;
-        } else {
-            e.game_mode_stop()?;
-        }
+        log::scope(if active { "Start Game Mode" } else { "Stop Game Mode" }, || {
+            if active {
+                e.game_mode_start_with(power, services)
+            } else {
+                e.game_mode_stop()
+            }
+        })?;
         e.game_mode_active()
     })
 }
 
 #[tauri::command]
 async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    with_engine(&state, |e| e.revert_all())
+    with_engine(&state, |e| log::scope("Undo everything", || e.revert_all()))
 }
 
 #[tauri::command]
@@ -273,7 +283,12 @@ async fn scan_junk() -> Result<Vec<JunkItem>, String> {
 async fn clean_junk(ids: Vec<String>) -> Result<CleanReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let sh = new_sh();
-        Cleaner::new(&env_var, &sh).clean(&ids)
+        log::scope("Clean junk files", || {
+            log::line(Level::Info, ids.join(", "));
+            let r = Cleaner::new(&env_var, &sh).clean(&ids)?;
+            log::line(Level::Info, format!("Removed {} files, {} MB. {} files are in use and were left.", r.removed_files, r.freed_bytes / 1_048_576, r.skipped_files));
+            Ok(r)
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -290,7 +305,7 @@ async fn scan_registry() -> Result<Vec<RegIssue>, String> {
 
 #[tauri::command]
 async fn clean_registry(ids: Vec<String>) -> Result<RegCleanReport, String> {
-    tauri::async_runtime::spawn_blocking(move || reg_cleaner().clean(&mut new_reg(), &ids)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || log::scope("Clean the registry", || reg_cleaner().clean(&mut new_reg(), &ids))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -300,7 +315,7 @@ async fn registry_backups() -> Result<Vec<BackupInfo>, String> {
 
 #[tauri::command]
 async fn restore_registry(file: String) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || reg_cleaner().restore(&mut new_reg(), &file)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || log::scope("Restore a registry backup", || reg_cleaner().restore(&mut new_reg(), &file))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -310,7 +325,10 @@ async fn startup_list(state: State<'_, AppState>) -> Result<Vec<StartupItem>, St
 
 #[tauri::command]
 async fn startup_set(state: State<'_, AppState>, id: String, enabled: bool) -> Result<Vec<StartupItem>, String> {
-    with_engine(&state, |e| e.startup_set(&env_var, &id, enabled))
+    with_engine(&state, |e| {
+        let title = format!("Startup app {}: {}", id.rsplit('|').next().unwrap_or(&id), if enabled { "turn on" } else { "turn off" });
+        log::scope(&title, || e.startup_set(&env_var, &id, enabled))
+    })
 }
 
 #[tauri::command]
@@ -320,12 +338,12 @@ async fn network_info(state: State<'_, AppState>) -> Result<NetworkInfo, String>
 
 #[tauri::command]
 async fn dns_set(state: State<'_, AppState>, preset: String) -> Result<NetworkInfo, String> {
-    with_engine(&state, |e| e.dns_set(&preset))
+    with_engine(&state, |e| log::scope(&format!("Change DNS: {preset}"), || e.dns_set(&preset)))
 }
 
 #[tauri::command]
 async fn network_repair(state: State<'_, AppState>, id: String) -> Result<String, String> {
-    with_engine(&state, |e| e.network_repair(&id))
+    with_engine(&state, |e| log::scope(&format!("Network repair: {id}"), || e.network_repair(&id)))
 }
 
 fn app_list() -> Result<Apps, String> {
@@ -339,7 +357,12 @@ async fn scan_apps() -> Result<Vec<AppItem>, String> {
 
 #[tauri::command]
 async fn remove_apps(ids: Vec<String>) -> Result<RemoveReport, String> {
-    tauri::async_runtime::spawn_blocking(move || debloat::remove(&app_list()?, &new_sh(), &ids)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || log::scope("Remove apps", || {
+        let r = debloat::remove(&app_list()?, &new_sh(), &ids)?;
+        r.removed.iter().for_each(|a| log::line(Level::Info, format!("Removed {a}")));
+        r.failed.iter().for_each(|a| log::line(Level::Warn, format!("Could not remove {a}")));
+        Ok(r)
+    })).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -374,15 +397,37 @@ async fn clear_benchmarks() -> Result<(), String> {
     bench::clear_history(&bench_path())
 }
 
+/// Everything written to the console after line `after`.
+#[tauri::command]
+fn console_lines(after: u64) -> Vec<Line> {
+    log::since(after)
+}
+
+#[tauri::command]
+fn console_clear() {
+    log::clear();
+}
+
+/// Harmful settings that something else left on this PC.
+#[tauri::command]
+async fn repair_scan(state: State<'_, AppState>) -> Result<Vec<Finding>, String> {
+    with_engine(&state, |e| Ok(e.repair_scan()))
+}
+
+#[tauri::command]
+async fn repair_fix(state: State<'_, AppState>, ids: Vec<String>) -> Result<Vec<Finding>, String> {
+    with_engine(&state, |e| log::scope("Repair settings", || e.repair_fix(&ids)))
+}
+
 fn make_engine() -> Result<Eng, Vec<String>> {
     let catalogue = Catalogue::embedded()?;
     #[cfg(windows)]
     {
-        Ok(Engine::new(astral_core::real::WinRegistry, astral_core::real::WinShell, journal_path(), catalogue))
+        Ok(Engine::new(LoggedRegistry(astral_core::real::ForcedRegistry), new_sh(), journal_path(), catalogue))
     }
     #[cfg(not(windows))]
     {
-        Ok(Engine::new(unsupported::Nope, unsupported::Nope, journal_path(), catalogue))
+        Ok(Engine::new(new_reg(), new_sh(), journal_path(), catalogue))
     }
 }
 
@@ -406,6 +451,8 @@ fn main() {
     let mut sys = System::new();
     sys.refresh_cpu_usage();
     sys.refresh_memory();
+    log::to_file(journal_path().with_file_name("console.log"));
+    log::line(Level::Info, format!("Astral {} started. Administrator: {}.", env!("CARGO_PKG_VERSION"), if is_admin() { "yes" } else { "no" }));
 
     tauri::Builder::default()
         // Remembers where the window was and how big. Never full screen: the app should not surprise anyone at the next start.
@@ -446,7 +493,11 @@ fn main() {
             app_store_url,
             run_benchmark,
             benchmark_history,
-            clear_benchmarks
+            clear_benchmarks,
+            console_lines,
+            console_clear,
+            repair_scan,
+            repair_fix
         ])
         .run(tauri::generate_context!())
         .expect("error while running Astral Windows Tool");

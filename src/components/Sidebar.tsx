@@ -22,7 +22,7 @@ interface Props {
   onUndoAll: () => Promise<void>;
   version: string;
   onSearch: () => void;
-  /** How many things Astral has changed right now. */
+  /** How many things Astral has changed right now, not counting what was on before. */
   changed: number;
 }
 

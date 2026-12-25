@@ -2,7 +2,8 @@
 //! Every test records what Windows looked like first and checks that undo puts it back exactly.
 #![cfg(windows)]
 
-use astral_core::real::{WinRegistry, WinShell};
+use astral_core::log::{self, LoggedRegistry, LoggedShell};
+use astral_core::real::{ForcedRegistry, WinRegistry, WinShell};
 use astral_core::tweaks::{service_ops, Action, Catalogue, RegOp};
 use astral_core::{Engine, Hive, RawVal, Registry};
 use std::path::PathBuf;
@@ -13,8 +14,9 @@ fn journal(name: &str) -> PathBuf {
     p
 }
 
-fn engine(name: &str) -> Engine<WinRegistry, WinShell> {
-    Engine::new(WinRegistry, WinShell, journal(name), Catalogue::embedded().expect("catalogue must be valid"))
+/// The same layers as the app uses.
+fn engine(name: &str) -> Engine<LoggedRegistry<ForcedRegistry>, LoggedShell<WinShell>> {
+    Engine::new(LoggedRegistry(ForcedRegistry), LoggedShell(WinShell), journal(name), Catalogue::embedded().expect("catalogue must be valid"))
 }
 
 fn all_ops(cat: &Catalogue) -> Vec<RegOp> {
@@ -431,4 +433,71 @@ fn benchmark_runs_for_real_and_leaves_no_file_behind() {
     assert!(r.cpu_single > 0.0 && r.disk_write_mbs > 0.0);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Windows refuses to let an administrator write to this service. The change the user picked must go through anyway,
+/// and the key must stay as protected as it was.
+#[test]
+fn protected_keys_can_be_changed_and_stay_protected() {
+    const KEY: &str = "SYSTEM\\CurrentControlSet\\Services\\TrkWks";
+    let Some(before) = WinRegistry.read(Hive::Hklm, KEY, "Start").unwrap() else {
+        println!("TrkWks does not exist here");
+        return;
+    };
+    let plain = WinRegistry.write(Hive::Hklm, KEY, "Start", &before);
+    println!("plain write: {plain:?}");
+    assert!(plain.is_err(), "this test needs a protected key");
+    let other = RawVal::Dword(if before == RawVal::Dword(3) { 2 } else { 3 });
+    log::scope("Protected key", || {
+        ForcedRegistry.write(Hive::Hklm, KEY, "Start", &other)?;
+        assert_eq!(WinRegistry.read(Hive::Hklm, KEY, "Start")?, Some(other.clone()));
+        ForcedRegistry.write(Hive::Hklm, KEY, "AstralTest", &RawVal::Dword(1))?;
+        ForcedRegistry.delete(Hive::Hklm, KEY, "AstralTest")?;
+        assert_eq!(WinRegistry.read(Hive::Hklm, KEY, "AstralTest")?, None);
+        ForcedRegistry.write(Hive::Hklm, KEY, "Start", &before)
+    })
+    .expect("the override must work");
+    assert_eq!(WinRegistry.read(Hive::Hklm, KEY, "Start").unwrap(), Some(before.clone()));
+    assert!(WinRegistry.write(Hive::Hklm, KEY, "Start", &before).is_err(), "the key must still be protected");
+    assert!(log::since(0).iter().any(|l| l.text.contains("Windows protects")));
+}
+
+#[test]
+fn the_console_shows_real_changes_and_repair_works() {
+    let mut eng = engine("console");
+    let from = log::since(0).last().map(|l| l.id).unwrap_or(0);
+    log::scope("Console test", || {
+        eng.set("autoplay", true)?;
+        eng.set("autoplay", false)
+    })
+    .unwrap();
+    let lines: Vec<String> = log::since(from).into_iter().map(|l| l.text).collect();
+    println!("{lines:#?}");
+    assert!(lines.iter().any(|l| l.contains("NoDriveTypeAutoRun") && l.ends_with("-> 255")));
+
+    println!("found on a clean runner: {:?}", eng.repair_scan());
+    const MOUSE: &str = "SYSTEM\\CurrentControlSet\\Services\\mouclass\\Parameters";
+    let before = WinRegistry.read(Hive::Hklm, MOUSE, "MouseDataQueueSize").unwrap();
+    WinRegistry.write(Hive::Hklm, MOUSE, "MouseDataQueueSize", &RawVal::Dword(30)).unwrap();
+    assert!(eng.repair_scan().iter().any(|f| f.id == "input-buffer"));
+    let left = eng.repair_fix(&["input-buffer".to_string()]).unwrap();
+    assert!(!left.iter().any(|f| f.id == "input-buffer"));
+    match before {
+        Some(v) => WinRegistry.write(Hive::Hklm, MOUSE, "MouseDataQueueSize", &v).unwrap(),
+        None => WinRegistry.delete(Hive::Hklm, MOUSE, "MouseDataQueueSize").unwrap(),
+    }
+}
+
+/// An empty key left behind would keep the classic menu on after undo.
+#[test]
+fn classic_menu_undo_leaves_no_keys() {
+    let mut eng = engine("classic-menu");
+    let there = || WinRegistry.list_subkeys(Hive::Hkcu, "Software\\Classes\\CLSID").unwrap().iter().any(|k| k.eq_ignore_ascii_case("{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"));
+    if there() {
+        return;
+    }
+    eng.set("classic-menu", true).unwrap();
+    assert!(there());
+    eng.set("classic-menu", false).unwrap();
+    assert!(!there());
 }

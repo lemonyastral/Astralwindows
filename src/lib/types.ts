@@ -25,6 +25,28 @@ export interface TweakInfo {
   unsupported_reason: string | null;
   /** On for toggles; for choices, set to something other than the default. */
   applied: boolean;
+  /** Who turned it on: Astral, or it was already on before Astral touched it. */
+  origin: "astral" | "already" | null;
+  /** Astral turned it on, but Windows or another program has changed it back. */
+  reset: boolean;
+}
+
+export type LogLevel = "task" | "change" | "command" | "info" | "ok" | "warn" | "error";
+
+/** One line in the console. */
+export interface LogLine {
+  id: number;
+  t: number;
+  level: LogLevel;
+  text: string;
+}
+
+/** A harmful setting something else left on this PC. */
+export interface Finding {
+  id: string;
+  title: string;
+  why: string;
+  details: string[];
 }
 
 export interface Listing {
@@ -57,6 +79,7 @@ export interface Settings {
   reduceMotion: boolean;
   gamePowerPlan: boolean;
   gamePauseServices: boolean;
+  consoleOpen: boolean;
 }
 
 /** One change the user queued on the Tweaks page. */

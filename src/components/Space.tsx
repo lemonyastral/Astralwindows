@@ -74,7 +74,7 @@ export default function Space({ load, temp, game, still, sequence, steps, childr
   }, [sequence, game]);
 
   return (
-    <div ref={box} className="relative min-w-0 flex-1 overflow-hidden" data-flat={flat ? "" : undefined}>
+    <div ref={box} className="relative min-h-0 min-w-0 flex-1 overflow-hidden" data-flat={flat ? "" : undefined}>
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-full w-full" />
       <motion.div className="absolute inset-0" animate={sequence ? { opacity: 0, scale: 0.96 } : { opacity: 1, scale: 1, transitionEnd: { transform: "none" } }} transition={{ duration: 0.4 }} style={{ pointerEvents: sequence ? "none" : undefined }}>
         {children}

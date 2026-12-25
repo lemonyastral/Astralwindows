@@ -40,6 +40,10 @@ pub struct TweakInfo {
     pub unsupported_reason: Option<String>,
     /// On for toggles; for choices, true when set to something other than the default.
     pub applied: bool,
+    /// Who turned it on: "astral", or "already" when Windows had it before Astral touched it.
+    pub origin: Option<String>,
+    /// Astral turned it on, but Windows or another program has changed it back since.
+    pub reset: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -265,6 +269,8 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             implemented: !matches!(t.action, Action::Planned),
             unsupported_reason: None,
             applied: false,
+            origin: None,
+            reset: false,
         };
         if let Some(reason) = self.unsupported(t, tasks) {
             info.implemented = false;
@@ -281,7 +287,11 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             }
             Action::Command(c) => info.applied = self.command_on(c),
             Action::PowerPlan => {
-                info.applied = matches!((&j.power, active), (Some(p), Some(a)) if p.activated == a);
+                info.applied = match (&j.power, active) {
+                    (Some(p), Some(a)) => p.activated == a,
+                    (None, Some(a)) => a == ULTIMATE_TEMPLATE,
+                    _ => false,
+                };
             }
             Action::Choice(options) => {
                 info.kind = "choice".into();
@@ -294,6 +304,18 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 info.applied = info.selected.is_some() && info.selected != info.baseline;
             }
             Action::Planned => info.kind = "planned".into(),
+        }
+        let ours = match &t.action {
+            Action::Tasks(_) => j.tasks.contains_key(&t.id),
+            Action::Command(_) => j.commands.contains_key(&t.id),
+            Action::PowerPlan => j.power.is_some(),
+            _ => j.tweaks.contains_key(&t.id),
+        };
+        if info.applied {
+            info.origin = Some(if ours { "astral" } else { "already" }.into());
+        } else {
+            // Another power plan may simply be chosen by hand, and a choice has no single value to go back to.
+            info.reset = ours && info.implemented && info.kind == "toggle" && !matches!(t.action, Action::PowerPlan);
         }
         info
     }
@@ -374,6 +396,15 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 return Err(format!("Could not change {}: {e}", op.name));
             }
         }
+        // Windows can accept a value and quietly put the old one back. Never call that done.
+        if let Some(op) = ops.iter().find(|op| !matches!(self.reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if v == op.value)) {
+            for s in &saved {
+                let _ = self.restore_one(s);
+            }
+            j.tweaks.remove(&t.id);
+            let _ = self.save(&j);
+            return Err(format!("Windows did not keep the change to {}.", op.name));
+        }
         // A disabled service keeps running until it is stopped. Failing to stop it is not an error: it stops at the next restart.
         for op in ops {
             if let (Some(svc), RawVal::Dword(4)) = (service_of(op.hive, &op.key, &op.name), &op.value) {
@@ -395,8 +426,65 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     fn restore_one(&mut self, s: &Saved) -> Result<(), String> {
         match &s.prev {
             Some(v) => self.reg.write(s.hive, &s.key, &s.name, v),
-            None => self.reg.delete(s.hive, &s.key, &s.name),
+            None => {
+                self.reg.delete(s.hive, &s.key, &s.name)?;
+                self.drop_empty_class(s);
+                Ok(())
+            }
         }
+    }
+
+    /// An empty key under the user's own CLSID list still overrides Windows' own, so keys Astral created there must go too.
+    /// Only empty keys are removed.
+    fn drop_empty_class(&mut self, s: &Saved) {
+        const ROOT: &str = "software\\classes\\clsid\\";
+        if s.hive != Hive::Hkcu {
+            return;
+        }
+        let mut key = s.key.clone();
+        while key.to_lowercase().starts_with(ROOT) {
+            let empty = matches!((self.reg.list_values(s.hive, &key), self.reg.list_subkeys(s.hive, &key)), (Ok(v), Ok(k)) if v.is_empty() && k.is_empty());
+            if !empty || self.reg.delete_key(s.hive, &key).is_err() {
+                return;
+            }
+            match key.rfind('\\') {
+                Some(i) => key.truncate(i),
+                None => return,
+            }
+        }
+    }
+
+    // ---------- repair ----------
+
+    pub fn repair_scan(&self) -> Vec<crate::repair::Finding> {
+        crate::repair::scan(&self.reg)
+    }
+
+    /// Puts Windows' own values back. What was there is saved first, so this can be undone like everything else.
+    pub fn repair_fix(&mut self, ids: &[String]) -> Result<Vec<crate::repair::Finding>, String> {
+        for id in ids {
+            let wrong = crate::repair::wrong_values(&self.reg, id);
+            let slot = format!("repair:{id}");
+            let mut j = self.load()?;
+            let saved = j.tweaks.entry(slot).or_default();
+            for (hive, key, name, _) in &wrong {
+                if !saved.iter().any(|s| s.hive == *hive && s.key == *key && s.name == *name) {
+                    saved.push(Saved { hive: *hive, key: key.clone(), name: name.clone(), prev: self.reg.read(*hive, key, name)? });
+                }
+            }
+            self.save(&j)?;
+            for (hive, key, name, normal) in &wrong {
+                match normal {
+                    Some(v) => self.reg.write(*hive, key, name, v)?,
+                    None => self.reg.delete(*hive, key, name)?,
+                }
+            }
+        }
+        Ok(self.repair_scan())
+    }
+
+    pub fn title(&self, id: &str) -> String {
+        self.cat.find(id).map(|t| t.title.clone()).unwrap_or_else(|| id.to_string())
     }
 
     fn revert_tweak(&mut self, t: &TweakDef) -> Result<(), String> {
@@ -677,7 +765,13 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     fn revert_power(&mut self) -> Result<(), String> {
         let mut j = self.load()?;
-        let Some(p) = j.power.clone() else { return Ok(()) };
+        let Some(p) = j.power.clone() else {
+            // The plan was on before Astral came: turning it off means Windows' normal plan.
+            if self.active_scheme()? == ULTIMATE_TEMPLATE {
+                self.sh.run("powercfg", &["/setactive", BALANCED])?;
+            }
+            return Ok(());
+        };
         let back = self.sh.run("powercfg", &["/setactive", &p.previous])?;
         if !back.ok {
             // The old plan is gone: fall back to Balanced rather than stay on the new one.
@@ -1490,5 +1584,47 @@ mod tests {
     #[test]
     fn task_query_script_exits_cleanly_even_if_the_last_task_is_missing() {
         assert!(task_query_script(&["\\A\\B".to_string()]).trim_end().ends_with("exit 0"));
+    }
+
+    #[test]
+    fn the_list_tells_who_turned_a_tweak_on() {
+        let mut r = rig("origin", true, None);
+        let ops = |id: &str| match &Catalogue::embedded().unwrap().find(id).unwrap().action {
+            Action::Registry(o) => o.clone(),
+            _ => unreachable!(),
+        };
+        let first = ops("advertising-id")[0].clone();
+        assert_eq!(info(&r, "advertising-id").origin, None);
+        r.store.borrow_mut().insert(k(first.hive, &first.key, &first.name), first.value.clone());
+        assert_eq!(info(&r, "advertising-id").origin.as_deref(), Some("already"));
+
+        r.eng.set("autoplay", true).unwrap();
+        assert_eq!(info(&r, "autoplay").origin.as_deref(), Some("astral"));
+        let op = ops("autoplay")[0].clone();
+        r.store.borrow_mut().remove(&k(op.hive, &op.key, &op.name));
+        let i = info(&r, "autoplay");
+        assert!(i.reset && !i.applied && i.origin.is_none());
+        r.eng.set("autoplay", true).unwrap();
+        assert!(info(&r, "autoplay").applied);
+        r.eng.set("autoplay", false).unwrap();
+        assert!(!info(&r, "autoplay").reset);
+    }
+
+    #[test]
+    fn harmful_leftovers_are_found_fixed_and_undone() {
+        let mut r = rig("repair", true, None);
+        assert!(r.eng.repair_scan().is_empty(), "a clean Windows has nothing to repair");
+        let mouse = k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Services\\mouclass\\Parameters", "MouseDataQueueSize");
+        let tcp = k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters", "Tcp1323Opts");
+        let end = k(Hive::Hkcu, "Control Panel\\Desktop", "WaitToKillAppTimeout");
+        r.store.borrow_mut().extend([(mouse.clone(), RawVal::Dword(30)), (tcp.clone(), RawVal::Dword(0)), (end.clone(), RawVal::Str("1000".into()))]);
+        let found: Vec<String> = r.eng.repair_scan().into_iter().map(|f| f.id).collect();
+        assert_eq!(found, ["input-buffer", "network-stack", "forced-close"]);
+        assert!(r.eng.repair_fix(&found).unwrap().is_empty());
+        assert_eq!(r.store.borrow().get(&mouse), Some(&RawVal::Dword(100)));
+        assert_eq!(r.store.borrow().get(&tcp), None);
+        r.eng.revert_all().unwrap();
+        assert_eq!(r.store.borrow().get(&mouse), Some(&RawVal::Dword(30)));
+        assert_eq!(r.store.borrow().get(&end), Some(&RawVal::Str("1000".into())));
     }
 }

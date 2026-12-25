@@ -41,6 +41,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
   const [busy, setBusy] = useState<string | null>(null);
   const impl = tweaks.filter((t) => t.implemented);
   const on = impl.filter((t) => t.applied).length;
+  const already = impl.filter((t) => t.origin === "already").length;
   const pendingSafe = impl.filter((t) => !t.advanced && !t.applied).length;
   const forGaming = impl.filter((t) => t.kind === "toggle" && !t.advanced && (t.category === "Gaming" || t.id === "ultimate-power-plan")).slice(0, 4);
 
@@ -84,7 +85,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
             </motion.div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[.06] pt-3 text-[0.7812rem] text-dim">
-            <span>{on} of {impl.length} tweaks on</span>
+            <span>{on} of {impl.length} tweaks on{already > 0 ? `, ${already} of them before Astral` : ""}</span>
             {pendingSafe > 0 && <button className="btn px-3 py-1.5 text-[0.7812rem] text-white" onClick={onRecommended}>Review {pendingSafe} safe tweaks</button>}
           </div>
         </motion.section>

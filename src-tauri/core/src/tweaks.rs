@@ -126,7 +126,7 @@ pub const HARMFUL_TARGETS: &[(&str, &str)] = &[
     ("hklm\\system\\currentcontrolset\\services\\kbdclass\\parameters\\keyboarddataqueuesize", "a smaller buffer can drop key presses and gives no lower delay"),
     ("hklm\\system\\currentcontrolset\\services\\mouclass\\parameters\\mousedataqueuesize", "a smaller buffer can drop mouse movement and gives no lower delay"),
     ("hklm\\system\\currentcontrolset\\services\\gameinputsvc\\", "games use it to read controllers"),
-    ("hklm\\system\\currentcontrolset\\services\\trkwks\\", "Windows protects it, so the change is refused"),
+    ("hklm\\system\\currentcontrolset\\services\\trkwks\\", "it keeps shortcuts working when files move"),
     ("hklm\\system\\currentcontrolset\\services\\bits\\", "Windows Update and the Store need it"),
     ("hklm\\system\\currentcontrolset\\services\\afd\\parameters\\", "undocumented or already the default, and it can slow down the network"),
     ("hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcp1323opts", "makes downloads much slower"),

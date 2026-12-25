@@ -129,3 +129,6 @@ h1 { font-weight: 700; font-size: clamp(1.75rem, 3.4vw, 2.5rem); line-height: 1.
 .ripple { position: fixed; z-index: 60; width: 0.875rem; height: 0.875rem; margin: -0.4375rem 0 0 -0.4375rem; border-radius: 50%; border: 2px solid #d980f5; pointer-events: none; animation: ripple .55s ease-out forwards; }
 @keyframes ripple { to { transform: scale(5.5); opacity: 0 } }
 button:disabled { animation: none; }
+
+/* The console: plain text in columns, so changes line up. */
+.console-text { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.75rem; line-height: 1.55; }

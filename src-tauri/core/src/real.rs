@@ -45,6 +45,25 @@ fn decode(name: &str, raw: RegValue) -> Result<Option<RawVal>, String> {
     }
 }
 
+fn put(k: &RegKey, name: &str, value: &RawVal) -> Result<(), String> {
+    let result = match value {
+        RawVal::Dword(n) => k.set_value(name, n),
+        RawVal::Str(s) => k.set_value(name, s),
+        RawVal::Qword(n) => k.set_value(name, n),
+        RawVal::ExpandStr(t) => k.set_raw_value(name, &RegValue { bytes: to_utf16(t), vtype: RegType::REG_EXPAND_SZ }),
+        RawVal::Binary(b) => k.set_raw_value(name, &RegValue { bytes: b.clone(), vtype: RegType::REG_BINARY }),
+    };
+    result.map_err(|e| format!("Cannot write {name}: {e}"))
+}
+
+fn remove(k: &RegKey, name: &str) -> Result<(), String> {
+    match k.delete_value(name) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("Cannot delete {name}: {e}")),
+    }
+}
+
 impl Registry for WinRegistry {
     fn read(&self, hive: Hive, key: &str, name: &str) -> Result<Option<RawVal>, String> {
         let k = match root(hive).open_subkey_with_flags(key, KEY_READ) {
@@ -64,14 +83,7 @@ impl Registry for WinRegistry {
         let (k, _) = root(hive)
             .create_subkey_with_flags(key, KEY_WRITE)
             .map_err(|e| format!("Cannot open {key}: {e}"))?;
-        let result = match value {
-            RawVal::Dword(n) => k.set_value(name, n),
-            RawVal::Str(s) => k.set_value(name, s),
-            RawVal::Qword(n) => k.set_value(name, n),
-            RawVal::ExpandStr(t) => k.set_raw_value(name, &RegValue { bytes: to_utf16(t), vtype: RegType::REG_EXPAND_SZ }),
-            RawVal::Binary(b) => k.set_raw_value(name, &RegValue { bytes: b.clone(), vtype: RegType::REG_BINARY }),
-        };
-        result.map_err(|e| format!("Cannot write {name}: {e}"))
+        put(&k, name, value)
     }
 
     fn delete(&mut self, hive: Hive, key: &str, name: &str) -> Result<(), String> {
@@ -80,11 +92,7 @@ impl Registry for WinRegistry {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(format!("Cannot open {key}: {e}")),
         };
-        match k.delete_value(name) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("Cannot delete {name}: {e}")),
-        }
+        remove(&k, name)
     }
 
     fn list_subkeys(&self, hive: Hive, key: &str) -> Result<Vec<String>, String> {
@@ -115,6 +123,119 @@ impl Registry for WinRegistry {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
             Err(e) => Err(format!("Cannot delete {key}: {e}")),
         }
+    }
+}
+
+/// The registry for changes the user picked. Some keys only let Windows itself write, even for an administrator.
+/// Then Astral opens the key with the restore right that backup programs use. The key's owner and permissions stay as they were.
+/// The catalogue guard still decides what may be changed at all.
+pub struct ForcedRegistry;
+
+mod restore_right {
+    use std::ffi::c_void;
+    use winreg::{RegKey, HKEY};
+
+    #[repr(C)]
+    struct TokenPrivileges {
+        count: u32,
+        luid: [u32; 2],
+        attributes: u32,
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(process: isize, access: u32, token: *mut isize) -> i32;
+        fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut [u32; 2]) -> i32;
+        fn AdjustTokenPrivileges(token: isize, disable_all: i32, new: *const TokenPrivileges, len: u32, old: *mut c_void, old_len: *mut u32) -> i32;
+        fn RegCreateKeyExW(key: HKEY, sub: *const u16, reserved: u32, class: *const u16, options: u32, access: u32, security: *const c_void, out: *mut HKEY, disposition: *mut u32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn CloseHandle(handle: isize) -> i32;
+        fn GetLastError() -> u32;
+    }
+
+    const TOKEN_ADJUST_PRIVILEGES: u32 = 0x20;
+    const SE_PRIVILEGE_ENABLED: u32 = 2;
+    const REG_OPTION_BACKUP_RESTORE: u32 = 4;
+    const KEY_WRITE: u32 = 0x20006;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn switch(on: bool) -> bool {
+        let name = wide("SeRestorePrivilege");
+        // SAFETY: every pointer is to a local that outlives the call, and the token is closed below.
+        unsafe {
+            let mut token = 0isize;
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 {
+                return false;
+            }
+            let mut p = TokenPrivileges { count: 1, luid: [0; 2], attributes: if on { SE_PRIVILEGE_ENABLED } else { 0 } };
+            let ok = LookupPrivilegeValueW(std::ptr::null(), name.as_ptr(), &mut p.luid) != 0
+                && AdjustTokenPrivileges(token, 0, &p, 0, std::ptr::null_mut(), std::ptr::null_mut()) != 0
+                // It also "succeeds" when the right is missing; the last error tells.
+                && GetLastError() == 0;
+            CloseHandle(token);
+            ok
+        }
+    }
+
+    /// Opens `key` for writing with the restore right, runs `work`, and gives the right back.
+    pub fn with_key(root: HKEY, key: &str, work: impl FnOnce(&RegKey) -> Result<(), String>) -> Result<(), String> {
+        if !switch(true) {
+            return Err("Astral needs to run as administrator for this change.".into());
+        }
+        let name = wide(key);
+        let mut out: HKEY = Default::default();
+        // SAFETY: `name` and `out` outlive the call. RegKey closes the handle when it is dropped.
+        let code = unsafe {
+            RegCreateKeyExW(root, name.as_ptr(), 0, std::ptr::null(), REG_OPTION_BACKUP_RESTORE, KEY_WRITE, std::ptr::null(), &mut out, std::ptr::null_mut())
+        };
+        let result = if code == 0 {
+            let k = RegKey::predef(out);
+            work(&k)
+        } else {
+            Err(format!("Windows protects {key}: {}", std::io::Error::from_raw_os_error(code)))
+        };
+        switch(false);
+        result
+    }
+}
+
+fn refused(e: &str) -> bool {
+    e.ends_with("(os error 5)")
+}
+
+impl Registry for ForcedRegistry {
+    fn read(&self, hive: Hive, key: &str, name: &str) -> Result<Option<RawVal>, String> {
+        WinRegistry.read(hive, key, name)
+    }
+    fn write(&mut self, hive: Hive, key: &str, name: &str, value: &RawVal) -> Result<(), String> {
+        match WinRegistry.write(hive, key, name, value) {
+            Err(e) if refused(&e) && hive == Hive::Hklm => {
+                crate::log::detail(crate::log::Level::Info, format!("Windows protects {key}. Using administrator rights to change it anyway."));
+                restore_right::with_key(HKEY_LOCAL_MACHINE, key, |k| put(k, name, value))
+            }
+            other => other,
+        }
+    }
+    fn delete(&mut self, hive: Hive, key: &str, name: &str) -> Result<(), String> {
+        match WinRegistry.delete(hive, key, name) {
+            Err(e) if refused(&e) && hive == Hive::Hklm => restore_right::with_key(HKEY_LOCAL_MACHINE, key, |k| remove(k, name)),
+            other => other,
+        }
+    }
+    fn list_subkeys(&self, hive: Hive, key: &str) -> Result<Vec<String>, String> {
+        WinRegistry.list_subkeys(hive, key)
+    }
+    fn list_values(&self, hive: Hive, key: &str) -> Result<Vec<(String, Option<RawVal>)>, String> {
+        WinRegistry.list_values(hive, key)
+    }
+    fn delete_key(&mut self, hive: Hive, key: &str) -> Result<(), String> {
+        WinRegistry.delete_key(hive, key)
     }
 }
 

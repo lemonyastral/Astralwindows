@@ -1,4 +1,4 @@
-import type { AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
+import type { Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
@@ -16,15 +16,36 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 // ---------- demo data (browser only) ----------
 // Only used when the interface runs in a plain browser. It mimics a large catalogue so the layout can be judged at scale.
 const CATS = catalogue.categories;
-interface CatalogueEntry { id: string; title: string; sub: string; category: string; kind: string; advanced?: boolean; requires?: string; note?: string; tags?: string[]; options?: { id: string; label: string; ops: { value: unknown; default?: unknown }[] }[] }
+interface DemoOp { hive: string; key: string; name: string; value: Record<string, unknown>; default?: Record<string, unknown> }
+interface CatalogueEntry { id: string; title: string; sub: string; category: string; kind: string; advanced?: boolean; requires?: string; note?: string; tags?: string[]; options?: { id: string; label: string; ops: DemoOp[] }[]; ops?: DemoOp[]; services?: { name: string; start: string; default: string }[] }
+const ALREADY = ["gpu-scheduling", "file-extensions", "mouse-acceleration"];
+const demoLog: LogLine[] = [];
+const say = (level: LogLevel, text: string) => void demoLog.push({ id: (demoLog[demoLog.length - 1]?.id ?? 0) + 1, t: Date.now(), level, text });
+say("info", "Preview in a browser. Nothing is changed on this PC.");
+const valueOf = (v?: Record<string, unknown>) => (v ? JSON.stringify(Object.values(v)[0]) : "not set");
+/** Writes what the real app would do, from the real catalogue. */
+function sayTweak(id: string, on: boolean, option?: string) {
+  const t = (catalogue.tweaks as unknown as CatalogueEntry[]).find((x) => x.id === id);
+  if (!t) return;
+  say("task", `${t.title}: ${option ?? (on ? "turn on" : "turn off")}`);
+  const ops = t.ops ?? t.options?.find((o) => o.id === option)?.ops ?? [];
+  ops.forEach((o) => say("change", `${o.hive}\\${o.key}\\${o.name || "(Default)"}: ${on ? `${valueOf(o.default)} -> ${valueOf(o.value)}` : `${valueOf(o.value)} -> ${valueOf(o.default)}`}`));
+  t.services?.forEach((s) => say("command", `sc ${on ? "stop" : "start"} ${s.name}`));
+  say("ok", "Done");
+}
+let demoFindings: Finding[] = [
+  { id: "input-buffer", title: "Mouse and keyboard buffer is too small", why: "It can drop mouse movement and key presses, and gives no lower delay.", details: ["MouseDataQueueSize is 30, normally 100"] },
+];
 // The real catalogue, so the preview always shows what the app really has.
-const demoTweaks: TweakInfo[] = (catalogue.tweaks as CatalogueEntry[]).map((t) => {
+const demoTweaks: TweakInfo[] = (catalogue.tweaks as unknown as CatalogueEntry[]).map((t) => {
   const baseline = t.options?.find((o) => o.ops.every((op) => JSON.stringify(op.value) === JSON.stringify(op.default)))?.id ?? null;
   return {
     id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: !!t.advanced, requires: (t.requires ?? "none") as Requires, note: t.note ?? null, tags: t.tags ?? [],
     kind: t.kind === "choice" || t.kind === "planned" ? t.kind : "toggle",
     options: (t.options ?? []).map(({ id, label }): OptionInfo => ({ id, label })), selected: baseline, baseline,
-    implemented: t.kind !== "planned", unsupported_reason: null, applied: false,
+    implemented: t.kind !== "planned", unsupported_reason: null,
+    // A few were on before Astral came, so the preview shows how that looks.
+    applied: ALREADY.includes(t.id), origin: ALREADY.includes(t.id) ? "already" as const : null, reset: false,
   };
 });
 
@@ -87,7 +108,12 @@ export const api = {
     if (inTauri) return call("set_tweak", { id, enabled });
     await wait(120);
     const t = demoTweaks.find((x) => x.id === id);
-    if (t) t.applied = enabled;
+    if (t) {
+      t.applied = enabled;
+      t.origin = enabled ? "astral" : null;
+      t.reset = false;
+    }
+    sayTweak(id, enabled);
     return demoListing();
   },
   async setChoice(id: string, option: string): Promise<Listing> {
@@ -97,7 +123,9 @@ export const api = {
     if (t) {
       t.selected = option;
       t.applied = option !== t.baseline;
+      t.origin = t.applied ? "astral" : null;
     }
+    sayTweak(id, true, option);
     return demoListing();
   },
   async createRestorePoint(): Promise<RestoreOutcome> {
@@ -118,8 +146,12 @@ export const api = {
   async revertAll(): Promise<string[]> {
     if (inTauri) return call("revert_all");
     await wait(400);
+    say("task", "Undo everything");
+    say("ok", "Done");
     demoTweaks.forEach((t) => {
+      if (t.origin === "already") return;
       t.applied = false;
+      t.origin = null;
       t.selected = t.baseline;
     });
     demoGame = false;
@@ -230,6 +262,26 @@ export const api = {
   async benchmarkHistory(): Promise<BenchResult[]> {
     if (inTauri) return call("benchmark_history");
     return demoBench;
+  },
+  async consoleLines(after: number): Promise<LogLine[]> {
+    if (inTauri) return call("console_lines", { after });
+    return demoLog.filter((l) => l.id > after);
+  },
+  async consoleClear(): Promise<void> {
+    if (inTauri) return call("console_clear");
+  },
+  async repairScan(): Promise<Finding[]> {
+    if (inTauri) return call("repair_scan");
+    return demoFindings;
+  },
+  async repairFix(ids: string[]): Promise<Finding[]> {
+    if (inTauri) return call("repair_fix", { ids });
+    await wait(400);
+    say("task", "Repair settings");
+    say("change", "HKLM\\SYSTEM\\CurrentControlSet\\Services\\mouclass\\Parameters\\MouseDataQueueSize: 30 -> 100");
+    say("ok", "Done");
+    demoFindings = demoFindings.filter((f) => !ids.includes(f.id));
+    return demoFindings;
   },
   async clearBenchmarks(): Promise<void> {
     if (inTauri) return call("clear_benchmarks");

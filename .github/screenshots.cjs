@@ -75,6 +75,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.keyboard.press("Control+k");
     await sleep(1000);
     await shot("9-Search");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+j");
+    await page.getByRole("log").waitFor({ timeout: 5000 });
+    await sleep(1500);
+    await shot("10-Console");
     fs.writeFileSync(path.join(out, "errors.txt"), errors.join("\n") || "none\n");
   } finally {
     app.kill();

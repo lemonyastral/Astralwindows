@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon, { FALLBACK_TWEAK_ICON, TWEAK_ICON } from "../components/Icon";
 import Stage from "../components/Stage";
 import Toggle from "../components/Toggle";
-import type { Change, Listing, TweakInfo } from "../lib/types";
+import type { Change, Finding, Listing, TweakInfo } from "../lib/types";
 
 interface Props {
   listing: Listing;
@@ -13,15 +13,19 @@ interface Props {
   /** A tweak picked in the Ctrl+K search. */
   jump: { query: string; n: number };
   onJumped: () => void;
+  /** Harmful settings something else left on this PC. */
+  findings: Finding[];
+  onRepair: (ids: string[]) => Promise<void>;
   onApply: (changes: Change[]) => Promise<void>;
 }
 
-type StateFilter = "all" | "on" | "off";
+type StateFilter = "all" | "on" | "already" | "off";
+const FILTER_LABEL: Record<StateFilter, string> = { all: "All", on: "On", already: "Already on", off: "Off" };
 
 /** What the user wants this tweak to be: a boolean for toggles, an option id for choices. */
 type Want = boolean | string;
 
-export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped }: Props) {
+export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped, findings, onRepair }: Props) {
   const { tweaks, categories } = listing;
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
@@ -86,6 +90,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
       if (t.advanced && !showAdvanced) return false;
       if (cat !== "All" && t.category !== cat) return false;
       if (state === "on" && !isOn(t)) return false;
+      if (state === "already" && t.origin !== "already") return false;
       if (state === "off" && isOn(t)) return false;
       if (!q) return true;
       return [t.title, t.sub, t.category, ...t.tags].some((s) => s.toLowerCase().includes(q));
@@ -107,6 +112,19 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
     }
   }
 
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const already = tweaks.filter((t) => t.origin === "already").length;
+  const mine = tweaks.filter((t) => t.origin === "astral").length;
+  const back = tweaks.filter((t) => t.reset);
+
   const clearFilters = () => {
     setQuery("");
     setCat("All");
@@ -115,7 +133,19 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
 
   return (
     <div className="flex min-h-full flex-col gap-4 px-8 pb-28">
-      <Stage low title="Tweaks" sub={<>{tweaks.filter((t) => t.applied).length} of {tweaks.filter((t) => t.implemented).length} are on. Every change is saved first and can be undone.</>} />
+      <Stage low title="Tweaks" sub={<>{mine + already} of {tweaks.filter((t) => t.implemented).length} are on: {mine} by Astral, {already} before Astral. Every change is saved first and can be undone.</>} />
+
+      {back.length > 0 && (
+        <Found title={back.length === 1 ? "Windows changed 1 tweak back" : `Windows changed ${back.length} tweaks back`} text="An update, another program or you turned these off after Astral turned them on." items={back.map((t) => t.title)}>
+          <button className="btn-primary px-4 py-2.5 text-[0.8125rem]" disabled={busy} onClick={() => run(() => onApply(back.map((t) => ({ id: t.id, enabled: true }))))}>Turn on again</button>
+          <button className="btn px-4 py-2.5 text-[0.8125rem]" disabled={busy} onClick={() => run(() => onApply(back.map((t) => ({ id: t.id, enabled: false }))))}>Leave off</button>
+        </Found>
+      )}
+      {findings.length > 0 && (
+        <Found title={findings.length === 1 ? "1 harmful setting found on this PC" : `${findings.length} harmful settings found on this PC`} text="Another tool or guide has changed these. Repair puts Windows' own values back, and can be undone." items={findings.map((f) => `${f.title}. ${f.why} (${f.details.join(", ")})`)}>
+          <button className="btn-primary px-4 py-2.5 text-[0.8125rem]" disabled={busy} onClick={() => run(() => onRepair(findings.map((f) => f.id)))}>Repair</button>
+        </Found>
+      )}
 
       <div className="tweak-bar flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-3">
@@ -137,15 +167,15 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
           )}
         </label>
         <div role="group" aria-label="Show" className="flex rounded-xl border border-white/10 bg-white/[.03] p-1">
-          {(["all", "on", "off"] as const).map((s) => (
+          {(["all", "on", "already", "off"] as const).map((s) => (
             <button
               key={s}
               aria-pressed={state === s}
               onClick={() => setState(s)}
-              className="rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-medium capitalize transition-colors"
+              className="rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-medium transition-colors"
               style={{ background: state === s ? "rgba(185,156,248,.18)" : "transparent", color: state === s ? "#efe6ff" : "var(--color-mute)" }}
             >
-              {s}
+              {FILTER_LABEL[s]}
             </button>
           ))}
         </div>
@@ -239,6 +269,20 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
   );
 }
 
+/** Something Astral noticed on this PC, with what to do about it. */
+function Found({ title, text, items, children }: { title: string; text: string; items: string[]; children: ReactNode }) {
+  return (
+    <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 !border-amber/35 px-5 py-4">
+      <div className="min-w-[18rem] flex-1">
+        <h2 className="flex items-center gap-2.5 text-[0.9375rem] font-semibold"><Icon name="alert" size={18} color="var(--color-amber)" />{title}</h2>
+        <p className="mt-1 text-[0.8125rem] text-mute">{text}</p>
+        <ul className="mt-2 grid gap-1 text-[0.8125rem] break-words">{items.map((i) => <li key={i}>{i}</li>)}</ul>
+      </div>
+      <div className="flex gap-2.5">{children}</div>
+    </section>
+  );
+}
+
 function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on: boolean; busy: boolean; onWant: (w: Want) => void }) {
   const soon = !t.implemented;
   const lit = on && !soon;
@@ -262,6 +306,12 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
               {t.advanced ? "Advanced" : "Safe"}
             </span>
           )}
+          {t.origin && !soon && (
+            <span className="rounded-full border px-[0.5625rem] py-[0.1875rem] text-[0.75rem]" style={{ borderColor: t.origin === "astral" ? "rgba(217,128,245,.5)" : "rgba(143,227,176,.4)", color: t.origin === "astral" ? "#e6b3f8" : "#8fe3b0" }}>
+              {t.origin === "astral" ? "On by Astral" : "Already on"}
+            </span>
+          )}
+          {t.reset && <span className="rounded-full border border-amber/50 px-[0.5625rem] py-[0.1875rem] text-[0.75rem] text-amber">Changed back</span>}
           {t.requires !== "none" && !soon && (
             <span className="rounded-full border border-white/15 px-[0.5625rem] py-[0.1875rem] text-[0.75rem] text-mute">{t.requires === "restart" ? "Restart needed" : "Sign-out needed"}</span>
           )}

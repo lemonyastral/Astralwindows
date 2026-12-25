@@ -8,8 +8,10 @@ pub mod debloat;
 pub mod engine;
 pub mod journal;
 pub mod junk;
+pub mod log;
 pub mod network;
 pub mod regclean;
+pub mod repair;
 pub mod startup;
 #[cfg(test)]
 pub(crate) mod testutil;

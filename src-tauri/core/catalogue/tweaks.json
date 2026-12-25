@@ -264,7 +264,8 @@
       "ops": [
         { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338388Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
         { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SystemPaneSuggestionsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
-        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_IrisRecommendations", "value": { "dword": 0 }, "default": { "dword": 1 } }
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_IrisRecommendations", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_AccountNotifications", "value": { "dword": 0 }, "default": { "dword": 1 } }
       ]
     },
     {
@@ -291,7 +292,9 @@
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "HubsSidebarEnabled", "value": { "dword": 0 } },
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "EdgeShoppingAssistantEnabled", "value": { "dword": 0 } },
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "PersonalizationReportingEnabled", "value": { "dword": 0 } },
-        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "UserFeedbackAllowed", "value": { "dword": 0 } }
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "UserFeedbackAllowed", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "HideFirstRunExperience", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "ShowRecommendationsEnabled", "value": { "dword": 0 } }
       ]
     },
     {
@@ -373,6 +376,20 @@
         { "id": "default", "label": "Default", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "400" }, "default": { "sz": "400" } }] },
         { "id": "fast", "label": "Fast", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "150" }, "default": { "sz": "400" } }] },
         { "id": "instant", "label": "Instant", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "MenuShowDelay", "value": { "sz": "0" }, "default": { "sz": "400" } }] }
+      ]
+    },
+    {
+      "id": "hover-delay",
+      "title": "Hover delay",
+      "sub": "How long the mouse must rest before tips and previews show",
+      "category": "Performance",
+      "kind": "choice",
+      "requires": "signout",
+      "tags": ["mouse", "tooltip", "speed"],
+      "options": [
+        { "id": "default", "label": "Default", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseHoverTime", "value": { "sz": "400" }, "default": { "sz": "400" } }] },
+        { "id": "fast", "label": "Fast", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseHoverTime", "value": { "sz": "150" }, "default": { "sz": "400" } }] },
+        { "id": "instant", "label": "Instant", "ops": [{ "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseHoverTime", "value": { "sz": "20" }, "default": { "sz": "400" } }] }
       ]
     },
     {
@@ -788,6 +805,213 @@
         { "id": "box", "label": "Box", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": { "dword": 2 }, "default": { "dword": 2 } }] },
         { "id": "icon", "label": "Icon", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": { "dword": 1 }, "default": { "dword": 2 } }] },
         { "id": "hidden", "label": "Hidden", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "value": { "dword": 0 }, "default": { "dword": 2 } }] }
+      ]
+    },
+    {
+      "id": "classic-menu",
+      "title": "Classic right-click menu",
+      "sub": "Shows every option at once, without \"Show more options\"",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Windows updates have broken this before. If the new menu comes back, Astral shows it here.",
+      "tags": ["context menu", "windows 10", "explorer"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32", "name": "", "value": { "sz": "" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\CLSID\\{51668040-5e31-4023-bbe3-149163bd80f1}\\InprocServer32", "name": "", "value": { "sz": "" } }
+      ]
+    },
+    {
+      "id": "short-menu",
+      "title": "Shorter right-click menu",
+      "sub": "Removes Cast to Device and Troubleshoot compatibility",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": ["context menu", "explorer", "clean"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "name": "{7AD84985-87B4-4a16-BE58-8B72A5B390F7}", "value": { "sz": "" } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked", "name": "{1d27f844-3a1f-4410-85ac-14651078412d}", "value": { "sz": "" } }
+      ]
+    },
+    {
+      "id": "start-recommended",
+      "title": "Remove Recommended from Start",
+      "sub": "Only your own apps are left in the Start menu",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "min_build": 26100,
+      "note": "Works on most PCs with Windows 11 24H2 or newer. Some Home editions ignore it. Then use Settings, Personalization, Start.",
+      "tags": ["start menu", "recent", "clean"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "name": "HideRecommendedSection", "value": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Policies\\Microsoft\\Windows\\Explorer", "name": "HideRecommendedSection", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "recent-files",
+      "title": "Hide recent files",
+      "sub": "File Explorer, Start and the taskbar stop listing what you opened",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["history", "quick access", "clean"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "ShowRecent", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "ShowFrequent", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "ShowCloudFilesInQuickAccess", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_TrackDocs", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "explorer-gallery",
+      "title": "Remove Gallery from File Explorer",
+      "sub": "Takes Gallery out of the list on the left",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["sidebar", "photos", "clean"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\CLSID\\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}", "name": "System.IsPinnedToNameSpaceTree", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "explorer-compact",
+      "title": "Compact File Explorer",
+      "sub": "Less space between files, so more fits on the screen",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["density", "list"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "UseCompactMode", "value": { "dword": 1 }, "default": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "copy-details",
+      "title": "Show details when copying files",
+      "sub": "Speed and time left are open from the start",
+      "category": "Appearance",
+      "kind": "registry",
+      "tags": ["copy", "move", "speed"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\OperationStatusManager", "name": "EnthusiastMode", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "snap-popup",
+      "title": "Turn off the snap pop-ups",
+      "sub": "No layout box when you hold the mouse over maximize or drag a window",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Snapping with the Windows key and the arrow keys still works.",
+      "tags": ["snap layouts", "windows"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "EnableSnapAssistFlyout", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "EnableSnapBar", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "alt-tab-windows",
+      "title": "Only windows in Alt+Tab",
+      "sub": "Browser tabs no longer fill the list",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["edge tabs", "switch"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "MultiTaskingAltTabFilter", "value": { "dword": 3 } }
+      ]
+    },
+    {
+      "id": "settings-home",
+      "title": "Skip the Settings home page",
+      "sub": "Settings opens straight on System",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["ads", "clean"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "SettingsPageVisibility", "value": { "sz": "hide:home" } }
+      ]
+    },
+    {
+      "id": "lock-screen",
+      "title": "Skip the lock screen",
+      "sub": "Goes straight to the sign-in box",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["login", "sign-in", "faster"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization", "name": "NoLockScreen", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "sign-in-blur",
+      "title": "Sharp sign-in background",
+      "sub": "Turns off the blur behind the sign-in box",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["login", "acrylic"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "DisableAcrylicBackgroundOnLogon", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "startup-sound",
+      "title": "Turn off the startup sound",
+      "sub": "Windows starts silently",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["boot", "sound"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI\\BootAnimation", "name": "DisableStartupSound", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "wallpaper-quality",
+      "title": "Full quality wallpaper",
+      "sub": "Windows no longer compresses your background picture",
+      "category": "Appearance",
+      "kind": "registry",
+      "note": "Shows the next time you set a wallpaper.",
+      "tags": ["background", "jpeg"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Desktop", "name": "JPEGImportQuality", "value": { "dword": 100 } }
+      ]
+    },
+    {
+      "id": "user-switching",
+      "title": "Hide user switching",
+      "sub": "Removes Switch user for PCs with one account",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Leave this off if more than one person uses the PC.",
+      "tags": ["account", "clean"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "HideFastUserSwitching", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "phone-resume",
+      "title": "No pop-ups from your phone",
+      "sub": "Windows stops offering to continue what you did on it",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["resume", "cross device", "phone link"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration", "name": "IsResumeAllowed", "value": { "dword": 0 }, "default": { "dword": 1 } }
       ]
     },
     {
