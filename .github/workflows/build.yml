@@ -169,14 +169,14 @@ jobs:
           mkdir shots
           target/release/astral-city.exe --api dx12 --shot 5.62,16.45 --size 640x360 --warm 3 --materials 512 --out shots/dx12 2>&1 | tee shots/log.txt
           target/release/astral-city.exe --api dx12 --no-ray-tracing --shot 5.62 --size 640x360 --warm 3 --materials 512 --out shots/dx12-no-rt 2>&1 | tee -a shots/log.txt
+          target/release/astral-city.exe --api dx12 --scene combined --shot 3 --size 640x360 --warm 3 --materials 512 --out shots/dx12-combined 2>&1 | tee -a shots/log.txt
+          target/release/astral-city.exe --api dx12 --scene menu --shot 3.5 --size 960x540 --warm 2 --materials 512 --out shots/dx12-menu 2>&1 | tee -a shots/log.txt
       - name: Measure in a real window
         shell: bash
         timeout-minutes: 10
         working-directory: gamebench
         run: |
-          target/release/astral-city.exe --window --size 320x180 --seconds 2 --passes 3 --materials 512 --json "$PWD/shots/result.json" &
-          for i in $(seq 60); do sleep 5; [ -f shots/result.json ] && break; done
-          taskkill //F //IM astral-city.exe || true
+          target/release/astral-city.exe --run --window --size 320x180 --seconds 1.5 --passes 3 --materials 512 --json "$PWD/shots/result.json"
           cat shots/result.json
       - name: Publish pictures to the ci-gamebench branch
         if: always()

@@ -8,6 +8,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// How long one run is.
 pub const SECONDS: f32 = 24.0;
+pub const SECONDS2: f32 = 16.0;
 const BLAST_AT: f32 = 9.0;
 const CROSS: f32 = -30.0;
 
@@ -119,6 +120,8 @@ const SHELL: usize = 8;
 const LAMP: usize = 9;
 const GROUND: usize = 10;
 const SMALL: usize = 11;
+pub const CHUNK_MESH: usize = CHUNK;
+pub const BULB_MESH: usize = BULB;
 const PISTOL: usize = 12;
 const HYDRANT: usize = 13;
 const BIN: usize = 14;
@@ -479,7 +482,20 @@ impl Scene {
     }
 
     /// Everything as it is `t` seconds in.
-    pub fn at(&self, t: f32) -> Moment {
+    /// Balls that stand for the cars in the physics test.
+    pub fn obstacles() -> Vec<(Vec3, f32)> {
+        let mut v = Vec::new();
+        for (x, z, turn) in [(-2.6f32, -0.2f32, 1.12f32), (3.0, -0.6, -1.2), (1.0, -16.3, 1.25), (4.7, -12.2, PI + 0.35)] {
+            for k in [-1.55f32, -0.55, 0.45, 1.4] {
+                let d = Mat3::from_rotation_y(turn) * Vec3::Z * k;
+                v.push((Vec3::new(x + d.x, 0.1, z + d.z), 0.98));
+            }
+        }
+        v
+    }
+
+    /// `calm` leaves out the people, the shooting and the explosion.
+    pub fn at(&self, t: f32, calm: bool) -> Moment {
         let mut m = Moment { things: self.fixed.clone(), lights: self.fixed_lights.clone(), ..Default::default() };
         let place = |x: f32, z: f32, turn: f32| Mat4::from_translation(Vec3::new(x, 0.0, z)) * Mat4::from_rotation_y(turn);
         self.police(&mut m, place(-2.6, -0.2, 1.12), t, 0.0);
@@ -496,6 +512,9 @@ impl Scene {
             } else {
                 self.car(&mut m, at, c, 0.0, 0.0, 0.0);
             }
+        }
+        if calm {
+            return m;
         }
         // People who run for their lives: from where, how fast and which of them.
         for (i, (x, z, who, from, speed)) in [(-9.0f32, -6.0f32, 0usize, 0.6f32, 3.4f32), (9.3, -9.0, 1, 0.2, 3.3), (-8.7, -13.0, 2, 1.4, 5.2), (9.0, 3.0, 0, 0.0, 3.4), (8.8, -17.0, 2, 2.0, 5.2), (-9.4, 6.0, 1, 0.4, 3.3)].into_iter().enumerate() {
@@ -672,9 +691,10 @@ impl Scene {
         m.things.push(Thing { mesh: PISTOL, at: at * Mat4::from_translation(hold) * Mat4::from_rotation_x(kick * 0.13) * Mat4::from_rotation_y(FRAC_PI_2), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
     }
 
+    /// The camera of graphics test 1.
     pub fn camera(&self, t: f32) -> Camera {
         // Time, place, what it looks at, angle of view.
-        let keys: [(f32, Vec3, Vec3, f32); 10] = [
+        let keys = [
             (0.0, Vec3::new(-1.5, 1.0, 40.0), Vec3::new(0.5, 3.4, 0.0), 58.0),
             (3.5, Vec3::new(0.8, 0.75, 20.0), Vec3::new(0.2, 1.9, -8.0), 56.0),
             (6.0, Vec3::new(-0.1, 1.45, 5.3), Vec3::new(-0.7, 1.25, -10.0), 56.0),
@@ -686,7 +706,45 @@ impl Scene {
             (22.0, Vec3::new(0.0, 14.0, 12.0), Vec3::new(0.0, 4.0, -30.0), 62.0),
             (SECONDS + 1.0, Vec3::new(0.0, 17.0, 24.0), Vec3::new(0.0, 6.0, -30.0), 62.0),
         ];
-        let t = t.clamp(0.0, SECONDS);
+        let mut c = fly(&keys, t.clamp(0.0, SECONDS));
+        // The blast shakes the camera, and it is never completely still.
+        shake(&mut c, t, t - BLAST_AT);
+        c
+    }
+
+    /// Graphics test 2: close to the fire and the water, in slow motion.
+    pub fn camera2(&self, t: f32) -> Camera {
+        let keys = [
+            (0.0, Vec3::new(0.2, 0.55, -3.0), Vec3::new(-4.7, 1.4, -11.0), 58.0),
+            (4.0, Vec3::new(0.7, 0.42, -7.6), Vec3::new(-5.0, 2.6, -11.0), 62.0),
+            (8.0, Vec3::new(-0.6, 0.6, -13.4), Vec3::new(-5.6, 2.0, -9.6), 60.0),
+            (12.0, Vec3::new(-4.2, 1.2, -19.2), Vec3::new(-0.4, 1.3, -12.0), 58.0),
+            (SECONDS2 + 1.0, Vec3::new(0.0, 3.4, -27.0), Vec3::new(0.0, 1.8, -6.0), 60.0),
+        ];
+        let mut c = fly(&keys, t.clamp(0.0, SECONDS2));
+        shake(&mut c, t, Self::slow(t) - BLAST_AT);
+        c
+    }
+
+    /// The moment on the street that graphics test 2 shows.
+    pub fn slow(t: f32) -> f32 {
+        BLAST_AT - 0.4 + t * 0.5
+    }
+
+    /// The camera of the physics test and of the combined test.
+    pub fn camera3(&self, t: f32) -> Camera {
+        let a = 0.5 + t * 0.07;
+        Camera { pos: Vec3::new(a.sin() * 6.0, 4.2 + (t * 0.3).sin() * 1.3, -9.0 + a.cos() * 16.0), look: Vec3::new(0.0, 1.2, -11.0), fov: 62.0 }
+    }
+}
+
+fn shake(c: &mut Camera, t: f32, e: f32) {
+    let shake = 0.006 + if e > 0.0 { 0.09 * (-e * 2.4).exp() } else { 0.0 };
+    c.pos += Vec3::new((t * 31.0).sin() + (t * 7.0).sin(), (t * 37.0).sin() + (t * 9.0).cos(), 0.0) * shake * 0.5;
+}
+
+/// Goes softly through all places.
+fn fly(keys: &[(f32, Vec3, Vec3, f32)], t: f32) -> Camera {
         let i = (0..keys.len() - 1).rev().find(|&i| keys[i].0 <= t).unwrap_or(0);
         let k = |j: i32| keys[(i as i32 + j).clamp(0, keys.len() as i32 - 1) as usize];
         let (a, b, c, d) = (k(-1), k(0), k(1), k(2));
@@ -698,14 +756,7 @@ impl Scene {
             let (u2, u3) = (u * u, u * u * u);
             b0 * (2.0 * u3 - 3.0 * u2 + 1.0) + m0 * (u3 - 2.0 * u2 + u) + c0 * (3.0 * u2 - 2.0 * u3) + m1 * (u3 - u2)
         };
-        let mut pos = soft(a.1, b.1, c.1, d.1);
-        let look = soft(a.2, b.2, c.2, d.2);
-        // The blast shakes the camera, and it is never completely still.
-        let e = t - BLAST_AT;
-        let shake = 0.006 + if e > 0.0 { 0.09 * (-e * 2.4).exp() } else { 0.0 };
-        pos += Vec3::new((t * 31.0).sin() + (t * 7.0).sin(), (t * 37.0).sin() + (t * 9.0).cos(), 0.0) * shake * 0.5;
-        Camera { pos, look, fov: b.3 + (c.3 - b.3) * u }
-    }
+        Camera { pos: soft(a.1, b.1, c.1, d.1), look: soft(a.2, b.2, c.2, d.2), fov: b.3 + (c.3 - b.3) * u }
 }
 
 #[cfg(test)]
@@ -717,7 +768,7 @@ mod tests {
         let Ok(p) = Pack::load() else { return println!("city.pack is not here") };
         let s = Scene::new(&p).unwrap();
         for t in [0.0, 5.0, 9.3, 20.0] {
-            let (a, b) = (s.at(t), s.at(t));
+            let (a, b) = (s.at(t, false), s.at(t, false));
             assert_eq!(a.things.len(), b.things.len());
             assert_eq!(bytemuck::cast_slice::<_, u8>(&a.lights), bytemuck::cast_slice::<_, u8>(&b.lights));
             assert_eq!(bytemuck::cast_slice::<_, u8>(&a.bits), bytemuck::cast_slice::<_, u8>(&b.bits));
@@ -730,14 +781,15 @@ mod tests {
         let s = Scene::new(&p).unwrap();
         for i in 0..=(SECONDS * 20.0) as i32 {
             let t = i as f32 / 20.0;
-            let m = s.at(t);
+            let m = s.at(t, false);
             assert!(m.things.len() < crate::gpu::MAX_THINGS, "{} things", m.things.len());
             assert!(m.lights.len() < crate::gpu::MAX_LIGHTS, "{} lights", m.lights.len());
             assert!(m.bits.len() < crate::gpu::MAX_BITS, "{} bits", m.bits.len());
             assert!(m.things.iter().all(|x| x.at.is_finite() && x.mesh < s.meshes.len()));
             assert!(m.bits.iter().all(|b| b.pos.is_finite() && b.dir.is_finite()));
-            let c = s.camera(t);
-            assert!(c.pos.is_finite() && c.pos.y > 0.3 && c.pos.x.abs() < 7.0 && c.pos.distance(c.look) > 1.0, "camera at {t}: {:?}", c.pos);
+            for c in [s.camera(t), s.camera2(t), s.camera3(t)] {
+                assert!(c.pos.is_finite() && c.pos.y > 0.3 && c.pos.x.abs() < 7.0 && c.pos.distance(c.look) > 1.0, "camera at {t}: {:?}", c.pos);
+            }
         }
     }
 }

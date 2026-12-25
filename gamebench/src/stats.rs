@@ -7,6 +7,9 @@ pub struct Pass {
     pub average: f64,
     pub low1: f64,
     pub low01: f64,
+    /// The slowest and the fastest single frame, as FPS.
+    pub slowest: f64,
+    pub fastest: f64,
     pub frames: usize,
     pub seconds: f64,
 }
@@ -23,7 +26,7 @@ pub fn pass(ms: &[f64]) -> Option<Pass> {
         let n = ((v.len() as f64 * part).ceil() as usize).max(1);
         1000.0 * n as f64 / v[..n].iter().sum::<f64>()
     };
-    Some(Pass { average: 1000.0 * v.len() as f64 / total, low1: low(0.01), low01: low(0.001), frames: v.len(), seconds: total / 1000.0 })
+    Some(Pass { average: 1000.0 * v.len() as f64 / total, low1: low(0.01), low01: low(0.001), slowest: 1000.0 / v[0], fastest: 1000.0 / v[v.len() - 1], frames: v.len(), seconds: total / 1000.0 })
 }
 
 pub fn median(mut v: Vec<f64>) -> f64 {
@@ -32,7 +35,6 @@ pub fn median(mut v: Vec<f64>) -> f64 {
     if n == 0 { 0.0 } else if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Change {
     pub percent: f64,
@@ -42,7 +44,6 @@ pub struct Change {
 
 /// Compares the same number before and after. It only counts when the slowest run of one side beats the fastest of
 /// the other, and the difference is at least 1 %.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn compare(before: &[f64], after: &[f64]) -> Option<Change> {
     if before.is_empty() || after.is_empty() {
         return None;

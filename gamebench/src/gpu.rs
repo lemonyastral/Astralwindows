@@ -1,13 +1,13 @@
 //! Everything that talks to the graphics card.
 
 use crate::pack::{self, Pack};
-use crate::scene::{Bit, Inst, Light, Scene, SIGNS};
-use crate::text::{Pen, Picture};
+use crate::scene::{Bit, Camera, Inst, Light, Scene, Thing, SIGNS};
+use crate::text::Pen;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3};
 use wgpu::util::DeviceExt;
 
-pub const MAX_THINGS: usize = 6000;
+pub const MAX_THINGS: usize = 13000;
 pub const MAX_LIGHTS: usize = 176;
 pub const MAX_BITS: usize = 12000;
 const RAIN: u32 = 16000;
@@ -151,10 +151,8 @@ pub struct Gpu {
     down: Pass,
     up: Pass,
     finish: Pass,
-    hud: Pass,
-    hud_tex: wgpu::Texture,
-    hud_size: (u32, u32),
-    pub hud_at: Option<(f32, f32)>,
+    hud: wgpu::RenderPipeline,
+    overlay: Option<Overlay>,
     prev: Option<(Mat4, Vec3, Vec<Mat4>)>,
     pub frame: u32,
 }
@@ -178,7 +176,24 @@ pub fn instance(backends: wgpu::Backends) -> wgpu::Instance {
     wgpu::Instance::new(d)
 }
 
-pub const HUD: (u32, u32) = (1100, 560);
+struct Overlay {
+    tex: wgpu::Texture,
+    place: wgpu::Buffer,
+    bind: wgpu::BindGroup,
+    size: (u32, u32),
+    at: (u32, u32),
+}
+
+/// What one frame shows.
+pub struct Show<'a> {
+    pub t: f32,
+    pub cam: Camera,
+    pub calm: bool,
+    /// Loose things from the physics.
+    pub extra: &'a [Thing],
+    /// Multiplies the number of light rays.
+    pub rays: u32,
+}
 
 impl Gpu {
     pub async fn new(adapter: &wgpu::Adapter, scene: &Scene, pack: &Pack, set: &Setup) -> Result<Gpu, String> {
@@ -438,18 +453,9 @@ impl Gpu {
         let up = Pass { pipe: pipe("glow up", &m_post, "up", &[s0, Some(pl)], &[HDR], Some(wgpu::BlendState { color: mix, alpha: mix })), groups: (1..BLOOM).map(|i| post(&bloom[i], &hdr).1).collect() };
         let finish = Pass { pipe: pipe("film", &m_post, "finish", &[s0, Some(pl)], &[set.format], None), groups: (0..2).map(|i| post(&steady[i], &bloom[0]).1).collect() };
 
-        let hud_tex = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("numbers"),
-            size: wgpu::Extent3d { width: HUD.0, height: HUD.1, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Unorm,
-            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
-            texture_binding_view_dimension: None, view_formats: &[],
-        });
-        let (l, gr) = group(d, &[Tex(&hud_tex.create_view(&Default::default()))]);
-        let hud = Pass { pipe: pipe("numbers", &m_hud, "fs", &[Some(&l)], &[set.format], Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)), groups: vec![gr] };
+        let empty = target(d, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
+        let (l, _) = group(d, &[Tex(&empty), Uniform(&steps[0])]);
+        let hud = pipe("numbers", &m_hud, "fs", &[Some(&l)], &[set.format], Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
 
         Ok(Gpu {
             info: adapter.get_info(),
@@ -457,9 +463,8 @@ impl Gpu {
             res: set.res,
             rays: set.rays,
             globals, lights, insts, bits, verts, idx, ranges, blas, tlas, scene_group, ray_group, g, depth, lit, hist, ping, hdr, steady, bloom,
-            gbuffer, glass, light, blend, smooth, compose, particles, taa, down, up, finish, hud, hud_tex,
-            hud_size: (0, 0),
-            hud_at: None,
+            gbuffer, glass, light, blend, smooth, compose, particles, taa, down, up, finish, hud,
+            overlay: None,
             prev: None,
             frame: 0,
             device,
@@ -467,14 +472,39 @@ impl Gpu {
         })
     }
 
-    pub fn set_hud(&mut self, p: &Picture) {
+    /// Lays a picture over the 3D picture, with its upper left corner at `x`, `y`.
+    pub fn overlay(&mut self, x: u32, y: u32, (w, h, px): (usize, usize, Vec<u8>)) {
+        let (w, h) = (w as u32, h as u32);
+        let d = &self.device;
+        if self.overlay.as_ref().is_none_or(|o| o.size != (w, h)) {
+            let tex = d.create_texture(&wgpu::TextureDescriptor {
+                label: Some("numbers"),
+                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+                texture_binding_view_dimension: None,
+                view_formats: &[],
+            });
+            let place = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+            let (_, bind) = group(d, &[Slot::Tex(&tex.create_view(&Default::default())), Slot::Uniform(&place)]);
+            self.overlay = Some(Overlay { tex, place, bind, size: (w, h), at: (x, y) });
+        }
+        let Some(o) = &mut self.overlay else { return };
+        o.at = (x, y);
+        self.queue.write_buffer(&o.place, 0, bytemuck::cast_slice(&[x as f32, y as f32, 0.0, 0.0]));
         self.queue.write_texture(
-            self.hud_tex.as_image_copy(),
-            &p.a,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(p.w as u32), rows_per_image: None },
-            wgpu::Extent3d { width: p.w as u32, height: p.h as u32, depth_or_array_layers: 1 },
+            o.tex.as_image_copy(),
+            &px,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
-        self.hud_size = (p.w as u32, p.h as u32);
+    }
+
+    pub fn no_overlay(&mut self) {
+        self.overlay = None;
     }
 
     /// Forget earlier frames, for a jump to another moment.
@@ -482,9 +512,14 @@ impl Gpu {
         self.prev = None;
     }
 
-    pub fn render(&mut self, scene: &Scene, t: f32, out: &wgpu::TextureView, out_res: (u32, u32)) {
-        let mut m = scene.at(t);
-        let cam = scene.camera(t);
+    pub fn render(&mut self, scene: &Scene, show: Show, out: &wgpu::TextureView, out_res: (u32, u32)) {
+        let t = show.t;
+        let mut m = scene.at(t, show.calm);
+        // Loose things come first, so that each keeps its place in the list from one frame to the next.
+        if !show.extra.is_empty() {
+            m.things = show.extra.iter().chain(&m.things).copied().collect();
+        }
+        let cam = show.cam;
         let (w, h) = self.res;
         let view = Mat4::look_at_rh(cam.pos, cam.look, Vec3::Y);
         let proj = Mat4::perspective_infinite_reverse_rh(cam.fov.to_radians() * 0.78, w as f32 / h as f32, 0.08);
@@ -539,7 +574,7 @@ impl Gpu {
             blast_age: m.blast_age,
             prev_cam: pcam,
             particles: m.bits.len() as u32,
-            rays: self.rays as f32,
+            rays: (self.rays * show.rays) as f32,
             spare: 0.0,
             rain: 1.0,
             reset: reset as u32 as f32,
@@ -631,15 +666,15 @@ impl Gpu {
         }
         full(&self.finish, f, &[out], None, None, CLEAR, one);
         drop(full);
-        if let Some((x, y)) = self.hud_at {
-            let (hw, hh) = (self.hud_size.0 as f32, self.hud_size.1 as f32);
-            if hw > 0.0 && x + HUD.0 as f32 <= out_res.0 as f32 && y + HUD.1 as f32 <= out_res.1 as f32 {
+        if let Some(o) = &self.overlay {
+            let (x, y) = (o.at.0.min(out_res.0), o.at.1.min(out_res.1));
+            let (w, h) = (o.size.0.min(out_res.0 - x), o.size.1.min(out_res.1 - y));
+            if w > 0 && h > 0 {
                 let at = [color(out, wgpu::LoadOp::Load)];
                 let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("numbers"), color_attachments: &at, ..Default::default() });
-                p.set_viewport(x, y, HUD.0 as f32, HUD.1 as f32, 0.0, 1.0);
-                p.set_scissor_rect(x as u32, y as u32, hw as u32, hh as u32);
-                p.set_pipeline(&self.hud.pipe);
-                p.set_bind_group(0, Some(&self.hud.groups[0]), &[]);
+                p.set_scissor_rect(x, y, w, h);
+                p.set_pipeline(&self.hud);
+                p.set_bind_group(0, Some(&o.bind), &[]);
                 p.draw(0..3, 0..1);
             }
         }

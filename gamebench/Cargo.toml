@@ -1,6 +1,6 @@
 [package]
 name = "astral-city"
-version = "0.1.0"
+version = "0.2.0"
 description = "Astral City, the game benchmark in Astral Windows Tool"
 edition = "2021"
 
@@ -19,6 +19,8 @@ serde_json = "1"
 png = "0.17"
 zune-jpeg = "0.4"
 zune-core = "0.4"
+rayon = "1"
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
 
 # Windows needs Microsoft's newer shader compiler for ray tracing in DirectX 12. It is built in, so no extra files are needed.
 [target.'cfg(windows)'.dependencies]

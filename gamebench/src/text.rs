@@ -30,22 +30,30 @@ impl Pen {
         text.chars().map(|c| f.metrics(c, px).advance_width).sum()
     }
 
-    /// `y` is the line the letters stand on.
-    pub fn write(&self, to: &mut Picture, text: &str, mut x: f32, y: f32, px: f32, bold: bool) {
-        let f = if bold { &self.bold } else { &self.medium };
+    /// Calls `f` with every dot of the letters. `y` is the line the letters stand on.
+    pub fn spots(&self, text: &str, mut x: f32, y: f32, px: f32, bold: bool, mut f: impl FnMut(i32, i32, u8)) {
+        let font = if bold { &self.bold } else { &self.medium };
         for c in text.chars() {
-            let (m, bits) = f.rasterize(c, px);
+            let (m, bits) = font.rasterize(c, px);
             for gy in 0..m.height {
                 for gx in 0..m.width {
-                    let (px_, py) = (x as i32 + m.xmin + gx as i32, y as i32 - m.ymin - m.height as i32 + gy as i32);
-                    if px_ >= 0 && py >= 0 && (px_ as usize) < to.w && (py as usize) < to.h {
-                        let d = &mut to.a[py as usize * to.w + px_ as usize];
-                        *d = (*d).max(bits[gy * m.width + gx]);
+                    let a = bits[gy * m.width + gx];
+                    if a > 0 {
+                        f(x.round() as i32 + m.xmin + gx as i32, y.round() as i32 - m.ymin - m.height as i32 + gy as i32, a);
                     }
                 }
             }
             x += m.advance_width;
         }
+    }
+
+    pub fn write(&self, to: &mut Picture, text: &str, x: f32, y: f32, px: f32, bold: bool) {
+        self.spots(text, x, y, px, bold, |x, y, a| {
+            if x >= 0 && y >= 0 && (x as usize) < to.w && (y as usize) < to.h {
+                let d = &mut to.a[y as usize * to.w + x as usize];
+                *d = (*d).max(a);
+            }
+        });
     }
 
     /// A neon sign: letters in red, the glow around them in green. A name starting with | is written downwards.

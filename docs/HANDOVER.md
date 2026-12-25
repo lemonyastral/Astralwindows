@@ -193,5 +193,6 @@ Open items:
 - `gamebench/` is its own program, `astral-city.exe` (Rust, wgpu 31, DirectX 12 first, Vulkan as spare). See `gamebench/README.md`. The first street is done: rain, neon, traffic, a shootout, an explosion, real ray tracing, a mode without it, 3 runs with average, 1% low and 0.1% low.
 - 2026-12-25: the user said the people and cars looked like Roblox. They were replaced by free real models (Microsoft Rocketbox, Khronos CarConcept, Poly Haven): `gamebench/tools`, `CREDITS.md`. Never add a model without a clear free license.
 - CI job "Game benchmark" draws a picture with DirectX 12 and runs a short measurement in a window, both on Windows' software renderer. Pictures and `result.json` land on branch `ci-gamebench`.
+- 2026-12-26: the user wants the quality and functions of Heaven and 3DMark. Version 0.2 has a menu, five levels, five tests, points, a result page with before/after, stress test and free camera. Details in `gamebench/README.md`. Never show example numbers as real results.
 - Not tested on a real graphics card yet: speed, 8K materials (about 4.3 GB of graphics memory) and drivers.
-- Next: the user's test, then the whole city, the separate Processor / Graphics / Memory / Everything parts, and a start button plus before/after on the Benchmark page (`stats::compare` already answers "no certain difference").
+- Next: the user's test on a real PC, more car models, moving fighters, better shop interiors, GPU temperature and clock, and a start button on the app's Benchmark page.

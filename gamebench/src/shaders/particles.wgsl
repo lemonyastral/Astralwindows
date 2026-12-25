@@ -71,7 +71,7 @@ fn lit(p: vec3f) -> vec3f {
         let w = fbm2(vec2f(v.uv.x * 2.2 + v.seed * 40.0, y * 2.4 - g.time * 2.6 + v.seed * 9.0));
         let x = v.uv.x + (w - 0.47) * 1.5 * y;
         let shape = 1.0 - abs(x) / mix(0.75, 0.1, y) - y * 0.35 + (w - 0.47) * 1.3;
-        let f = smoothstep(0.0, 0.55, shape) * smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.75, y);
+        let f = smoothstep(0.0, 0.55, shape) * smoothstep(0.0, 0.3, y) * smoothstep(1.0, 0.75, y) * clamp(gap * 2.5, 0.0, 1.0);
         return vec4f(mix(vec3f(1.0, 0.2, 0.03), vec3f(1.0, 0.62, 0.2), smoothstep(0.25, 0.9, shape)) * f * v.color.r, f * 0.12);
     }
     if (v.kind == 3u) {
