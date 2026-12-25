@@ -123,6 +123,18 @@ pub const HARMFUL_TARGETS: &[(&str, &str)] = &[
     ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\largesystemcache", "meant for file servers, takes memory from games"),
     ("hklm\\system\\currentcontrolset\\control\\prioritycontrol\\win32priorityseparation", "Windows already favours the program in front, and other values can cause stutter"),
     ("hklm\\software\\microsoft\\windows nt\\currentversion\\image file execution options\\", "anti-cheat can react to it"),
+    ("hklm\\system\\currentcontrolset\\services\\kbdclass\\parameters\\keyboarddataqueuesize", "a smaller buffer can drop key presses and gives no lower delay"),
+    ("hklm\\system\\currentcontrolset\\services\\mouclass\\parameters\\mousedataqueuesize", "a smaller buffer can drop mouse movement and gives no lower delay"),
+    ("hklm\\system\\currentcontrolset\\services\\gameinputsvc\\", "games use it to read controllers"),
+    ("hklm\\system\\currentcontrolset\\services\\bits\\", "Windows Update and the Store need it"),
+    ("hklm\\system\\currentcontrolset\\services\\afd\\parameters\\", "undocumented or already the default, and it can slow down the network"),
+    ("hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcp1323opts", "makes downloads much slower"),
+    ("hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcpmaxconnectretransmissions", "connections give up too early"),
+    ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\prefetchparameters\\", "programs and games load slower"),
+    ("hklm\\system\\currentcontrolset\\control\\waittokillservicetimeout", "cuts services off while they save"),
+    ("hkcu\\control panel\\desktop\\autoendtasks", "closes programs with unsaved work"),
+    ("hkcu\\control panel\\desktop\\waittokillapptimeout", "closes programs with unsaved work"),
+    ("hklm\\software\\policies\\microsoft\\windows\\windowsupdate\\au\\noautoupdate", "stops security updates"),
 ];
 
 /// Command arguments that are refused for the same reason.
@@ -136,6 +148,7 @@ pub const HARMFUL_ARGS: &[(&str, &str)] = &[
     ("nx", "turns off memory protection that anti-cheat needs"),
     ("hypervisorlaunchtype", "breaks virtualisation, FACEIT and Vanguard on demand"),
     ("autotuninglevel=disabled", "makes downloads much slower"),
+    ("x2apicpolicy", "can stop the PC from starting"),
 ];
 
 pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
@@ -524,6 +537,12 @@ mod tests {
         assert!(errors(&one(defender)).contains("virus protection"));
         let clock = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "command", "on": [ {"program": "bcdedit", "args": ["/set", "UsePlatformClock", "true"]} ], "off": [ {"program": "bcdedit", "args": ["/deletevalue", "useplatformclock"]} ], "state": { "output": { "program": "bcdedit", "contains": "useplatformclock" } } }"#;
         assert!(errors(&one(clock)).contains("slower timer"));
+        let mouse = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "registry", "ops": [ { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\mouclass\\Parameters", "name": "MouseDataQueueSize", "value": { "dword": 30 } } ] }"#;
+        assert!(errors(&one(mouse)).contains("drop mouse movement"));
+        let updates = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "registry", "ops": [ { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "name": "NoAutoUpdate", "value": { "dword": 1 } } ] }"#;
+        assert!(errors(&one(updates)).contains("security updates"));
+        let apic = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "command", "on": [ {"program": "bcdedit", "args": ["/set", "x2apicpolicy", "enable"]} ], "off": [ {"program": "bcdedit", "args": ["/deletevalue", "x2apicpolicy"]} ], "state": { "output": { "program": "bcdedit", "contains": "x2apicpolicy" } } }"#;
+        assert!(errors(&one(apic)).contains("stop the PC from starting"));
     }
 
     /// Tweaks that take a feature away or lower security must be "advanced", because "Review safe tweaks" picks every tweak that is not.

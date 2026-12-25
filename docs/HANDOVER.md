@@ -158,9 +158,9 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 - Show a mockup before any further large redesign. `feat/site-design` was rejected; do not merge it.
 - The website lists features the app lacks (process control, RAM timings calculator, OSD, recording, stress test). Not decided what to do.
 
-## 13. Current state (2026-12-24)
+## 13. Current state (2026-12-25)
 
-- Catalogue: 57 tweaks (branch `feat/reviewed-tweaks`). WinUtil (MIT) and AtlasOS (GPL-3) were read for settings only; no code or text was copied, and AtlasOS must never be copied from. `network-latency` was removed (Nagle is TCP only). `memory-integrity` is advanced: FACEIT and Vanguard on demand can require it.
+- Catalogue: 63 tweaks (branch `feat/import-pack`, built on `feat/new-design`; 62 usable, `game-priority` is still planned). WinUtil (MIT) and AtlasOS (GPL-3) were read for settings only; no code or text was copied, and AtlasOS must never be copied from. `network-latency` was removed (Nagle is TCP only). `memory-integrity` is advanced: FACEIT and Vanguard on demand can require it.
 - The guard also refuses harmful settings (`HARMFUL_TARGETS`, `HARMFUL_ARGS`), with a reason for each. Never remove an entry to make an import pass.
 - Design (branch `feat/new-design`): one WebGL canvas behind every page (`lib/core3d.ts`, three.js, own shaders). Pages only talk to the `core` object: `Stage.tsx` tells it where the logo belongs, `Space.tsx` feeds it load, temperature, Game Mode and the start/stop/undo sequence, Cleaner sets `suck`, Benchmark sets `fill`. Without WebGL the flat logo is shown.
 - The scene stops drawing while Game Mode is on and another window is in front, lowers its resolution on slow graphics cards, and falls back to a still picture (retried after 15 s, then more rarely). It is also still while a benchmark measures (`core.measuring`).
@@ -168,6 +168,8 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 - F11 is full screen (`toggle_fullscreen`), and `tauri-plugin-window-state` remembers size, place and maximized.
 - Browser preview uses the real catalogue. Its benchmark only has noise between runs, because the website media is recorded from it: never make it show a gain.
 - The user skipped the in-game overlay for now. The website (win.astralindustries.se) shows an old blue design and features that do not exist; its source is not in GitHub.
+- Import of the user's pack "mmm pain v3" (made by Khorvie, 2026-12-25): 6 new tweaks, 6 registry or service values merged into existing ones, the rest rejected as duplicates, without effect, or harmful. Only settings were read; no program, script, power plan or text from the pack may be shipped, and never its Windows activation command. Its harmful settings were added to the guard.
+- Wanted from the pack but needs its own code, not a catalogue entry: power saving on the *right* network card (the pack guesses adapter 0001/0002) and NVIDIA profile settings (NVAPI). USB selective suspend was rejected: Microsoft advises against turning it off, and it is already off for mice and keyboards.
 - Next: real FPS and 1% low measurement (PresentMon), so tweaks can be judged per game.
 - UI: labelled sidebar (Home, Tweaks, Cleaner, Benchmark, Remove apps, Startup apps, Network, Settings), Ctrl+K search (`CommandPalette.tsx`), `Space.tsx` (launch sequence), Sora font. Home is `pages/Dashboard.tsx`.
 - Settings has `gamePowerPlan` and `gamePauseServices` switches for Game Mode.
@@ -178,4 +180,4 @@ Open items:
 1. Fixed: "Turn off hibernation" no longer shows under "Recommended for gaming".
 2. Offered, not yet answered: fix item 1, build or remove the "Coming soon" tweaks, publish a GitHub release for direct download.
 3. The user should test the app on their own Windows 11 PC.
-4. Last: import the user's 100+ tweaks, then real measurements.
+4. The pack is imported. Next: real measurements.

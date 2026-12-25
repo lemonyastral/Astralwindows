@@ -11,7 +11,9 @@
       "tags": ["diagnostics", "data collection", "privacy"],
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "AllowTelemetry", "value": { "dword": 0 } },
-        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\DiagTrack", "name": "Start", "value": { "dword": 4 }, "default": { "dword": 2 } }
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\DiagTrack", "name": "Start", "value": { "dword": 4 }, "default": { "dword": 2 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDiagnosticLogCollection", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableInventory", "value": { "dword": 1 } }
       ]
     },
     {
@@ -104,7 +106,10 @@
         { "hive": "HKCU", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitInkCollection", "value": { "dword": 1 } },
         { "hive": "HKCU", "key": "Software\\Microsoft\\InputPersonalization", "name": "RestrictImplicitTextCollection", "value": { "dword": 1 } },
         { "hive": "HKCU", "key": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore", "name": "HarvestContacts", "value": { "dword": 0 } },
-        { "hive": "HKCU", "key": "Software\\Microsoft\\Personalization\\Settings", "name": "AcceptedPrivacyPolicy", "value": { "dword": 0 } }
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Personalization\\Settings", "name": "AcceptedPrivacyPolicy", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\TextInput", "name": "AllowLinguisticDataCollection", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\TabletPC", "name": "PreventHandwritingDataSharing", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\HandwritingErrorReports", "name": "PreventHandwritingErrorReports", "value": { "dword": 1 } }
       ]
     },
     {
@@ -274,6 +279,36 @@
       ]
     },
     {
+      "id": "edge-extras",
+      "title": "Remove extras from Edge",
+      "sub": "No sidebar, shopping pop-ups or feedback requests in the browser",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Edge will say that it is managed by your organization. That is only because of this setting.",
+      "tags": ["browser", "copilot", "coupons", "sidebar"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "HubsSidebarEnabled", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "EdgeShoppingAssistantEnabled", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "PersonalizationReportingEnabled", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "UserFeedbackAllowed", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "autoplay",
+      "title": "Turn off AutoPlay",
+      "sub": "Nothing starts by itself from USB sticks and discs",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "You open the drive in File Explorer yourself instead.",
+      "tags": ["usb", "security", "autorun"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "NoDriveTypeAutoRun", "value": { "dword": 255 } }
+      ]
+    },
+    {
       "id": "ultimate-power-plan",
       "title": "Ultimate Performance power plan",
       "sub": "Keeps the CPU at full speed",
@@ -294,7 +329,21 @@
         { "name": "Fax", "start": "disabled", "default": "manual" },
         { "name": "MapsBroker", "start": "disabled", "default": "automatic" },
         { "name": "RetailDemo", "start": "disabled", "default": "manual" },
-        { "name": "WMPNetworkSvc", "start": "disabled", "default": "manual" }
+        { "name": "WMPNetworkSvc", "start": "disabled", "default": "manual" },
+        { "name": "TrkWks", "start": "disabled", "default": "automatic" }
+      ]
+    },
+    {
+      "id": "print-service",
+      "title": "Turn off printing",
+      "sub": "Stops the print service on PCs without a printer",
+      "category": "Performance",
+      "kind": "service",
+      "advanced": true,
+      "note": "You cannot print, or save as PDF from most apps, until you turn this back on.",
+      "tags": ["printer", "services", "spooler"],
+      "services": [
+        { "name": "Spooler", "start": "disabled", "default": "automatic" }
       ]
     },
     {
@@ -457,6 +506,21 @@
         { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
         { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsConsumerFeatures", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "startup-delay",
+      "title": "Open startup apps without delay",
+      "sub": "Windows no longer holds them back after you sign in",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "The desktop can feel slower for the first seconds, since everything opens at once. It does not change speed in games.",
+      "tags": ["boot", "sign-in", "startup"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", "name": "StartupDelayInMSec", "value": { "dword": 0 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", "name": "WaitForIdleState", "value": { "dword": 0 } }
       ]
     },
     {
@@ -736,6 +800,34 @@
       "tags": ["bandwidth", "upload", "ping", "p2p"],
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "name": "DODownloadMode", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "encrypted-dns",
+      "title": "Encrypt website lookups",
+      "sub": "Uses encrypted DNS when your DNS server supports it",
+      "category": "Network",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Works with the DNS servers on the Network page. Other servers keep working as before, without encryption. This is for privacy, not for lower ping.",
+      "tags": ["dns", "https", "doh", "privacy"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient", "name": "DoHPolicy", "value": { "dword": 2 } }
+      ]
+    },
+    {
+      "id": "local-name-lookups",
+      "title": "Stop asking the local network for names",
+      "sub": "Closes an old way to trick your PC on shared Wi-Fi",
+      "category": "Network",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Some older network drives and printers may need their IP address instead of their name.",
+      "tags": ["llmnr", "security", "wifi"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient", "name": "EnableMulticast", "value": { "dword": 0 } }
       ]
     }
   ]
