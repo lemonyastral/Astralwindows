@@ -60,6 +60,9 @@ export default function App() {
   const scroller = useRef<HTMLElement>(null);
   const restoreDone = useRef(false);
   const toggleConsole = useRef(() => {});
+  /** Changes run one batch at a time. "Undo all" stops the batch that is running, and waits for it. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const cancelled = useRef(false);
 
   // Every page starts at the top. The old page fades out first (0.24 s).
   useEffect(() => {
@@ -238,8 +241,15 @@ export default function App() {
     }
   }
 
-  async function applyChanges(changes: Change[]) {
-    if (changes.length === 0) return;
+  function applyChanges(changes: Change[]): Promise<void> {
+    if (changes.length === 0) return Promise.resolve();
+    const run = queue.current.then(() => applyNow(changes));
+    queue.current = run.catch(() => {});
+    return run;
+  }
+
+  async function applyNow(changes: Change[]) {
+    cancelled.current = false;
     if (settings.restorePointFirst && !restoreDone.current) {
       try {
         const r = await api.createRestorePoint();
@@ -255,6 +265,7 @@ export default function App() {
     const notes = new Set<string>();
     let done = 0;
     for (const c of changes) {
+      if (cancelled.current) break;
       const t = tweaks.find((x) => x.id === c.id);
       const name = t?.title ?? c.id;
       try {
@@ -274,6 +285,7 @@ export default function App() {
         failed.push(`${name}: ${(e as Error).message}`);
       }
     }
+    if (cancelled.current) return;
     if (failed.length) say({ kind: "error", text: failed.join(" ") });
     else say({ kind: "ok", text: `${done} ${done === 1 ? "change" : "changes"} applied.${notes.size ? " " + [...notes].join(" ") : ""}` });
   }
@@ -312,6 +324,7 @@ export default function App() {
 
   async function setGameMode(active: boolean) {
     await withSequence(active ? "start" : "stop", async () => {
+      await queue.current;
       const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices);
       setGame(now);
       setListing(await api.listTweaks());
@@ -320,7 +333,9 @@ export default function App() {
   }
 
   async function undoAll() {
+    cancelled.current = true;
     await withSequence("undo", async () => {
+      await queue.current;
       const undone = await api.revertAll();
       setGame(false);
       setListing(await api.listTweaks());

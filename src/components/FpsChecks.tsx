@@ -6,7 +6,6 @@ import Icon from "./Icon";
 interface Props {
   hw: HardwareInfo | null;
   tweaks: TweakInfo[];
-  onToggle: (id: string, enabled: boolean) => Promise<void>;
   onShow: (title: string) => void;
   onError: (text: string) => void;
 }
@@ -21,7 +20,7 @@ interface Tip {
 const SECONDS = 12;
 
 /** Things on this PC that tests have shown to cost frames. Only shown when they are really there. */
-export default function FpsChecks({ hw, tweaks, onToggle, onShow, onError }: Props) {
+export default function FpsChecks({ hw, tweaks, onShow, onError }: Props) {
   const [displays, setDisplays] = useState<Display[]>([]);
   const [trying, setTrying] = useState<{ id: string; left: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,8 +84,6 @@ export default function FpsChecks({ hw, tweaks, onToggle, onShow, onError }: Pro
   const integrity = tweaks.find((t) => t.id === "memory-integrity");
   if (hw?.memory_integrity && integrity && !integrity.applied)
     tips.push({ id: "integrity", title: "Memory Integrity is on", text: "Turning it off gave a few percent better 1% lows in tests, but protects Windows less. Some anti-cheat needs it on.", action: { label: "Show", run: () => onShow(integrity.title) } });
-  const windowed = tweaks.find((t) => t.id === "windowed-games");
-  if (windowed && !windowed.applied) tips.push({ id: "windowed", title: "Borderless games can respond faster", text: "Microsoft's own setting for DirectX 10 and 11 games in a window.", action: { label: "Turn on", run: () => onToggle(windowed.id, true) } });
 
   if (tips.length === 0 && !trying) return null;
   return (

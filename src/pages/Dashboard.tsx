@@ -73,7 +73,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
 
       <HardwareCards latency={stats?.latency_ms ?? null} stats={stats} live={live} hw={hw} history={history} />
 
-      <FpsChecks hw={hw} tweaks={tweaks} onToggle={onToggle} onShow={onShowTweak} onError={onError} />
+      <FpsChecks hw={hw} tweaks={tweaks} onShow={onShowTweak} onError={onError} />
 
       <div className="flex flex-wrap items-start gap-4">
         <motion.section {...rise(5)} className="card min-w-[26.25rem] flex-[3_1_26.25rem] px-5 py-4">
