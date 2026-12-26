@@ -19,6 +19,9 @@ struct Out { @location(0) a: vec4f, @location(1) n: vec4f, @location(2) e: vec4f
     var s = surface(v.mat, v.o, normalize(v.n), v.w, vo, dpdx(v.o), dpdy(v.o), v.uv, dpdx(v.uv), dpdy(v.uv), true, v.id);
     // Some thin parts have no usable direction. They get the one of the triangle itself.
     if (!(dot(s.normal, s.normal) > 0.5 && dot(s.normal, s.normal) < 1.5)) { s.normal = normalize(cross(dpdy(v.w), dpdx(v.w)) + vec3f(0.0, 1e-9, 0.0)); }
+    s.emit *= g.emit;
+    // Leaves and thin sheets are seen from both sides.
+    if (dot(s.normal, d) > 0.0 && s.coat < -1.5) { s.normal = -s.normal; }
     var o: Out;
     // Where the surface normal changes a lot within one pixel, the surface looks rougher.
     let nn = normalize(v.n); let var_ = dot(dpdx(nn), dpdx(nn)) + dot(dpdy(nn), dpdy(nn));

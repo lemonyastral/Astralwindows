@@ -1,6 +1,6 @@
 [package]
 name = "astral-city"
-version = "0.2.0"
+version = "0.3.0"
 description = "Astral City, the game benchmark in Astral Windows Tool"
 edition = "2021"
 

@@ -26,6 +26,8 @@ fn radiance(o: vec3f, d: vec3f, far: f32, cone: f32) -> vec4f {
     let p = o + d * h.t;
     let vo = vec3f(dot(inst.model[0].xyz, d), dot(inst.model[1].xyz, d), dot(inst.model[2].xyz, d));
     let foot = vec3f(0.004 + h.t * (0.0012 + cone));
-    let s = surface(bitcast<u32>(v0.w), po, no, p, normalize(vo), foot, foot.zxy * vec3f(1, -1, 1), uv, vec2f(foot.x, 0.0), vec2f(0.0, foot.x), false, id);
+    var s = surface(bitcast<u32>(v0.w), po, no, p, normalize(vo), foot, foot.zxy * vec3f(1, -1, 1), uv, vec2f(foot.x, 0.0), vec2f(0.0, foot.x), false, id);
+    s.emit *= g.emit;
+    if (dot(s.normal, d) > 0.0) { s.normal = -s.normal; }
     return vec4f(shade_far(s, p, bitcast<u32>(v0.w), cone), h.t);
 }

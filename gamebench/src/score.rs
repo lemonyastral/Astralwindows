@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Raise this when the tests change, so that old results are never compared with new ones.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// One time through all tests.
 #[derive(Clone, Debug, Serialize, Deserialize)]

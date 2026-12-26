@@ -72,7 +72,7 @@ fn blast(ro: vec3f, rd: vec3f, far: f32, jit: f32) -> vec4f {
         let f0 = mix(vec3f(0.04), a.rgb, a.w);
         let b = textureLoad(bounce, c, 0).rgb; let m = textureLoad(mirror, c, 0).rgb;
         var f = env_f(f0, n.w, nv);
-        if (coat > 0.0 && n.w > 0.1) { f = vec3f(0.04 + 0.7 * pow(1.0 - nv, 5.0)) * coat + env_f(f0, n.w, nv) * 0.35; }
+        if (coat > 0.0 && n.w > 0.1) { f = vec3f(0.06 + 0.86 * pow(1.0 - nv, 4.2)) * coat + env_f(f0, n.w, nv) * 0.55; }
         col = textureLoad(direct, c, 0).rgb + a.rgb * (1.0 - a.w) * b + m * f;
     }
     // Wet air that lights up round every lamp.
@@ -96,6 +96,15 @@ fn blast(ro: vec3f, rd: vec3f, far: f32, jit: f32) -> vec4f {
                 fog += l.color * light_at(l, g.cam + rd * (s + (f32(j) + jit) * dt)).w * dt * sig * 0.1;
             }
         }
+    }
+    if (g.day > 0.5) {
+        // Far away things take the colour of the sky near the horizon, warmer towards the sun.
+        let far_sky = sky(normalize(vec3f(rd.x, 0.07, rd.z))) * 0.8;
+        let warm = pow(max(dot(rd, g.sun), 0.0), 8.0);
+        if (z > 0.0) { col = mix(col, far_sky, 1.0 - exp(-far * 0.0013)); }
+        col += fog * 0.35 + g.sun_color * warm * 0.035 * (1.0 - exp(-far * 0.012));
+        let e = blast(g.cam, rd, far, jit);
+        return vec4f(min(valid(col * e.a + e.rgb), vec3f(60.0)), 1.0);
     }
     let haze = 1.0 - exp(-far * 0.0105 * exp(-max(rd.y, 0.0) * 3.0));
     col = mix(col, vec3f(0.017, 0.015, 0.024), haze) + fog;

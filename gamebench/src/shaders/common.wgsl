@@ -11,6 +11,10 @@ struct Globals {
     blast: vec3f, blast_age: f32,
     prev_cam: vec3f, particles: u32,
     rays: f32, spare: f32, rain: f32, reset: f32,
+    // Direction to the sun, and 1 in daytime.
+    sun: vec3f, day: f32,
+    // `emit` dims signs and lamps in daylight.
+    sun_color: vec3f, emit: f32,
 };
 struct Light { pos: vec3f, radius: f32, color: vec3f, kind: u32, dir: vec3f, cone: f32 };
 struct Inst { model: mat4x4f, prev: mat4x4f, color: vec4f, glow: f32, layer: f32, first_index: u32, base_vertex: u32 };
@@ -29,6 +33,9 @@ struct PackMat { color: vec3f, rough: f32, metal: f32, bump: f32, glow: f32, kin
 @group(0) @binding(10) var<storage, read> mats: array<PackMat>;
 @group(0) @binding(11) var pack_a: texture_2d_array<f32>;
 @group(0) @binding(12) var pack_b: texture_2d_array<f32>;
+@group(0) @binding(13) var small_a: texture_2d_array<f32>;
+@group(0) @binding(14) var small_b: texture_2d_array<f32>;
+@group(0) @binding(15) var sky_photo: texture_2d<f32>;
 
 const PI = 3.14159265;
 
@@ -61,6 +68,13 @@ fn fbm2(p: vec2f) -> f32 { return noise2(p) * 0.5 + noise2(p * 2.03 + 7.1) * 0.2
 fn fbm3(p: vec3f) -> f32 { return noise3(p) * 0.5 + noise3(p * 2.03 + 7.1) * 0.25 + noise3(p * 4.1 + 3.3) * 0.125 + noise3(p * 8.2) * 0.0625; }
 
 fn sky(d: vec3f) -> vec3f {
+    if (g.day > 0.5) {
+        // A photographed sky. Below the horizon it fades to the colour of far away ground.
+        let u = atan2(d.x, -d.z) / (2.0 * PI) + 0.5 + g.spare;
+        let v = acos(clamp(max(d.y, 0.012), -1.0, 1.0)) / PI;
+        let c = textureSampleLevel(sky_photo, samp, vec2f(u, v), 0.0).rgb * 0.62;
+        return c * mix(1.0, 0.35, smoothstep(0.0, -0.15, d.y));
+    }
     let h = max(d.y, 0.0);
     let glow = vec3f(0.075, 0.045, 0.075) * exp(-h * 4.5) + vec3f(0.012, 0.016, 0.034);
     let c = fbm2(d.xz / (h + 0.18) * 1.4 + g.time * 0.01);
@@ -160,12 +174,13 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
     if (m >= 100u) {
         let k = mats[m - 100u];
         if (k.kind == 6u) { m = 6u; grid = vec2f(4.5, 3.0); }
-        else if (k.kind != 0u) { m = k.kind; }
+        else if (k.kind > 3u) { m = k.kind; }
         else {
             s.albedo = k.color; s.rough = k.rough; s.metal = k.metal; s.emit = k.color * k.glow;
             if (k.tex >= 0) {
-                let a = textureSampleGrad(pack_a, samp, uv0, k.tex, ux, uy);
-                let b = textureSampleGrad(pack_b, samp, uv0, k.tex, ux, uy);
+                var a: vec4f; var b: vec4f;
+                if (k.a == 0) { a = textureSampleGrad(pack_a, samp, uv0, k.tex, ux, uy); b = textureSampleGrad(pack_b, samp, uv0, k.tex, ux, uy); }
+                else { a = textureSampleGrad(small_a, samp, uv0, k.tex, ux, uy); b = textureSampleGrad(small_b, samp, uv0, k.tex, ux, uy); }
                 s.albedo *= a.rgb; s.rough *= b.z; s.metal *= b.w;
                 let r = ux.x * uy.y - uy.x * ux.y;
                 if (bumps && abs(r) > 1e-16) {
@@ -178,7 +193,21 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
             }
             // Houses get their own paint, and everything outdoors is a little wet.
             if (inst.layer > 9.5) { s.albedo *= inst.color.rgb * 1.7; }
-            let wet = clamp(s.normal.y * 0.6 + 0.45, 0.12, 1.0) * (1.0 - s.metal);
+            if (k.kind == 1u) {
+                // Skin and hair: soft light goes a little way in. Pores break up the shine.
+                s.coat = -1.0;
+                s.rough = clamp(s.rough * 1.05 + (noise3(o * 900.0) - 0.5) * 0.14, 0.42, 0.75);
+                return s;
+            }
+            if (k.kind == 2u) {
+                // Cloth never shines like plastic, not even in the rain.
+                let weave = noise3(o * vec3f(420.0, 420.0, 420.0)) - 0.5;
+                s.rough = clamp(0.62 + s.rough * 0.4 - 0.12 * g.rain, 0.55, 1.0);
+                s.albedo *= 1.0 + weave * 0.25; s.coat = -0.3;
+                return s;
+            }
+            if (k.kind == 3u) { s.coat = -2.0; s.rough = 0.55; s.albedo *= 0.8 + 0.5 * hash31(floor(w * 2.0)); return s; }
+            let wet = clamp(s.normal.y * 0.6 + 0.45, 0.12, 1.0) * (1.0 - s.metal) * (0.12 + 0.88 * g.rain);
             s.rough = mix(s.rough, min(s.rough, 0.32), wet * 0.75); s.albedo *= 1.0 - 0.35 * wet;
             if (inst.layer > 2.5 && inst.layer < 3.5) {
                 // Burnt.
@@ -203,8 +232,16 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
             // Scanned material, with the painted 8K one as fine detail on top.
             let l = array<i32, 6>(0, 1, 4, 2, 3, 2)[m];
             let q = array<f32, 6>(0.4, 0.34, 0.85, 0.5, 0.6, 0.4)[m];
-            let sa = textureSampleGrad(pack_a, samp, uv * q, l, dx * q, dy * q);
-            let sb = textureSampleGrad(pack_b, samp, uv * q, l, dx * q, dy * q);
+            var sa = textureSampleGrad(pack_a, samp, uv * q, l, dx * q, dy * q);
+            var sb = textureSampleGrad(pack_b, samp, uv * q, l, dx * q, dy * q);
+            if (m != 1u && m != 2u) {
+                // Another cut of the same picture, turned, in soft patches: the eye finds no pattern.
+                let e = q * 0.71;
+                let t = smoothstep(0.4, 0.55, fbm2(uv * 0.31 + 4.0));
+                sa = mix(sa, textureSampleGrad(pack_a, samp, uv.yx * e + 0.37, l, dx.yx * e, dy.yx * e), t);
+                let o2 = textureSampleGrad(pack_b, samp, uv.yx * e + 0.37, l, dx.yx * e, dy.yx * e);
+                sb = mix(sb, vec4f(1.0 - o2.y, 1.0 - o2.x, o2.zw), t);
+            }
             let fine = select(0.0, 1.0, m <= 1u);
             c.a = vec4f(sa.rgb * mix(1.0, 0.75 + 0.5 * c.a.w, fine), mix(sa.w, c.a.w, 0.25 * fine));
             h = (sb.xy * 2.0 - 1.0) * vec2f(1.0, -1.0) + h * 0.35 * fine;
@@ -215,8 +252,8 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
         s.rough = c.b.z;
         s.metal = select(0.0, 0.85, m == 4u);
         if (m <= 1u && no.y > 0.5) {
-            var puddle = wet_at(w);
-            var damp = 0.85;
+            var puddle = wet_at(w) * mix(0.5, 1.0, g.rain);
+            var damp = mix(0.16, 0.85, g.rain);
             if (m == 0u) {
                 // Paint on the road: lane lines and crossings.
                 let ax = abs(w.x);
@@ -226,19 +263,19 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
                 line += step(abs(abs(w.z + 30.0) - 12.1), 0.17) * step(ax, 6.4);
                 let wear = smoothstep(0.3, 0.52, fbm2(w.xz * 2.6) + 0.25 * c.a.w);
                 s.albedo = mix(s.albedo, vec3f(0.62, 0.6, 0.54), clamp(line, 0.0, 1.0) * wear * 0.85);
-            } else { puddle *= 0.55; damp = 0.7; }
+            } else { puddle *= 0.45 * g.rain; damp = mix(0.08, 0.7, g.rain); }
             // Water darkens the ground, fills the low parts first and lies flat.
             puddle = smoothstep(0.25, 0.75, puddle + (0.5 - c.a.w) * 0.7 * step(0.02, puddle));
-            s.albedo *= mix(1.0, 0.42, damp);
+            s.albedo *= mix(1.0, 0.42, damp) * mix(1.5, 1.0, g.rain);
             s.rough = mix(mix(s.rough, 0.3, damp), 0.025, puddle);
             h = mix(h * 0.8, ripples(w.xz), puddle);
             s.coat = puddle;
         } else if (no.y > 0.5) {
-            s.rough = mix(s.rough, 0.16, 0.7); s.albedo *= 0.55;
+            s.rough = mix(s.rough, 0.16, 0.7 * g.rain); s.albedo *= 1.0 - 0.45 * g.rain;
         } else {
             // Rain running down the walls.
             let run = smoothstep(0.42, 0.6, fbm2(vec2f(uv.x * 3.0, uv.y * 0.12) + seed));
-            s.rough = mix(s.rough, 0.3, run * 0.6); s.albedo *= 1.0 - run * 0.35;
+            s.rough = mix(s.rough, 0.3, run * 0.6 * g.rain); s.albedo *= 1.0 - run * mix(0.18, 0.35, g.rain);
         }
         let tw = normalize((inst.model * vec4f(t, 0.0)).xyz);
         let bw = normalize((inst.model * vec4f(b, 0.0)).xyz);
@@ -259,13 +296,13 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
         s.coat = 1.0;
     } else if (m == 7u) {
         // Car paint: coloured metal flakes under clear lacquer, with drops of water.
-        s.metal = 0.55; s.rough = 0.32; s.coat = 1.0;
+        s.metal = 0.6; s.rough = 0.27; s.coat = 1.0;
         let q = o * 62.0; let c = floor(q); let f = fract(q) - 0.5;
         let r = hash31(c);
         let l = length(f - (vec3f(r, fract(r * 7.0), fract(r * 13.0)) - 0.5) * 0.4);
         let near = 1.0 - smoothstep(0.004, 0.016, length(ox) + length(oy));
         let drop = step(0.62, fract(r * 31.0)) * smoothstep(0.34, 0.24, l) * near;
-        s.normal = normalize(n + to_world(inst.model, normalize(f + 1e-3)) * drop * 0.2);
+        s.normal = normalize(n + to_world(inst.model, normalize(f + 1e-3)) * drop * 0.2 * g.rain);
         s.albedo *= 0.85 + 0.15 * r;
         // Black doors with a name on police cars.
         let px = 0.5 * (length(ox) + length(oy));
@@ -298,7 +335,7 @@ fn surface(m_: u32, o: vec3f, no: vec3f, w: vec3f, vo: vec3f, ox: vec3f, oy: vec
     } else if (m == 10u) {
         s.albedo = vec3f(0.62, 0.63, 0.66); s.metal = 1.0; s.rough = 0.18;
     } else if (m == 11u) {
-        s.emit = inst.color.rgb * inst.glow; s.albedo = vec3f(0.3); s.rough = 0.3;
+        s.emit = inst.color.rgb * inst.glow * select(1.0, 0.0, inst.layer > 6.5 && g.day > 0.5); s.albedo = vec3f(0.3); s.rough = 0.3;
     } else if (m == 12u && inst.layer > 50.0) {
         // A big advertising screen, made of small lamps.
         let uv = vec2f(o.x + 0.5, 0.5 - o.y);

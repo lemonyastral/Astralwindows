@@ -114,7 +114,7 @@ jobs:
         if: steps.pack.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq libxrender1 libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxxf86vm1 libxfixes3
-          pip install -q bpy==5.3.1 opencv-python-headless pillow numpy
+          pip install -q bpy==5.3.1 opencv-python-headless pillow numpy scipy
           mkdir -p "$RUNNER_TEMP/models"
           bash gamebench/tools/fetch.sh "$RUNNER_TEMP/models"
           ASSETS="$RUNNER_TEMP/models" python gamebench/tools/pack.py "$PWD/city.pack"

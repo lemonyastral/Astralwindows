@@ -22,7 +22,7 @@ import people as P
 SRC = P.SRC
 SIZE = 2048
 OUT = sys.argv[1]
-GENERIC, PAINT, GLASS, HEAD, TAIL, WINDOW, SKIN = 0, 7, 8, 16, 17, 6, 1
+GENERIC, PAINT, GLASS, HEAD, TAIL, WINDOW, SKIN, CLOTH, LEAF = 0, 7, 8, 16, 17, 6, 1, 2, 3
 
 textures, tex_id = [], {}
 materials, mat_id = [], {}
@@ -94,8 +94,12 @@ def pictures(m):
 def haven(m):
     """Material of a Poly Haven model."""
     name = m.name.split(".")[0]
-    if "glass" in name:
+    if "facade" in name and "glass" in name:
         return material("window", kind=WINDOW, rough=0.05)
+    if "glass" in name:
+        return material("clear", color=[0.5, 0.52, 0.52], rough=0.06)
+    if "clearwater" in name:
+        return material("bottle", color=[0.02, 0.05, 0.02], rough=0.06)
     pics = pictures(m)
     pick = lambda *k: next((p for p in pics if any(x in os.path.basename(p).lower() for x in k)), None)
     d, n, arm = pick("_diff", "_col"), pick("_nor"), pick("_arm", "_rough_metal", "_orm")
@@ -103,7 +107,7 @@ def haven(m):
         return material("plain-" + name, color=[0.3, 0.3, 0.3], rough=0.6)
     a = read(arm) if arm else None
     t = texture(d, d, n, rough=a[..., 1] if a is not None else None, metal=a[..., 0] if a is not None else None, ao=a[..., 2].copy() if a is not None else None)
-    return material("hav-" + name, tex=t, metal=1.0 if "m" in textures[t] else 0.0)
+    return material("hav-" + name, tex=t, metal=1.0 if "m" in textures[t] else 0.0, kind=LEAF if "leaves" in name else GENERIC)
 
 
 def person(m):
@@ -115,7 +119,7 @@ def person(m):
     head = "head" in name
     rough = np.clip(235 - spec.astype(np.float32) * (1.0 if not head else 1.2), 70, 235).astype(np.uint8)
     t = texture("p-" + name, c, n, rough=rough, flip=False)
-    return material("p-" + name, tex=t, kind=GENERIC, glow=0.0)
+    return material("p-" + name, tex=t, kind=SKIN if head else CLOTH)
 
 
 CAR = {
@@ -293,6 +297,26 @@ def do_car():
     add("covered", grab(o.values(), THING, haven))
 
 
+def pieces(name, o):
+    # Some files hold several versions next to each other. Parts that touch belong together.
+    parts = [grab([x], THING, haven) for _, x in sorted(o.items())]
+    groups = []
+    for a in parts:
+        lo, hi = a[0].min(0) - 0.004, a[0].max(0) + 0.004
+        hit = [g for g in groups if all(g[1] <= hi) and all(g[2] >= lo)]
+        new = [[a], lo, hi]
+        for g in hit:
+            new = [new[0] + g[0], np.minimum(new[1], g[1]), np.maximum(new[2], g[2])]
+        groups = [g for g in groups if not any(g is h for h in hit)] + [new]
+    for i, g in enumerate(groups):
+        a = join(g[0])
+        lo, hi = a[0].min(0), a[0].max(0)
+        c = (lo + hi) / 2
+        # Stands on the ground, in the middle.
+        print([round(float(v), 2) for v in hi - lo], end=" ")
+        add(f"{name}-{i}", move(a, -c[0], -lo[1], -c[2]), size=[float(v) for v in hi - lo])
+
+
 def do_props():
     for path, names in [
         ("ph-models-industrial-and-infrastructure/fire_hydrant/1k", None), ("ph-models-industrial-and-infrastructure/utility_box_01/1k", None),
@@ -304,23 +328,7 @@ def do_props():
     ]:
         o = load(path)
         name = path.split("/")[1]
-        # Some files hold several versions next to each other. Parts that touch belong together.
-        parts = [grab([x], THING, haven) for _, x in sorted(o.items())]
-        groups = []
-        for a in parts:
-            lo, hi = a[0].min(0) - 0.004, a[0].max(0) + 0.004
-            hit = [g for g in groups if all(g[1] <= hi) and all(g[2] >= lo)]
-            new = [[a], lo, hi]
-            for g in hit:
-                new = [new[0] + g[0], np.minimum(new[1], g[1]), np.maximum(new[2], g[2])]
-            groups = [g for g in groups if not any(g is h for h in hit)] + [new]
-        for i, g in enumerate(groups):
-            a = join(g[0])
-            lo, hi = a[0].min(0), a[0].max(0)
-            c = (lo + hi) / 2
-            # Stands on the ground, in the middle.
-            print([round(float(v), 2) for v in hi - lo], end=" ")
-            add(f"{name}-{i}", move(a, -c[0], -lo[1], -c[2]), size=[float(v) for v in hi - lo])
+        pieces(name, o)
 
 
 def do_houses():
@@ -387,11 +395,81 @@ def do_ground():
         texture("tile-" + name, f("diff"), f("nor_gl"), rough=f("rough"), height=f("disp"), ao=f("ao"))
 
 
+def few(o, faces):
+    """Fewer triangles for things that are seen in great numbers."""
+    n = len(o.data.polygons)
+    if n > faces:
+        m = o.modifiers.new("few", "DECIMATE")
+        m.ratio = faces / n
+
+
+def do_green():
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    for name, path, leaves in (("tree-small", "ph-models-nature-5/tree_small_02/1k", 80000),):
+        a = grab(load(path).values(), THING, haven)
+        tri = a[0].reshape(-1, 3, 3)
+        leaf = np.array([materials[i]["kind"] == LEAF for i in a[3][::3]])
+        wood = [x[np.repeat(~leaf, 3)] for x in a]
+        # Every leaf is its own little piece. Keep some of them and make those bigger, so the crown stays as dense.
+        p = np.round(tri[leaf].reshape(-1, 3), 5)
+        _, ids = np.unique(p, axis=0, return_inverse=True)
+        ids = ids.reshape(-1, 3)
+        n = ids.max() + 1
+        e = np.concatenate([ids[:, :2], ids[:, 1:]])
+        _, part = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), directed=False)
+        of = part[ids[:, 0]]
+        count = of.max() + 1
+        share = min(1.0, leaves / leaf.sum())
+        keep = np.random.default_rng(3).random(count) < share
+        sel = np.repeat(keep[of], 3)
+        green = [x[np.repeat(leaf, 3)][sel] for x in a]
+        who = np.repeat(of[keep[of]], 3)
+        mid = np.stack([np.bincount(who, green[0][:, i], count) for i in range(3)], 1) / np.maximum(np.bincount(who, minlength=count), 1)[:, None]
+        green[0] = mid[who] + (green[0] - mid[who]) * min(3.2, share ** -0.5)
+        print(name, "wood", len(wood[0]) // 3, "leaves", leaf.sum(), "pieces", count)
+        lo = a[0].min(0)
+        at = wood[0][wood[0][:, 1] < lo[1] + 0.4].mean(0)
+        add(name, move(join([wood, green]), -at[0], -lo[1], -at[2]), size=[float(v) for v in a[0].max(0) - lo])
+
+
+def do_shop():
+    """Things for the shops, the cafes and the pavement."""
+    for path, faces in [
+        ("furniture/wooden_display_shelves_01", 9e9), ("furniture/steel_frame_shelves_03", 9e9), ("furniture/outdoor_table_chair_set_01", 9e9),
+        ("furniture/modular_street_seating", 9e9), ("furniture/coffee_table_round_01", 9e9), ("furniture/bar_chair_round_01", 2500), ("furniture/sofa_02", 9e9), ("furniture/modern_wooden_cabinet", 3000),
+        ("furniture/dining_chair_02", 3500), ("furniture/round_wooden_table_01", 9e9), ("furniture/mid_century_lounge_chair", 9e9), ("containers-and-storage/wooden_crate_02", 450), ("containers-and-storage/wooden_crate_01", 450),
+        ("containers-and-storage/planter_box_01", 9e9), ("containers-and-storage/planter_box_02", 9e9), ("containers-and-storage/plastic_crate_02", 9e9), ("electronics-and-appliances/CashRegister_01", 9e9),
+        ("electronics-and-appliances/Television_01", 9e9), ("electronics-and-appliances/boombox", 3000), ("decor-and-art/hanging_picture_frame_01", 9e9),
+        ("decor-and-art/fancy_picture_frame_01", 9e9), ("decor-and-art/ceramic_vase_01", 1500), ("decor-and-art/ceramic_vase_03", 1500), ("decor-and-art/brass_vase_03", 1200), ("food-and-kitchen/wine_bottles_01", 700),
+        ("food-and-kitchen/russian_food_cans_01", 9e9), ("food-and-kitchen/long_life_food", 9e9), ("nature-3/pachira_aquatica_01", 9e9), ("nature-5/potted_plant_04", 9e9), ("containers-and-storage/cardboard_box_01", 350),
+    ]:
+        o = load(f"ph-models-{path}/1k")
+        for x in o.values():
+            few(x, faces)
+        bpy.context.view_layer.update()
+        pieces(path.split("/")[1] + ("-few" if "cardboard" in path or "crate_0" in path else ""), o)
+
+
+def do_sky():
+    """A photographed sky. The sun itself is taken out: it is a light of its own, with sharp shadows."""
+    h = cv2.imread(f"{SRC}/ph-hdris-pure-skies/table_mountain_1_puresky/table_mountain_1_puresky_2k.hdr", -1)[..., ::-1]
+    lum = h @ np.array([0.2126, 0.7152, 0.0722])
+    y, x = np.unravel_index(lum.argmax(), lum.shape)
+    h = h * np.minimum(1, 14 / np.maximum(lum, 1e-6))[..., None]
+    sky.update(size=[h.shape[1], h.shape[0]], sun=[float((x + 0.5) / h.shape[1]), float(90 - (y + 0.5) / h.shape[0] * 180)], data=np.dstack([h, np.ones(h.shape[:2])]).astype("<f2").tobytes())
+
+
+sky = {}
 do_ground()  # The first five layers: the shaders know them by number.
 do_car()
 do_props()
 do_houses()
 do_people()
+do_shop()
+do_green()
+do_sky()
 
 blob, off = [], 0
 
@@ -409,6 +487,7 @@ for t in textures:
     head["textures"].append({"size": t["size"], **{k: [put(t[k]), len(t[k])] for k in "abhm" if k in t}})
 for m in meshes:
     head["meshes"].append({**{k: v for k, v in m.items() if k not in "vi"}, "v": put(m["v"]), "i": put(m["i"])})
+head["sky"] = {"size": sky["size"], "sun": sky["sun"], "at": put(sky["data"])}
 h = json.dumps(head).encode()
 h += b" " * (-len(h) % 4)
 with open(OUT, "wb") as f:

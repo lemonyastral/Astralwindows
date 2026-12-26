@@ -175,10 +175,16 @@ fn still(gpu: &mut Gpu, scene: &Scene, world: &mut physics::World, which: &str, 
         extra = tests::loose(world);
     }
     let show = match which {
-        "2" => Show { t: Scene::slow(t), cam: scene.camera2(t), calm: false, extra: &[], rays: 3 },
-        "cpu" => Show { t, cam: scene.camera3(t), calm: true, extra: &extra, rays: 1 },
-        "combined" => Show { t: 7.0 + t, cam: scene.camera3(t + 20.0), calm: false, extra: &extra, rays: 1 },
-        _ => Show { t, cam: scene.camera(t), calm: false, extra: &[], rays: 1 },
+        "2" => Show { t: Scene::slow(t), cam: scene.camera2(t), calm: false, day: false, extra: &[], rays: 3 },
+        "cpu" => Show { t, cam: scene.camera3(t), calm: true, day: true, extra: &extra, rays: 1 },
+        "combined" => Show { t: 7.0 + t, cam: scene.camera3(t + 20.0), calm: false, day: false, extra: &extra, rays: 1 },
+        // "look:x,y,z,x,y,z" stands somewhere and looks at something.
+        _ if which.starts_with("look:") => {
+            let v: Vec<f32> = which[5..].split(',').filter_map(|x| x.parse().ok()).collect();
+            let g = |i: usize| v.get(i).copied().unwrap_or(1.0);
+            Show { t, cam: Camera { pos: glam::Vec3::new(g(0), g(1), g(2)), look: glam::Vec3::new(g(3), g(4), g(5)), fov: 58.0 }, calm: false, day: true, extra: &[], rays: 1 }
+        }
+        _ => Show { t, cam: scene.camera(t), calm: false, day: which != "night", extra: &[], rays: 1 },
     };
     gpu.render(scene, show, view, res);
 }
@@ -265,7 +271,7 @@ impl Menu {
             3 => "Three runs are needed to tell a real difference from chance.",
             4 => "Mark one result Before and one After your changes.\nAstral City compares them by itself.",
             5 => "Repeats graphics test 1 until you press Esc.\nShows if the PC slows down when it gets hot.",
-            6 => "W A S D to move, the mouse to look, Shift for speed.\nSpace stops time.",
+            6 => "W A S D to move, the mouse to look, Shift for speed.\nSpace stops time. N changes between day and night.",
             _ => "",
         }
     }
@@ -295,7 +301,7 @@ enum Stage {
     Load(Mode, u8),
     Bench(Box<Runner>, Vec<Round>),
     Stress { begin: Instant, ms: Vec<f64>, loops: Vec<f64> },
-    Free { pos: glam::Vec3, yaw: f32, pitch: f32, t: f32, stopped: bool },
+    Free { pos: glam::Vec3, yaw: f32, pitch: f32, t: f32, stopped: bool, day: bool },
     Result,
 }
 
@@ -398,7 +404,7 @@ impl App {
         self.stage = match mode {
             Mode::Benchmark => Stage::Bench(Box::new(Runner::new((self.o.seconds / SECONDS).min(1.0))), vec![]),
             Mode::Stress => Stage::Stress { begin: now, ms: vec![], loops: vec![] },
-            Mode::Free => Stage::Free { pos: glam::Vec3::new(0.0, 1.7, 12.0), yaw: 0.0, pitch: 0.0, t: 0.0, stopped: false },
+            Mode::Free => Stage::Free { pos: glam::Vec3::new(0.0, 1.7, 12.0), yaw: 0.0, pitch: 0.0, t: 0.0, stopped: false, day: true },
         };
         self.pointer(true);
         self.system.refresh_memory();
@@ -547,7 +553,7 @@ impl App {
                 // A slow walk behind the menu.
                 let a = age * 0.09;
                 let cam = Camera { pos: glam::Vec3::new(a.sin() * 2.2 - 1.0, 1.7 + (a * 1.7).sin() * 0.4, 9.0), look: glam::Vec3::new(-2.5, 2.0, -12.0), fov: 58.0 };
-                Show { t: 3.0 + age % 5.5, cam, calm: false, extra: &[], rays: 1 }
+                Show { t: 3.0 + age % 5.5, cam, calm: false, day: true, extra: &[], rays: 1 }
             }
             Stage::Bench(run, rounds) => {
                 if tick || self.hud_frames == 1 {
@@ -580,9 +586,9 @@ impl App {
                     g.overlay(corner.0, corner.1, p);
                 }
                 let t = now.duration_since(*begin).as_secs_f32();
-                Show { t, cam: self.scene.camera(t), calm: false, extra: &[], rays: 1 }
+                Show { t, cam: self.scene.camera(t), calm: false, day: true, extra: &[], rays: 1 }
             }
-            Stage::Free { pos, yaw, pitch, t, stopped } => {
+            Stage::Free { pos, yaw, pitch, t, stopped, day } => {
                 let dt = (gap / 1000.0).min(0.1) as f32;
                 *yaw += self.look.0 * 0.0022;
                 *pitch = (*pitch - self.look.1 * 0.0022).clamp(-1.5, 1.5);
@@ -600,13 +606,13 @@ impl App {
                     let p = ui::hud(&self.pen, k, &ui::Live { name: "Look around", detail: if *stopped { "Time stopped".into() } else { "Esc: menu".into() }, done: *t / SECONDS, fps, low: 0.0, high: 0.0, ms: tail, unit: "FPS" });
                     g.overlay(corner.0, corner.1, p);
                 }
-                Show { t: *t, cam: Camera { pos: *pos, look: *pos + dir, fov: 75.0 }, calm: false, extra: &[], rays: 1 }
+                Show { t: *t, cam: Camera { pos: *pos, look: *pos + dir, fov: 75.0 }, calm: false, day: *day, extra: &[], rays: 1 }
             }
             Stage::Result => {
                 // Nothing to measure any more, so the PC can rest.
                 std::thread::sleep(std::time::Duration::from_millis(30));
                 let a = age * 0.05;
-                Show { t: 14.0, cam: self.scene.camera3(20.0 + a * 10.0), calm: false, extra: &[], rays: 1 }
+                Show { t: 14.0, cam: self.scene.camera3(20.0 + a * 10.0), calm: false, day: true, extra: &[], rays: 1 }
             }
         };
         if tick {
@@ -650,6 +656,7 @@ impl App {
             (Stage::Menu, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space) => self.choose(el),
             (Stage::Result, KeyCode::Enter | KeyCode::NumpadEnter) => self.back(),
             (Stage::Free { stopped, .. }, KeyCode::Space) => *stopped = !*stopped,
+            (Stage::Free { day, .. }, KeyCode::KeyN) => *day = !*day,
             // A test that is stopped gives no result.
             (Stage::Bench(..), KeyCode::Escape) if self.o.auto => el.exit(),
             (Stage::Bench(..) | Stage::Stress { .. } | Stage::Free { .. }, KeyCode::Escape) => self.back(),

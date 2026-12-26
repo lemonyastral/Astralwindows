@@ -3,7 +3,7 @@
 use crate::gpu::Show;
 use crate::memory::Memory;
 use crate::physics::World;
-use crate::scene::{Scene, Thing, BULB_MESH, CHUNK_MESH, SECONDS, SECONDS2};
+use crate::scene::{Scene, Thing, BULB_MESH, CARTON_MESH, CRATE_MESH, SECONDS, SECONDS2};
 use crate::score::Round;
 use crate::stats;
 use glam::{Mat4, Vec4};
@@ -48,20 +48,23 @@ pub fn loose(w: &World) -> Vec<Thing> {
         .enumerate()
         .map(|(i, b)| {
             let i = i as u32;
-            let glow = r(i, 20) > 0.93;
+            let glow = r(i, 20) > 0.97;
             let h = r(i, 21);
             let color = if glow {
                 [Vec4::new(1.0, 0.12, 0.5, 0.0), Vec4::new(0.1, 0.6, 1.0, 0.0), Vec4::new(1.0, 0.5, 0.1, 0.0)][(h * 3.0) as usize % 3]
             } else {
                 Vec4::new(0.5 + 0.4 * h, 0.35 + 0.3 * r(i, 22), 0.25 + 0.3 * r(i, 23), h)
             };
-            let size = b.radius * if glow { 1.3 } else { 1.75 };
+            // The boxes stand on the ground in the file, so they are moved to turn round their middle.
+            let crate_ = h > 0.45;
+            let (mesh, long, tall) = if glow { (BULB_MESH, 1.0, 0.0) } else if crate_ { (CRATE_MESH, 0.82, 0.35) } else { (CARTON_MESH, 0.52, 0.34) };
+            let size = b.radius * if glow { 1.3 } else { 2.1 } / long;
             Thing {
-                mesh: if glow { BULB_MESH } else { CHUNK_MESH },
-                at: Mat4::from_scale_rotation_translation(glam::Vec3::new(size, size * if glow { 1.0 } else { 1.7 }, size * if glow { 1.0 } else { 1.25 }), b.turn, b.pos),
+                mesh,
+                at: Mat4::from_scale_rotation_translation(glam::Vec3::splat(size), b.turn, b.pos) * Mat4::from_translation(glam::Vec3::new(0.0, -tall * 0.5, 0.0)),
                 color,
                 glow: if glow { 5.0 } else { 0.0 },
-                layer: 0.0,
+                layer: 7.0,
                 solid: !glow,
             }
         })
@@ -217,16 +220,16 @@ impl Runner {
     pub fn show<'a>(&'a self, scene: &Scene) -> Show<'a> {
         let t = self.time().max(0.0);
         match self.test() {
-            Test::Graphics1 => Show { t, cam: scene.camera(t), calm: false, extra: &[], rays: 1 },
-            Test::Graphics2 => Show { t: Scene::slow(t), cam: scene.camera2(t), calm: false, extra: &[], rays: 3 },
+            Test::Graphics1 => Show { t, cam: scene.camera(t), calm: false, day: true, extra: &[], rays: 1 },
+            Test::Graphics2 => Show { t: Scene::slow(t), cam: scene.camera2(t), calm: false, day: false, extra: &[], rays: 3 },
             Test::Cpu => {
                 let s = self.count as f32 / 60.0;
-                Show { t: s, cam: scene.camera3(s), calm: true, extra: &self.things, rays: 1 }
+                Show { t: s, cam: scene.camera3(s), calm: true, day: true, extra: &self.things, rays: 1 }
             }
-            Test::Memory => Show { t: 5.0, cam: scene.camera(3.0), calm: true, extra: &[], rays: 1 },
+            Test::Memory => Show { t: 5.0, cam: scene.camera(3.0), calm: true, day: true, extra: &[], rays: 1 },
             Test::Combined => {
                 let s = self.count as f32 / 60.0;
-                Show { t: 7.0 + s, cam: scene.camera3(s + 20.0), calm: false, extra: &self.things, rays: 1 }
+                Show { t: 7.0 + s, cam: scene.camera3(s + 20.0), calm: false, day: false, extra: &self.things, rays: 1 }
             }
         }
     }

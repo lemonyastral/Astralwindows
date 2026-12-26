@@ -4,7 +4,7 @@ The models and pictures in `city.pack` are free to use:
 
 - **People and movements**: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), Copyright (c) 2020 Microsoft, MIT License.
 - **Car**: "Car Concept" by Eric Chadwick, from the [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: other colours and materials, police livery, no logos.
-- **House fronts, street furniture, pistol, asphalt, paving, brick and plaster**: [Poly Haven](https://polyhaven.com), CC0.
+- **House fronts, street furniture, trees, plants, shop furniture, sky, pistol, asphalt, paving, brick and plaster**: [Poly Haven](https://polyhaven.com), CC0.
 - **Font**: Sora, SIL Open Font License.
 
 Microsoft Rocketbox license text:

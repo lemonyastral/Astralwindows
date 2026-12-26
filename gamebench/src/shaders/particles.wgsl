@@ -5,7 +5,7 @@ struct Bit { pos: vec3f, size: f32, dir: vec3f, kind: u32, color: vec4f, seed: f
 struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f, @location(2) @interpolate(flat) kind: u32, @location(3) z: f32, @location(4) seed: f32 };
 
 fn lit(p: vec3f) -> vec3f {
-    var c = vec3f(0.012, 0.011, 0.016);
+    var c = vec3f(0.012, 0.011, 0.016) + g.day * (vec3f(0.10, 0.11, 0.13) + g.sun_color * 0.07);
     for (var i = 0u; i < g.lights; i++) { c += lights[i].color * light_at(lights[i], p).w * 0.08; }
     return c;
 }
@@ -26,7 +26,7 @@ fn lit(p: vec3f) -> vec3f {
         let dir = normalize(wind);
         let side = normalize(cross(dir, q - g.cam));
         p = q + side * corner.x * 0.0022 * (1.0 + 0.18 * distance(q, g.cam)) + dir * corner.y * 0.17;
-        v.color = vec4f(lit(q) * 0.55, 0.0);
+        v.color = vec4f(lit(q) * 0.55, 0.0) * g.rain;
         v.kind = 4u;
     } else {
         let b = bits[ii];

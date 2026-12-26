@@ -97,8 +97,8 @@ struct Shooter {
 }
 
 pub struct Scene {
-    /// The mesh that is drawn as glass.
-    pub glass: usize,
+    /// The meshes that are drawn as glass.
+    pub glass: Vec<usize>,
     /// First picture and number of pictures of everybody who runs.
     runs: Vec<(usize, usize)>,
     pub meshes: Vec<Mesh>,
@@ -120,7 +120,8 @@ const SHELL: usize = 8;
 const LAMP: usize = 9;
 const GROUND: usize = 10;
 const SMALL: usize = 11;
-pub const CHUNK_MESH: usize = CHUNK;
+pub const CARTON_MESH: usize = CARTON;
+pub const CRATE_MESH: usize = CRATE;
 pub const BULB_MESH: usize = BULB;
 const PISTOL: usize = 12;
 const HYDRANT: usize = 13;
@@ -131,23 +132,38 @@ const BARRIER: usize = 17;
 const CABINET: usize = 18;
 const COVER: usize = 19;
 const DRUM: usize = 20;
-const HOUSES: usize = 21;
-const PEOPLE: usize = HOUSES + 6;
+const TREE: usize = 21;
+const CARTON: usize = 22;
+const CRATE: usize = 23;
+const TABLE: usize = 24;
+const PLANT: usize = 25;
+const PLANTER: usize = 26;
+const BENCH: usize = 27;
+const HOUSES: usize = 28;
+/// The shop windows of every kind of house.
+const PANES: usize = HOUSES + 6;
+const PEOPLE: usize = PANES + 6;
 
 const WHEEL_R: f32 = 0.38;
 /// Where the wheels sit: half the width, front and back.
 const WHEELS: (f32, f32, f32) = (0.975, -1.487, 1.31);
 
 /// One house. The front looks to +x. The upper floors are ready-made pieces, the shops and the back are built here.
-fn house(pack: &Pack, name: &str, wall: u32, seed: u32) -> Result<Mesh, String> {
+fn house(pack: &Pack, name: &str, wall: u32, seed: u32) -> Result<(Mesh, Mesh), String> {
     let mut m = pack.mesh(name)?;
+    let mut glass = Mesh::default();
     let (left, bays, floors) = pack.plan(name)?;
     let (w, deep) = (bays as f32 * 3.0, 14.0);
     let h = 4.5 + floors as f32 * 3.0;
     let mid = left + w * 0.5;
-    m.cube(Vec3::new(-deep * 0.5 - 0.32, h * 0.5, mid), Vec3::new(deep, h, w), wall);
+    // The shops go five metres in. Above and behind them the house is closed.
+    m.cube(Vec3::new(-deep * 0.5 - 0.32, (h + 4.4) * 0.5, mid), Vec3::new(deep, h - 4.4, w), wall);
+    m.cube(Vec3::new(-deep * 0.5 - 0.32 - 2.7, 2.2, mid), Vec3::new(deep - 5.4, 4.4, w), wall);
+    m.cube(Vec3::new(-3.0, 3.76, mid), Vec3::new(5.5, 0.08, w), mat::PLASTER);
+    m.cube(Vec3::new(-3.0, 0.0, mid), Vec3::new(5.5, 0.06, w), mat::CONCRETE);
     for z in [left + 0.02, left + w - 0.02] {
         m.cube(Vec3::new(-0.17, h * 0.5, z), Vec3::new(0.33, h, 0.04), wall);
+        m.cube(Vec3::new(-3.0, 2.2, z), Vec3::new(5.5, 4.4, 0.05), wall);
     }
     m.cube(Vec3::new(-0.3, h + 0.35, mid), Vec3::new(0.4, 0.75, w), wall);
     m.bevel(Vec3::new(-5.0, h + 0.9, mid + 1.0), Vec3::new(2.4, 1.6, 2.0), 0.05, mat::METAL);
@@ -174,8 +190,7 @@ fn house(pack: &Pack, name: &str, wall: u32, seed: u32) -> Result<Mesh, String> 
     }
     for s in 0..shops {
         let z = left + (s as f32 + 0.5) * sw;
-        let k = rnd(seed, 40 + s as u32);
-        if k < 0.3 {
+        if closed(seed, s as u32) {
             // Closed, with roller shutters.
             m.cube(Vec3::new(-0.3, 1.9, z), Vec3::new(0.04, 3.7, sw - 0.6), mat::CONCRETE);
             let n = ((sw - 0.7) / 1.5) as i32;
@@ -186,7 +201,8 @@ fn house(pack: &Pack, name: &str, wall: u32, seed: u32) -> Result<Mesh, String> 
                 m.add(&big, Vec3::new(-0.14, 0.02, z + (i as f32 - (n - 1) as f32 * 0.5) * 1.5), Mat3::from_rotation_y(-FRAC_PI_2));
             }
         } else {
-            m.cube(Vec3::new(-0.27, 2.0, z), Vec3::new(0.03, 3.3, sw - 0.6), mat::SHOP);
+            glass.cube(Vec3::new(-0.24, 2.1, z), Vec3::new(0.012, 3.1, sw - 0.6), mat::CAR_GLASS);
+            shop(&mut m, pack, z, sw, seed * 10 + s as u32)?;
             m.bevel(Vec3::new(-0.2, 0.3, z), Vec3::new(0.2, 0.6, sw - 0.6), 0.02, mat::CONCRETE);
             let n = 4;
             for i in 0..=n {
@@ -196,8 +212,104 @@ fn house(pack: &Pack, name: &str, wall: u32, seed: u32) -> Result<Mesh, String> 
             m.bevel(Vec3::new(-0.2, 2.75, z), Vec3::new(0.09, 0.06, sw - 0.6), 0.01, mat::PLASTIC);
         }
     }
+    for s in 1..shops {
+        // Walls between the shops.
+        m.cube(Vec3::new(-3.0, 1.9, left + s as f32 * sw), Vec3::new(5.4, 3.7, 0.12), mat::PLASTER);
+    }
     m.tube(Vec3::new(0.12, 0.1, left + 0.2), Vec3::new(0.12, h, left + 0.2), 0.055, 12, mat::METAL);
-    Ok(m)
+    Ok((m, glass))
+}
+
+/// Is the shop closed? Used for the shutter, the furniture and the light, so it is decided in one place.
+fn closed(seed: u32, s: u32) -> bool {
+    rnd(seed, 40 + s) < 0.3
+}
+
+/// The inside of a shop, a cafe or a lounge. The window is at x = -0.24 and the back wall at x = -5.7.
+fn shop(m: &mut Mesh, pack: &Pack, z: f32, wide: f32, seed: u32) -> Result<(), String> {
+    let mut put = |name: &str, x: f32, y: f32, dz: f32, turn: f32| -> Result<(), String> {
+        m.add(&pack.mesh(name)?, Vec3::new(x, y, z + dz), Mat3::from_rotation_y(turn));
+        Ok(())
+    };
+    let side = wide * 0.5 - 0.6;
+    // Turned like this, things look out at the street.
+    let out = -FRAC_PI_2;
+    let r = |k: u32| rnd(seed, 60 + k);
+    let small = ["ceramic_vase_01-0", "ceramic_vase_03-0", "brass_vase_03-0", "long_life_food-0", "long_life_food-1", "long_life_food-3", "wine_bottles_01-0", "wine_bottles_01-2"];
+    match seed % 3 {
+        0 => {
+            // Cafe.
+            let n = ((wide - 1.0) / 2.1) as i32;
+            for i in 0..n {
+                let dz = (i as f32 - (n - 1) as f32 * 0.5) * 2.1;
+                let x = if i % 2 == 0 { -1.5 } else { -2.5 };
+                put("round_wooden_table_01-0", x, 0.03, dz, r(i as u32) * 3.0)?;
+                put("ceramic_vase_03-0", x + 0.1, 1.04, dz - 0.1, r(i as u32) * 6.0)?;
+                for (k, a) in [0.4f32, 2.3, 4.4].into_iter().enumerate() {
+                    let a = a + r(i as u32 + 9) + k as f32 * 0.1;
+                    put("dining_chair_02-0", x + a.sin() * 0.95, 0.03, dz + a.cos() * 0.95, a)?;
+                }
+            }
+            for i in 0..((wide - 1.4) / 2.5) as i32 + 1 {
+                let dz = i as f32 * 2.5 - side + 1.4;
+                if dz + 1.2 > wide * 0.5 {
+                    break;
+                }
+                put("modern_wooden_cabinet-0", -4.4, 0.03, dz, out)?;
+                for k in 0..6u32 {
+                    put(small[(r(k + i as u32 * 7) * 8.0) as usize % 8], -4.4, 0.71, dz - 1.0 + k as f32 * 0.4, r(k) * 6.0)?;
+                }
+            }
+            put("CashRegister_01-0", -4.35, 0.71, side - 0.6, out)?;
+        }
+        1 => {
+            // Shop with shelves.
+            let n = ((wide - 0.6) / 1.12) as i32;
+            for i in 0..n {
+                let dz = (i as f32 - (n - 1) as f32 * 0.5) * 1.12;
+                put("wooden_display_shelves_01-0", -5.4, 0.03, dz, PI)?;
+                for k in 0..4u32 {
+                    put(small[(r(k + i as u32 * 5) * 8.0) as usize % 8], -5.4, 1.59, dz - 0.4 + k as f32 * 0.26, r(k) * 6.0)?;
+                }
+                put("hanging_picture_frame_01-0", -5.62, 2.3, dz, out)?;
+            }
+            for dz in [-side * 0.5, side * 0.5] {
+                put("steel_frame_shelves_03-0", -3.0, 0.03, dz, FRAC_PI_2 * 0.0)?;
+                for k in 0..7u32 {
+                    put(small[(r(k + 30) * 8.0) as usize % 8], -3.0 + (k as f32 - 3.0) * 0.3, 2.34, dz, r(k) * 6.0)?;
+                }
+            }
+            // The window display.
+            for i in 0..(wide / 1.3) as u32 {
+                let dz = i as f32 * 1.3 - side + 0.3;
+                put(["wooden_crate_01-few-0", "cardboard_box_01-0", "wooden_crate_02-few-0"][i as usize % 3], -0.9, 0.6, dz, r(i) - 0.5)?;
+                put(["Television_01-0", "boombox-0", "ceramic_vase_01-0", "potted_plant_04-0"][i as usize % 4], -0.9, [0.95, 0.94, 1.06][i as usize % 3], dz, out + (r(i + 3) - 0.5))?;
+            }
+        }
+        _ => {
+            // Lounge.
+            for (i, dz) in [-side * 0.55, side * 0.55].into_iter().enumerate() {
+                put("sofa_02-0", -3.4, 0.03, dz, out)?;
+                put("coffee_table_round_01-0", -2.1, 0.03, dz, 0.0)?;
+                put("ceramic_vase_03-0", -2.1, 0.52, dz + 0.1, 0.0)?;
+                put("mid_century_lounge_chair-0", -1.1, 0.03, dz + 0.9, 1.9 + i as f32)?;
+                put("fancy_picture_frame_01-0", -5.62, 1.7, dz, out)?;
+                put("hanging_picture_frame_01-0", -5.62, 1.6, dz + 1.0, out)?;
+            }
+            for k in 0..5u32 {
+                put("bar_chair_round_01-0", -4.4, 0.03, (k as f32 - 2.0) * 0.8, r(k) * 3.0)?;
+            }
+        }
+    }
+    put("pachira_aquatica_01-2", -0.95, 0.03, -side + 0.1, r(1) * 6.0)?;
+    put("pachira_aquatica_01-0", -5.1, 0.03, side, r(2) * 6.0)?;
+    // Lamps in the ceiling.
+    for x in [-1.6f32, -4.0] {
+        for dz in [-side * 0.5, side * 0.5] {
+            m.bevel(Vec3::new(x, 3.68, z + dz), Vec3::new(0.14, 0.06, 1.3), 0.02, mat::HEADLIGHT);
+        }
+    }
+    Ok(())
 }
 
 fn lamp() -> Mesh {
@@ -279,22 +391,26 @@ impl Scene {
         chunk.bevel(Vec3::ZERO, Vec3::new(1.0, 0.45, 0.7), 0.08, mat::METAL);
         meshes.push(chunk);
         let mut shell = Mesh::default();
-        shell.lathe_x(Vec3::ZERO, &[(-0.02, 0.0), (-0.02, 0.0055), (0.016, 0.0055), (0.022, 0.004), (0.022, 0.0)], 10, mat::CHROME);
+        shell.lathe_x(Vec3::ZERO, &[(-0.02, 0.0), (-0.02, 0.0055), (0.016, 0.0055), (0.022, 0.004), (0.022, 0.0)], 10, mat::CLOTH);
         meshes.push(shell);
         meshes.push(lamp());
         meshes.push(ground());
         let mut small = Mesh::default();
         props(&mut small);
         meshes.push(small);
-        for n in ["service_pistol-2", "fire_hydrant-0", "metal_trash_can-1", "trashbag-0", "cardboard_box_01-0", "concrete_road_barrier-0", "utility_box_01-0", "water_manhole_cover-0", "barrel_03-0"] {
+        for n in ["service_pistol-2", "fire_hydrant-0", "metal_trash_can-1", "trashbag-0", "cardboard_box_01-0", "concrete_road_barrier-0", "utility_box_01-0", "water_manhole_cover-0", "barrel_03-0", "tree-small", "cardboard_box_01-few-0", "wooden_crate_01-few-0", "outdoor_table_chair_set_01-0", "pachira_aquatica_01-3", "planter_box_02-0", "modular_street_seating-8"] {
             meshes.push(pack.mesh(n)?);
         }
         let mut kinds = Vec::new();
+        let mut panes = Vec::new();
         for i in 0..6u32 {
             let name = format!("h{i}");
-            meshes.push(house(pack, &name, if i % 2 == 0 { mat::PLASTER } else { mat::BRICK }, i + 1)?);
+            let (walls, glass) = house(pack, &name, if i % 2 == 0 { mat::PLASTER } else { mat::BRICK }, i + 1)?;
+            meshes.push(walls);
+            panes.push(glass);
             kinds.push(pack.plan(&name)?);
         }
+        meshes.append(&mut panes);
         let cast = ["cop1", "cop2", "cop3", "bad1", "bad2", "bad3"];
         let mut grips = Vec::new();
         for c in cast {
@@ -319,6 +435,9 @@ impl Scene {
         let mut lights = Vec::new();
         fixed.push(Thing { mesh: GROUND, at: Mat4::IDENTITY, color: paint(0.42, 0.41, 0.4, 0.3), glow: 0.0, layer: 0.0, solid: true });
         fixed.push(Thing { mesh: SMALL, at: Mat4::IDENTITY, color: paint(0.4, 0.4, 0.4, 0.3), glow: 0.0, layer: 0.0, solid: true });
+        let high = meshes[TREE].v.iter().map(|v| v.pos[1]).fold(0.0, f32::max).max(0.1);
+        let tree = 7.0 / high;
+        let mut trees: Vec<Thing> = Vec::new();
         let mut stand = |mesh: usize, x: f32, y: f32, z: f32, turn: f32| fixed.push(Thing { mesh, at: Mat4::from_translation(Vec3::new(x, y, z)) * Mat4::from_rotation_y(turn), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
         for i in 0..22u32 {
             let s = if i % 2 == 0 { 1.0f32 } else { -1.0 };
@@ -348,6 +467,25 @@ impl Scene {
                 }
             }
         }
+        for i in 0..14u32 {
+            let s = if i % 2 == 0 { 1.0f32 } else { -1.0 };
+            let z = 50.0 - i as f32 * 12.2;
+            if (z - CROSS).abs() < 9.0 {
+                continue;
+            }
+            // About seven metres high, never two that look the same.
+            let big = 1.0 + (rnd(i, 90) - 0.5) * 0.35;
+            trees.push(Thing { mesh: TREE, at: Mat4::from_scale_rotation_translation(Vec3::new(big, big * (0.92 + rnd(i, 91) * 0.2), big) * tree, Quat::from_rotation_y(rnd(i, 92) * TAU), Vec3::new(s * 8.75, 0.1, z)), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
+            stand(PLANTER, s * 8.75, 0.1, z + 0.0, FRAC_PI_2);
+            let (a, b) = (s * 9.9, z + 3.6);
+            if (b - CROSS).abs() > 10.0 {
+                match i % 3 {
+                    0 => stand(TABLE, a, 0.15, b, rnd(i, 93)),
+                    1 => stand(BENCH, s * 8.5, 0.15, b, if s > 0.0 { FRAC_PI_2 } else { -FRAC_PI_2 }),
+                    _ => stand(PLANT, s * 10.5, 0.15, b, rnd(i, 94) * 6.0),
+                }
+            }
+        }
         for (x, z, r) in [(-6.0f32, 1.6f32, 0.25f32), (6.2, 1.2, -0.2), (-5.4, -21.5, 0.6), (0.0, 7.2, 1.62)] {
             if x != 0.0 {
                 stand(BARRIER, x, 0.0, z, r);
@@ -356,8 +494,17 @@ impl Scene {
         for (x, z) in [(1.6f32, 16.0f32), (-3.3, 4.0), (2.4, -13.0)] {
             stand(COVER, x, -0.055, z, z);
         }
+        fixed.append(&mut trees);
+        // The corner houses have a second front, towards the crossing.
+        for (x, k, c) in [(-20.4f32, 4usize, (0.55f32, 0.5f32, 0.45f32)), (20.4, 2, (0.6, 0.46, 0.38))] {
+            let w = kinds[k].1 as f32 * 3.0;
+            let mid = kinds[k].0 + w * 0.5;
+            let at = Mat4::from_translation(Vec3::new(x, 0.15, CROSS - 10.6)) * Mat4::from_rotation_y(-FRAC_PI_2) * Mat4::from_translation(Vec3::new(0.0, 0.0, -mid));
+            fixed.push(Thing { mesh: HOUSES + k, at, color: paint(c.0, c.1, c.2, 0.37), glow: 0.12, layer: 10.0, solid: true });
+            fixed.push(Thing { mesh: PANES + k, at, color: Vec4::ONE, glow: 0.0, layer: 5.0, solid: false });
+        }
         // Two big screens on the walls towards the crossing.
-        for (x, z, w, y) in [(-17.6f32, CROSS - 10.2, 10.4f32, 11.0f32), (17.4, CROSS - 10.2, 8.6, 9.0)] {
+        for (x, z, w, y) in [(-18.4f32, CROSS - 9.9, 10.4f32, 14.0f32), (19.0, CROSS - 9.9, 8.6, 12.0)] {
             fixed.push(Thing { mesh: SIGN, at: Mat4::from_scale_rotation_translation(Vec3::new(w, w * 0.5625, 0.3), Quat::IDENTITY, Vec3::new(x, y, z)), color: paint(1.0, 1.0, 1.0, x), glow: 0.85, layer: 99.0, solid: false });
             for o in [-0.28f32, 0.28] {
                 lights.push(Light { pos: Vec3::new(x + o * w, y - 1.0, z + 2.0), radius: 26.0, color: Vec3::new(0.75, 0.25, 0.85) * 26.0, kind: 2, dir: Vec3::Y, cone: 0.0 });
@@ -384,7 +531,16 @@ impl Scene {
                     let c = tints[(rnd(n, 3) * 7.0) as usize % 7];
                     let mid = z - w * 0.5;
                     let zz = mid + if side < 0.0 { -odd } else { odd };
-                    fixed.push(Thing { mesh: HOUSES + k, at: Mat4::from_translation(Vec3::new(side * 11.2, 0.15, zz)) * Mat4::from_rotation_y(turn), color: paint(c.0, c.1, c.2, rnd(n, 5)), glow: 0.0, layer: 10.0, solid: true });
+                    fixed.push(Thing { mesh: HOUSES + k, at: Mat4::from_translation(Vec3::new(side * 11.2, 0.15, zz)) * Mat4::from_rotation_y(turn), color: paint(c.0, c.1, c.2, rnd(n, 5)), glow: 0.12, layer: 10.0, solid: true });
+                    let at = Mat4::from_translation(Vec3::new(side * 11.2, 0.15, zz)) * Mat4::from_rotation_y(turn);
+                    fixed.push(Thing { mesh: PANES + k, at, color: Vec4::ONE, glow: 0.0, layer: 5.0, solid: false });
+                    let shops = (kinds[k].1 / 2).max(1);
+                    for s in 0..shops {
+                        if z > -80.0 && !closed(k as u32 + 1, s as u32) {
+                            let p = Vec3::new(-2.4, 3.1, kinds[k].0 + (s as f32 + 0.5) * w / shops as f32);
+                            lights.push(Light { pos: at.transform_point3(p), radius: 7.5, color: Vec3::new(1.0, 0.84, 0.64) * 17.0, kind: 0, dir: Vec3::Y, cone: 0.0 });
+                        }
+                    }
                     if z > -75.0 {
                         // One wide sign above a shop, and one hanging out over the pavement.
                         let col = neon[(rnd(n, 11) * 7.0) as usize % 7];
@@ -412,7 +568,7 @@ impl Scene {
         for i in 0..16u32 {
             let s = if i % 2 == 0 { -1.0f32 } else { 1.0 };
             let at = Vec3::new(s * (30.0 + rnd(i, 31) * 40.0), 0.0, 40.0 - i as f32 * 15.0);
-            fixed.push(Thing { mesh: HOUSES + 4, at: Mat4::from_scale_rotation_translation(Vec3::new(1.0, 1.0, 1.0), Quat::from_rotation_y(if s < 0.0 { 0.0 } else { PI }), at), color: paint(0.4, 0.4, 0.44, rnd(i, 33)), glow: 0.0, layer: 10.0, solid: true });
+            fixed.push(Thing { mesh: HOUSES + 4, at: Mat4::from_scale_rotation_translation(Vec3::new(1.0, 1.0, 1.0), Quat::from_rotation_y(if s < 0.0 { 0.0 } else { PI }), at), color: paint(0.4, 0.4, 0.44, rnd(i, 33)), glow: 0.0, layer: 10.0, solid: false });
         }
         for i in 0..14 {
             let s = if i % 2 == 0 { -1.0f32 } else { 1.0 };
@@ -424,7 +580,7 @@ impl Scene {
             fixed.push(Thing { mesh: LAMP, at: Mat4::from_translation(Vec3::new(s * 7.75, 0.15, z)) * Mat4::from_rotation_y(turn), color: Vec4::ONE, glow: 0.0, layer: 0.0, solid: true });
             let warm = Vec3::new(1.0, 0.66, 0.36);
             let p = Vec3::new(s * 5.2, 7.78, z);
-            fixed.push(Thing { mesh: BULB, at: Mat4::from_scale_rotation_translation(Vec3::new(0.6, 0.03, 0.22), Quat::IDENTITY, p), color: warm.extend(0.0), glow: 30.0, layer: 0.0, solid: false });
+            fixed.push(Thing { mesh: BULB, at: Mat4::from_scale_rotation_translation(Vec3::new(0.6, 0.03, 0.22), Quat::IDENTITY, p), color: warm.extend(0.0), glow: 30.0, layer: 7.0, solid: false });
             lights.push(Light { pos: p - Vec3::Y * 0.15, radius: 24.0, color: warm * 100.0, kind: 1, dir: Vec3::new(s * 0.08, -1.0, 0.0).normalize(), cone: 0.12 });
         }
         for (x, z, d) in [(7.7f32, CROSS + 8.0, -1.0f32), (-7.7, CROSS - 8.0, 1.0)] {
@@ -452,7 +608,7 @@ impl Scene {
             s(4, true, 2.8, -18.4, PI + 0.08, 6),
             s(5, false, 4.6, -20.9, PI + 0.12, 7),
         ];
-        Ok(Scene { glass: GLASS, runs, meshes, fixed, fixed_lights: lights, shooters })
+        Ok(Scene { glass: std::iter::once(GLASS).chain(PANES..PANES + 6).collect(), runs, meshes, fixed, fixed_lights: lights, shooters })
     }
 
     /// `layer`: 1 for police colours, 3 for burnt.
@@ -472,7 +628,7 @@ impl Scene {
     }
 
     fn police(&self, m: &mut Moment, at: Mat4, t: f32, off: f32) {
-        self.car(m, at, paint(0.62, 0.64, 0.68, 0.0), 0.0, 1.0, 1.0);
+        self.car(m, at, paint(0.5, 0.52, 0.55, 0.0), 0.0, 1.0, 1.0);
         for (x, c, ph) in [(-0.3f32, Vec3::new(1.0, 0.03, 0.02), 0.0f32), (0.3, Vec3::new(0.03, 0.12, 1.0), 0.5)] {
             let k = ((t * 2.3 + off + ph).fract() * 2.0).min(1.0);
             let on = if k < 1.0 && (k * 3.0).fract() < 0.6 { 1.0 } else { 0.05 };
@@ -482,6 +638,10 @@ impl Scene {
     }
 
     /// Everything as it is `t` seconds in.
+    pub fn fixed_lights(&self) -> usize {
+        self.fixed_lights.len()
+    }
+
     /// Balls that stand for the cars in the physics test.
     pub fn obstacles() -> Vec<(Vec3, f32)> {
         let mut v = Vec::new();
@@ -612,6 +772,9 @@ impl Scene {
     }
 
     fn spark(&self, m: &mut Moment, from: Vec3, v: Vec3, age: f32, life: f32, power: f32) {
+        if age >= life {
+            return;
+        }
         let drag = 1.4;
         let e = (1.0 - (-drag * age).exp()) / drag;
         let mut p = from + v * e - Vec3::Y * 3.4 * age * age;

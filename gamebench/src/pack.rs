@@ -14,6 +14,21 @@ struct Head {
     materials: Vec<Material>,
     textures: Vec<Texture>,
     meshes: Vec<Shape>,
+    sky: SkyHead,
+}
+
+#[derive(Deserialize)]
+struct SkyHead {
+    size: [u32; 2],
+    sun: [f32; 2],
+    at: usize,
+}
+
+/// A photographed sky: width, height, where the sun is (part of the width, degrees above the horizon) and the picture.
+pub struct Sky<'a> {
+    pub size: [u32; 2],
+    pub sun: [f32; 2],
+    pub data: &'a [u8],
 }
 
 #[derive(Deserialize)]
@@ -96,7 +111,8 @@ impl Pack {
         let fits = |a: usize, n: usize| a.checked_add(n).is_some_and(|e| e <= room);
         let ok = head.meshes.iter().all(|m| fits(m.v, m.nv.saturating_mul(28)) && fits(m.i, m.ni.saturating_mul(4)))
             && head.textures.iter().all(|t| [Some(t.a), Some(t.b), t.h, t.m].iter().flatten().all(|r| fits(r.0, r.1)));
-        if !ok {
+        let sky = (head.sky.size[0] as usize).saturating_mul(head.sky.size[1] as usize).saturating_mul(8);
+        if !ok || !fits(head.sky.at, sky) {
             return Err(bad.into());
         }
         let names = head.meshes.iter().enumerate().map(|(i, m)| (m.name.clone(), i)).collect();
@@ -144,16 +160,36 @@ impl Pack {
         Ok((s.left.unwrap_or(0.0), s.bays.unwrap_or(1), s.floors.unwrap_or(1)))
     }
 
+    pub fn sky(&self) -> Sky<'_> {
+        let s = &self.head.sky;
+        Sky { size: s.size, sun: s.sun, data: &self.data[self.base + s.at..][..(s.size[0] * s.size[1]) as usize * 8] }
+    }
+
+    /// Pictures of at most 1024 pixels have their own place, so they do not take the memory of the big ones.
+    fn place(&self, tex: i32) -> (i32, i32) {
+        if tex < 0 {
+            return (tex, 0);
+        }
+        let small = self.is_small(tex as usize);
+        ((0..tex as usize).filter(|&i| self.is_small(i) == small).count() as i32, small as i32)
+    }
+
+    fn is_small(&self, i: usize) -> bool {
+        self.head.textures[i].size <= 1024
+    }
+
     pub fn materials(&self) -> Vec<GpuMaterial> {
         self.head
             .materials
             .iter()
-            .map(|m| GpuMaterial { color: m.color, rough: m.rough, metal: m.metal, bump: m.bump, glow: m.glow, kind: m.kind, tex: m.tex, pad: [0; 3] })
+            .map(|m| (m, self.place(m.tex)))
+            .map(|(m, (tex, small))| GpuMaterial { color: m.color, rough: m.rough, metal: m.metal, bump: m.bump, glow: m.glow, kind: m.kind, tex, pad: [small, 0, 0] })
             .collect()
     }
 
-    pub fn textures(&self) -> usize {
-        self.head.textures.len()
+    /// The numbers of the big or the small pictures.
+    pub fn textures(&self, small: bool) -> Vec<usize> {
+        (0..self.head.textures.len()).filter(|&i| self.is_small(i) == small).collect()
     }
 
     /// One picture as colour + height and bumps + roughness + metal, `size` pixels wide.
@@ -230,7 +266,7 @@ mod tests {
     fn a_damaged_pack_gives_a_message_and_no_crash() {
         assert!(Pack::read(vec![]).is_err());
         assert!(Pack::read(b"CITY\xff\xff\xff\xff{}".to_vec()).is_err());
-        let head = br#"{"materials":[],"textures":[],"meshes":[{"name":"a","nv":9999999,"ni":3,"v":0,"i":0}]}"#;
+        let head = br#"{"materials":[],"textures":[],"meshes":[{"name":"a","nv":9999999,"ni":3,"v":0,"i":0}],"sky":{"size":[1,1],"sun":[0,0],"at":0}}"#;
         let mut d = b"CITY".to_vec();
         d.extend((head.len() as u32).to_le_bytes());
         d.extend(head);

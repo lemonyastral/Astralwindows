@@ -72,7 +72,7 @@ fn film(x: vec3f) -> vec3f {
     var col = vec3f(textureSampleLevel(a, clampy, v.uv + ca, 0.0).r, textureSampleLevel(a, clampy, v.uv, 0.0).g, textureSampleLevel(a, clampy, v.uv - ca, 0.0).b);
     col = mix(col, textureSampleLevel(b, clampy, v.uv, 0.0).rgb, 0.085);
     col *= 1.0 - dot(c, c) * 0.75;
-    col = pow(film(col * 3.7), vec3f(1.0 / 2.2));
+    col = pow(film(col * mix(3.7, 5.2, g.day)), vec3f(1.0 / 2.2));
     col += (hash21(v.pos.xy + f32(g.frame % 97u) * 3.1) - 0.5) * 0.018;
     return vec4f(col, 1.0);
 }

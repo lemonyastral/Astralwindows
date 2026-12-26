@@ -8,7 +8,7 @@ use glam::{Mat4, Vec2, Vec3};
 use wgpu::util::DeviceExt;
 
 pub const MAX_THINGS: usize = 13000;
-pub const MAX_LIGHTS: usize = 176;
+pub const MAX_LIGHTS: usize = 256;
 pub const MAX_BITS: usize = 12000;
 const RAIN: u32 = 16000;
 const BLOOM: usize = 7;
@@ -42,6 +42,10 @@ struct Globals {
     spare: f32,
     rain: f32,
     reset: f32,
+    sun: Vec3,
+    day: f32,
+    sun_color: Vec3,
+    emit: f32,
 }
 
 enum Slot<'a> {
@@ -155,6 +159,7 @@ pub struct Gpu {
     overlay: Option<Overlay>,
     prev: Option<(Mat4, Vec3, Vec<Mat4>)>,
     pub frame: u32,
+    sun_at: f32,
 }
 
 pub struct Setup {
@@ -189,6 +194,8 @@ pub struct Show<'a> {
     pub t: f32,
     pub cam: Camera,
     pub calm: bool,
+    /// Late afternoon sun instead of rain at night.
+    pub day: bool,
     /// Loose things from the physics.
     pub extra: &'a [Thing],
     /// Multiplies the number of light rays.
@@ -200,7 +207,7 @@ impl Gpu {
         let have = adapter.features();
         let ray_tracing = set.ray_tracing && have.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
         let mut features = wgpu::Features::empty();
-        let mut limits = wgpu::Limits { max_storage_buffer_binding_size: adapter.limits().max_storage_buffer_binding_size.min(1 << 30), max_buffer_size: adapter.limits().max_buffer_size.min(1 << 30), ..Default::default() }.using_resolution(adapter.limits());
+        let mut limits = wgpu::Limits { max_storage_buffer_binding_size: adapter.limits().max_storage_buffer_binding_size.min(1 << 30), max_buffer_size: adapter.limits().max_buffer_size.min(1 << 30), max_sampled_textures_per_shader_stage: 24, ..Default::default() }.using_resolution(adapter.limits());
         if ray_tracing {
             features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
             limits = limits.using_minimum_supported_acceleration_structure_values();
@@ -240,7 +247,28 @@ impl Gpu {
 
         let (mat_a, mat_b) = bake(d, &queue, set.material);
         let signs = signs(d, &queue);
-        let (pack_a, pack_b) = pictures(d, &queue, pack, set.material.min(2048))?;
+        let (pack_a, pack_b) = pictures(d, &queue, pack, set.material.min(2048), false)?;
+        let (small_a, small_b) = pictures(d, &queue, pack, set.material.min(1024), true)?;
+        let sky = pack.sky();
+        let sky_photo = d
+            .create_texture_with_data(
+                &queue,
+                &wgpu::TextureDescriptor {
+                    label: Some("sky"),
+                    size: wgpu::Extent3d { width: sky.size[0], height: sky.size[1], depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: HDR,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    texture_binding_view_dimension: None,
+                    view_formats: &[],
+                },
+                wgpu::util::TextureDataOrder::LayerMajor,
+                sky.data,
+            )
+            .create_view(&Default::default());
+        let sun_at = sky.sun[0];
         let mats = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("materials"), contents: bytemuck::cast_slice(&pack.materials()), usage: U::STORAGE });
         let sampler = |address, aniso| {
             d.create_sampler(&wgpu::SamplerDescriptor {
@@ -262,7 +290,7 @@ impl Gpu {
         let smp = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
         let scene_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene"),
-            entries: &[e(0, wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }), e(1, ro), e(2, ro), e(3, ro), e(4, ro), e(5, arr), e(6, arr), e(7, arr), e(8, smp), e(9, smp), e(10, ro), e(11, arr), e(12, arr)],
+            entries: &[e(0, wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }), e(1, ro), e(2, ro), e(3, ro), e(4, ro), e(5, arr), e(6, arr), e(7, arr), e(8, smp), e(9, smp), e(10, ro), e(11, arr), e(12, arr), e(13, arr), e(14, arr), e(15, wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false })],
         });
         let r = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         let scene_group = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -282,6 +310,9 @@ impl Gpu {
                 r(10, mats.as_entire_binding()),
                 r(11, wgpu::BindingResource::TextureView(&pack_a)),
                 r(12, wgpu::BindingResource::TextureView(&pack_b)),
+                r(13, wgpu::BindingResource::TextureView(&small_a)),
+                r(14, wgpu::BindingResource::TextureView(&small_b)),
+                r(15, wgpu::BindingResource::TextureView(&sky_photo)),
             ],
         });
 
@@ -467,6 +498,7 @@ impl Gpu {
             overlay: None,
             prev: None,
             frame: 0,
+            sun_at,
             device,
             queue,
         })
@@ -558,6 +590,24 @@ impl Gpu {
                 Inst { model: x.at, prev, color: x.color, glow: x.glow, layer: x.layer, first_index: r.0, base_vertex: r.2 }
             })
             .collect();
+        let sun = Vec3::new(0.12, 0.5, 0.86).normalize();
+        if show.day {
+            // Street lamps are off, and signs cannot compete with the sun.
+            let n = scene.fixed_lights();
+            let mut i = 0;
+            m.lights.retain_mut(|l| {
+                i += 1;
+                if i > n {
+                    l.color *= if l.radius < 18.0 { 0.1 } else { 0.6 };
+                    return true;
+                }
+                if l.kind == 0 {
+                    return true;
+                }
+                l.color *= 0.3;
+                l.kind != 1
+            });
+        }
         let gl = Globals {
             view_proj: vp,
             inv_view_proj: vp.inverse(),
@@ -575,9 +625,14 @@ impl Gpu {
             prev_cam: pcam,
             particles: m.bits.len() as u32,
             rays: (self.rays * show.rays) as f32,
-            spare: 0.0,
-            rain: 1.0,
+            // Turns the photo so that its sun is where the light comes from.
+            spare: self.sun_at - (sun.x.atan2(-sun.z) / std::f32::consts::TAU + 0.5) + 0.2,
+            rain: if show.day { 0.0 } else { 1.0 },
             reset: reset as u32 as f32,
+            sun,
+            day: show.day as u32 as f32,
+            sun_color: Vec3::new(1.0, 0.82, 0.58) * 3.4,
+            emit: if show.day { 0.17 } else { 1.0 },
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&gl));
         self.queue.write_buffer(&self.lights, 0, bytemuck::cast_slice(&m.lights));
@@ -600,7 +655,7 @@ impl Gpu {
         }
 
         let f = (self.frame & 1) as usize;
-        let mut panes = (0u32, 0u32);
+        let mut panes: Vec<(usize, u32, u32)> = vec![];
         {
             let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shapes"),
@@ -617,8 +672,8 @@ impl Gpu {
                 let mesh = m.things[order[a]].mesh;
                 let b = a + order[a..].iter().take_while(|&&i| m.things[i].mesh == mesh).count();
                 let r = self.ranges[mesh];
-                if mesh == scene.glass {
-                    panes = (a as u32, b as u32);
+                if scene.glass.contains(&mesh) {
+                    panes.push((mesh, a as u32, b as u32));
                     a = b;
                     continue;
                 }
@@ -652,8 +707,10 @@ impl Gpu {
             }
             p.set_vertex_buffer(0, self.verts.slice(..));
             p.set_index_buffer(self.idx.slice(..), wgpu::IndexFormat::Uint32);
-            let r = self.ranges[scene.glass];
-            p.draw_indexed(r.0..r.0 + r.1, r.2 as i32, panes.0..panes.1);
+            for (mesh, a, b) in panes {
+                let r = self.ranges[mesh];
+                p.draw_indexed(r.0..r.0 + r.1, r.2 as i32, a..b);
+            }
         }
         let mut full = full_pass(&self.scene_group, &mut enc);
         full(&self.particles, 0, &[&self.hdr], None, None, wgpu::LoadOp::Load, (6, m.bits.len() as u32 + RAIN));
@@ -705,13 +762,14 @@ fn full_pass<'a>(scene: &'a wgpu::BindGroup, enc: &'a mut wgpu::CommandEncoder) 
 }
 
 /// The pictures from the pack. They are unpacked on all cores and sent one by one, so little memory is needed.
-fn pictures(d: &wgpu::Device, q: &wgpu::Queue, pack: &Pack, size: u32) -> Result<(wgpu::TextureView, wgpu::TextureView), String> {
-    let n = pack.textures();
+fn pictures(d: &wgpu::Device, q: &wgpu::Queue, pack: &Pack, size: u32, small: bool) -> Result<(wgpu::TextureView, wgpu::TextureView), String> {
+    let list = &pack.textures(small);
+    let n = list.len();
     let mips = size.ilog2() + 1;
     let make = |format| {
         d.create_texture(&wgpu::TextureDescriptor {
             label: Some("pictures"),
-            size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: n as u32 },
+            size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: n.max(2) as u32 },
             mip_level_count: mips,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -732,7 +790,7 @@ fn pictures(d: &wgpu::Device, q: &wgpu::Queue, pack: &Pack, size: u32) -> Result
                 if i >= n {
                     break;
                 }
-                let r = pack.texture(i, size as usize).map(|p| {
+                let r = pack.texture(list[i], size as usize).map(|p| {
                     (i, p.map(|top| {
                         let mut all = vec![top];
                         for m in 1..mips {
