@@ -159,7 +159,14 @@ footer .small{grid-column:1/-1;max-width:62rem;font-size:.84rem;line-height:1.6}
  .cap h1{font-size:clamp(2.3rem,9.5vw,4rem)}.cap h2{font-size:clamp(1.8rem,7.5vw,3rem)}
  .cap h1+p,.cap h2+p{margin-top:.9rem;font-size:1rem}
  .cap ul{margin-top:1rem}.cap li{padding:.5rem 0}.cap li small{display:none}.cap .cta{margin-top:1.3rem}.cap .cta .line{display:none}
- .stage::after{height:62%;background:linear-gradient(transparent,var(--bg) 18%)}
+ .stage::after{height:auto;top:calc(var(--cut,50%) - 8rem);background:linear-gradient(transparent,var(--bg) 7.9rem)}
  .hint{bottom:1rem}.hint i{height:1.6rem}}
+/* A phone lying down. */
+@media (max-height:32rem) and (min-aspect-ratio:1/1){
+ header .wrap{height:3.6rem}.hint{display:none}
+ .cap,.cap.hero{top:54%}.cap h1{font-size:2rem}.cap h2{font-size:1.7rem}.cap h1+p,.cap h2+p{margin-top:.7rem}.cap .lead{font-size:.92rem;line-height:1.5}
+ .cap ul{margin-top:.8rem}.cap li{padding:.4rem 0;font-size:.92rem}.cap li small,.cap .cta .line,.cap .meta{display:none}.cap .cta{margin-top:1rem}}
+/* Small phones. */
+@media (max-height:46rem) and (max-aspect-ratio:1/1){.cap,.cap.hero{bottom:2rem}.hint{display:none}.cap h1{font-size:2.1rem}.cap .meta{margin-top:.7rem}}
 @media (max-width:30rem){header .btn{display:none}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}

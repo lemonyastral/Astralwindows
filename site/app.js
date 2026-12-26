@@ -102,8 +102,9 @@
       ctx.imageSmoothingQuality = "high";
       if (W < H) {
         // Standing screen: the computer is at two thirds of the picture, so bring it to the middle.
-        const h = Math.min(H * 0.5, (W * 1.75) / a), w = h * a;
-        ctx.drawImage(im, W / 2 - w * 0.672, H * 0.05, w, h);
+        const h = Math.min(H * 0.6, (W * 1.75) / a), w = h * a;
+        ctx.drawImage(im, W / 2 - w * 0.672, 0, w, h);
+        canvas.parentElement.style.setProperty("--cut", `${(h / H) * 100}%`);
       } else {
         const k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k;
         ctx.drawImage(im, (W - w) * 0.62, (H - h) * 0.5, w, h);

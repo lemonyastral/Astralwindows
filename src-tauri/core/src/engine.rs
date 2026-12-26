@@ -915,6 +915,12 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         self.sh.run("sc", &["query", name]).map(|o| o.stdout).unwrap_or_default()
     }
 
+    /// The exact words, because a running service also says "(STOPPABLE, ...)".
+    fn service_is_stopping(&mut self, name: &str) -> bool {
+        let s = self.service_state(name);
+        s.contains("STOPPED") || s.contains("STOP_PENDING")
+    }
+
     /// Starts a service Game Mode stopped. True when nothing more needs doing.
     fn resume_service(&mut self, name: &str) -> bool {
         let key = format!("SYSTEM\\CurrentControlSet\\Services\\{name}");
@@ -943,8 +949,12 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
-            if !self.service_state(name).contains("STOPPED") {
-                return true;
+            // "Running" can be true for a moment only, so look once more a little later.
+            if !self.service_is_stopping(name) {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                if !self.service_is_stopping(name) {
+                    return true;
+                }
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
