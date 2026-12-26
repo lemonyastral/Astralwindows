@@ -37,7 +37,7 @@ export default function Nvidia({ say, log }: Props) {
   const blocked = busy || !page || page.problem !== null;
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
-      <PageHeader title="NVIDIA profiles" sub="Driver settings for one game at a time, the same ones NVIDIA Profile Inspector shows. The old values are saved first.">
+      <PageHeader title="NVIDIA profiles" sub="Driver settings for one game at a time, the same ones NVIDIA Profile Inspector shows. The old values are saved first. Tests of profiles like these show little or no extra FPS, so compare before and after.">
         <input ref={file} type="file" accept=".nip" aria-label="Profile file" className="hidden" onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";

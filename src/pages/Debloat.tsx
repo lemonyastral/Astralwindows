@@ -25,7 +25,7 @@ export default function Debloat(props: Props) {
       <PageHeader title="Remove apps" sub={TABS.find((t) => t[0] === tab)![2]}>
         <div role="tablist" aria-label="Remove apps" className="flex w-fit rounded-xl border border-white/10 bg-panel p-1">
           {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="rounded-lg px-5 py-2 text-sm font-medium transition-colors" style={{ background: tab === id ? "rgba(185,156,248,.18)" : "transparent", color: tab === id ? "#efe6ff" : "var(--color-mute)" }}>
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="rounded-lg px-5 py-2 text-sm font-medium whitespace-nowrap transition-colors" style={{ background: tab === id ? "rgba(185,156,248,.18)" : "transparent", color: tab === id ? "#efe6ff" : "var(--color-mute)" }}>
               {label}
             </button>
           ))}

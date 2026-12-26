@@ -225,3 +225,11 @@ Every registry value in ReviOS (CC BY-SA 4.0, read only, never copy from), Atlas
 - **NVIDIA** (`nvidia.rs`, `Nvidia.tsx`): driver profiles through `nvapi64.dll`. The CS2 values are FPSHEAVEN's public ones (TinyBoost uses the same). One text setting that names the graphics card is left out. Old values are kept in `nvidia.json` next to the journal, and "Undo all" puts them back. Never tested on a real NVIDIA card: CI has none.
 - **Programs** (`programs.rs`): the page only sends an id, the command is read again from the registry. Programs from HKCU start without administrator rights, because any program can write there. Leftover folders are never ticked beforehand and go to the recycle bin.
 - **Edge** (`edge.rs`): Edge's own installer, then its folder, data (optional), shortcuts and autostart. WebView2, EdgeCore and EdgeUpdate must stay. CI removes Edge for real with `ASTRAL_REMOVE_EDGE=1`. No undo, but "Get Edge back".
+- Page headers grow with their content since 2026-12-26. A fixed height put tabs under the list in small windows.
+
+### Survey of GitHub's Windows tools (2026-12-26)
+Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindowsAI, Sophia, SophiApp, privacy.sexy, Win-Debloat-Tools, RyTuneX, GTweak, optimizer, WinTune, Winslop, FlyOOBE, ET-Optimizer, Batlez, ZeroHook, Verified-Tweaks. Only for ideas: most are GPL, AGPL or PolyForm.
+- Missing in Astral, by use: install and update programs (winget), repair Windows (SFC, DISM, Windows Update reset), save and load your own choices, remove OneDrive, Windows features on/off, an FPS meter (only ZeroHook uses PresentMon), a list of overlays that hook into games.
+- Small settings missing: details on the blue screen, verbose status at startup, Num Lock at startup, seconds in the clock, long paths, Remote Assistance off, no shake to minimise, UTC hardware clock for dual boot.
+- Left out on purpose: Defender, SmartScreen, UAC, stopping security updates, System Restore off, TPM bypass.
+- Verified-Tweaks measured many "FPS tweaks": most gave no clear difference, NVIDIA profiles included (no run against driver defaults), and NetworkThrottlingIndex off was worse.

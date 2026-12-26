@@ -93,9 +93,9 @@ h1 { font-weight: 700; font-size: clamp(1.75rem, 3.4vw, 2.5rem); line-height: 1.
 /* The flat logo is only shown on a PC that cannot draw the 3D one. */
 .flat-logo { display: none; }
 [data-flat] .flat-logo { display: grid; place-items: center; height: 100%; }
-.stage { padding-top: .75rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: .75rem; min-height: clamp(13rem, 38vh, 18rem); height: clamp(13rem, 100vh - 42.5rem, 36rem); }
-.stage.low { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); min-height: 0; height: clamp(10.5rem, 25vh, 15rem); }
-.stage-slot { height: 100%; }
+.stage { padding-top: .75rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: .75rem; min-height: max(clamp(13rem, 38vh, 18rem), clamp(13rem, 100vh - 42.5rem, 36rem)); }
+.stage.low { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); min-height: clamp(10.5rem, 25vh, 15rem); }
+.stage-slot { align-self: stretch; }
 .page { max-width: 82rem; margin-inline: auto; }
 .tweak-list { display: grid; }
 @media (min-aspect-ratio: 2/1) and (min-width: 1600px) { .page { max-width: 112rem; } .tweak-list { grid-template-columns: 1fr 1fr; } }
