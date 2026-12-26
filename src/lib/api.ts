@@ -172,7 +172,10 @@ export const api = {
   },
   async hardwareInfo(): Promise<HardwareInfo | null> {
     if (inTauri) return call("hardware_info");
-    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"], memory_integrity: true };
+    // ?checks shows what Home says on a PC with these problems.
+    if (new URLSearchParams(location.search).has("checks"))
+      return { cpu: { name: "AMD Ryzen 9 7950X3D 16-Core Processor", cores: 16, threads: 32, max_mhz: 4200 }, ram: { kind: "DDR5", speed_mts: 4800, rated_mts: 6000, modules: 2 }, gpus: ["NVIDIA GeForce RTX 4070"], memory_integrity: true, two_die_x3d: true, small_bar: "NVIDIA GeForce RTX 4070" };
+    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, rated_mts: 3600, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"], memory_integrity: true, two_die_x3d: false, small_bar: null };
   },
   async liveHardware(): Promise<LiveHardware> {
     if (inTauri) return call("live_hardware");

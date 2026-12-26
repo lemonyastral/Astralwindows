@@ -114,10 +114,14 @@ export interface LiveHardware {
 
 export interface HardwareInfo {
   cpu: { name: string; cores: number; threads: number; max_mhz: number };
-  ram: { kind: string; speed_mts: number | null; modules: number };
+  ram: { kind: string; speed_mts: number | null; rated_mts: number | null; modules: number };
   gpus: string[];
   /** Whether Memory Integrity runs right now. */
   memory_integrity: boolean | null;
+  /** A Ryzen 9 X3D where only one of two chips has the extra cache. */
+  two_die_x3d: boolean;
+  /** An NVIDIA card that runs without Resizable BAR although it could use it. */
+  small_bar: string | null;
 }
 
 export interface Display {

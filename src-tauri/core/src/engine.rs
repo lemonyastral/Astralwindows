@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 const ULTIMATE_TEMPLATE: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
 const HIGH_PERFORMANCE: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 const BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
+const BALANCED_CPU_NOTE: &str = "Not for your processor. Only half of its cores have the extra game cache, and AMD needs the Balanced plan, Windows Game Mode and Xbox Game Bar to keep games on them.";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct OptionInfo {
@@ -330,6 +331,11 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                     (None, Some(a)) => a == ULTIMATE_TEMPLATE,
                     _ => false,
                 };
+                if self.needs_balanced_plan() {
+                    // Still free to choose, but never suggested. Kept in sight while it is on, so that it can be turned off.
+                    info.advanced = !info.applied;
+                    info.note = Some(BALANCED_CPU_NOTE.into());
+                }
             }
             Action::Choice(options) => {
                 info.kind = "choice".into();
@@ -806,6 +812,12 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         find_guid(&out.stdout).ok_or_else(|| "Could not read the active power plan.".to_string())
     }
 
+    /// A Ryzen 9 X3D with two chips steers games to the right one only with the Balanced plan.
+    fn needs_balanced_plan(&self) -> bool {
+        let name = self.reg.read(Hive::Hklm, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString");
+        matches!(name, Ok(Some(RawVal::Str(n))) if crate::sensors::is_two_die_x3d(&n))
+    }
+
     fn apply_power(&mut self) -> Result<(), String> {
         let mut j = self.load()?;
         if let Some(p) = &j.power {
@@ -878,7 +890,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if j.game_mode.is_some() {
             return Ok(());
         }
-        let power_by_game = power && j.power.is_none();
+        let power_by_game = power && j.power.is_none() && !self.needs_balanced_plan();
         if power_by_game {
             self.apply_power()?;
         }
@@ -1217,6 +1229,23 @@ mod tests {
         assert_eq!(*r.active.borrow(), HIGH_PERFORMANCE);
         r.eng.set("ultimate-power-plan", false).unwrap();
         assert_eq!(*r.active.borrow(), BALANCED);
+    }
+
+    #[test]
+    fn two_chip_x3d_keeps_the_balanced_plan_in_game_mode() {
+        let mut r = rig("x3d", true, None);
+        r.store.borrow_mut().insert(k(Hive::Hklm, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString"), RawVal::Str("AMD Ryzen 9 7950X3D 16-Core Processor".into()));
+        let i = info(&r, "ultimate-power-plan");
+        assert!(i.advanced && i.implemented && i.note.unwrap().contains("Balanced"));
+        r.eng.game_mode_start().unwrap();
+        assert_eq!(*r.active.borrow(), BALANCED);
+        assert!(r.eng.game_mode_active().unwrap());
+        r.eng.game_mode_stop().unwrap();
+        assert_eq!(*r.active.borrow(), BALANCED);
+        // Who wants it anyway can still have it, and sees it where it can be turned off.
+        r.eng.set("ultimate-power-plan", true).unwrap();
+        let i = info(&r, "ultimate-power-plan");
+        assert!(i.applied && !i.advanced);
     }
 
     #[test]

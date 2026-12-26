@@ -206,3 +206,9 @@ Open items:
 - **Smooth scrolling:** pictures are unpacked in Web Workers, only near the place that is shown, plus every twelfth all the time. Never draw an `<img>` on the canvas while scrolling: it is unpacked on the page's own thread and stutters.
 - `dump.cjs` can list the parts in another order each time; match them by name before mixing with an older `scene.json`, and run `paint.py` again after it.
 - The installer is not signed, so SmartScreen warns. The site says so.
+
+### FPS review (2026-12-26)
+- **Two-chip Ryzen X3D** (7900X3D, 7950X3D, 9900X3D, 9950X3D, HX3D): Ultimate or High performance can stop AMD's core parking and put games on the wrong chip. Game Mode leaves the plan alone on these, the tweak is not suggested, and Home warns when it is on. The user may still choose it.
+- New checks on Home: memory below the speed in its part number (G.Skill, Corsair, Kingston, Crucial), and Resizable BAR on GeForce RTX 30 and newer through `nvidia-smi`. AMD and Intel cards are not checked. Preview: `?checks`.
+- Memory Integrity: Windows Update turns it on by itself since October 2026, but leaves an explicit `Enabled=0` alone, which is what the tweak writes.
+- Checked and still not added: global timer resolution, network registry values, telemetry as an FPS gain. No independent tests show a gain.

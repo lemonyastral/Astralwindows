@@ -32,6 +32,8 @@ pub struct RamStatic {
     pub kind: String,
     /// Speed the memory actually runs at, in MT/s.
     pub speed_mts: Option<u32>,
+    /// Speed the sticks are sold as, read from their part numbers. `None` when any stick does not tell.
+    pub rated_mts: Option<u32>,
     pub modules: u32,
 }
 
@@ -42,6 +44,80 @@ pub struct HardwareInfo {
     pub gpus: Vec<String>,
     /// Whether Memory Integrity runs right now, not just what the setting says.
     pub memory_integrity: Option<bool>,
+    /// A Ryzen 9 where only one of the two chips has the extra cache. Games must land on that one.
+    pub two_die_x3d: bool,
+    /// Name of an NVIDIA card that supports Resizable BAR but runs without it.
+    pub small_bar: Option<String>,
+}
+
+/// AMD's drivers keep games on the chip with the extra cache by parking the other one, which needs the Balanced power plan.
+/// The X3D2 models have the cache on both chips.
+pub fn is_two_die_x3d(cpu: &str) -> bool {
+    let n = cpu.to_ascii_uppercase();
+    n.contains("RYZEN 9") && n.contains("X3D") && !n.contains("X3D2")
+}
+
+/// Memory speed from a part number such as `F5-6000J3038F16G`, `CMK32GX5M2B6000C30`, `KF560C36BBE-16` or `CP16G60C36U5B`.
+pub fn rated_memory_speed(part: &str) -> Option<u32> {
+    let p = part.trim().to_ascii_uppercase();
+    let real = |v: u32| (2133..=10000).contains(&v).then_some(v);
+    let digits = |s: &str, n: usize| s.get(..n).filter(|d| d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u32>().ok());
+    let then_latency = |s: &str| s.strip_prefix('C').and_then(|r| digits(r, 2)).is_some();
+    for start in ["F4-", "F5-"] {
+        if let Some(r) = p.strip_prefix(start) {
+            return digits(r, 4).and_then(real);
+        }
+    }
+    if let Some(r) = p.strip_prefix("KF4").or_else(|| p.strip_prefix("KF5")) {
+        return digits(r, 2).filter(|_| then_latency(&r[2..])).and_then(|v| real(v * 100));
+    }
+    if p.starts_with("BL") || p.starts_with("CP") || p.starts_with("CT") {
+        let r = &p[p.find('G')? + 1..];
+        return digits(r, 2).filter(|_| then_latency(&r[2..])).and_then(|v| real(v * 100));
+    }
+    if p.starts_with("CM") || p.starts_with("KHX") {
+        return (0..p.len()).find_map(|i| p.get(i..).and_then(|r| digits(r, 4).filter(|_| r.get(4..).is_some_and(then_latency)))).and_then(real);
+    }
+    None
+}
+
+/// Total size in MiB of the window the processor sees into each card's memory, from `nvidia-smi -q -d MEMORY`.
+pub fn parse_bar_sizes(text: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut inside = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with("BAR1 Memory Usage") {
+            inside = true;
+        } else if inside {
+            if let Some(v) = line.strip_prefix("Total") {
+                out.push(v.trim_start_matches([' ', ':']).split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0));
+                inside = false;
+            }
+        }
+    }
+    out
+}
+
+/// GeForce RTX 30 and newer can use Resizable BAR. Workstation cards have names like "RTX 4000" and are left out.
+fn can_resize_bar(name: &str) -> bool {
+    name.split("RTX ").nth(1).is_some_and(|r| {
+        let b = r.as_bytes();
+        b.len() >= 4 && (b'3'..=b'9').contains(&b[0]) && b[1] == b'0' && (b'5'..=b'9').contains(&b[2]) && b[3] == b'0'
+    })
+}
+
+/// Without Resizable BAR the window is 256 MiB. Any doubt gives `None`.
+pub fn read_small_bar(sh: &dyn Shell) -> Option<String> {
+    let names = sh.run("nvidia-smi", &["--query-gpu=name", "--format=csv,noheader"]).ok().filter(|o| o.ok)?;
+    let names: Vec<&str> = names.stdout.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if !names.iter().any(|n| can_resize_bar(n)) {
+        return None;
+    }
+    let bars = parse_bar_sizes(&sh.run("nvidia-smi", &["-q", "-d", "MEMORY"]).ok().filter(|o| o.ok)?.stdout);
+    if bars.len() != names.len() {
+        return None;
+    }
+    names.iter().zip(bars).find(|(n, mib)| can_resize_bar(n) && (1..=256).contains(mib)).map(|(n, _)| n.to_string())
 }
 
 fn na(s: &str) -> Option<f32> {
@@ -202,22 +278,26 @@ pub fn parse_hardware_info(text: &str) -> Option<HardwareInfo> {
     let ram = RamStatic {
         kind: mods.first().map(|m| ram_kind(num(&m["SMBIOSMemoryType"]).unwrap_or(0)).to_string()).unwrap_or_default(),
         speed_mts: mods.iter().filter_map(|m| num(&m["ConfiguredClockSpeed"]).filter(|s| *s > 0).or_else(|| num(&m["Speed"]).filter(|s| *s > 0))).max().map(|s| s as u32),
+        // Sticks of different kinds run at the slowest one's speed.
+        rated_mts: mods.iter().map(|m| rated_memory_speed(m["PartNumber"].as_str().unwrap_or(""))).collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().min()),
         modules: mods.len() as u32,
     };
     let gpus = items(&v["gpu"]).iter().filter_map(|g| g["Name"].as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect();
-    Some(HardwareInfo { cpu: cpu.unwrap_or_default(), ram, gpus, memory_integrity: v["hvci"].as_bool() })
+    let cpu = cpu.unwrap_or_default();
+    let two_die_x3d = is_two_die_x3d(&cpu.name);
+    Some(HardwareInfo { cpu, ram, gpus, memory_integrity: v["hvci"].as_bool(), two_die_x3d, small_bar: None })
 }
 
 pub const INFO_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
 $o = @{ cpu = @(Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed); \
-ram = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType); \
+ram = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType,PartNumber); \
 gpu = @(Get-CimInstance Win32_VideoController | Select-Object Name) }; \
 $g = Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard -ClassName Win32_DeviceGuard; if ($g) { $o.hvci = @($g.SecurityServicesRunning) -contains 2 }; \
 ConvertTo-Json -Compress -Depth 4 -InputObject $o; exit 0";
 
 pub fn read_hardware_info(sh: &dyn Shell) -> Option<HardwareInfo> {
     match sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", INFO_SCRIPT]) {
-        Ok(o) if o.ok => parse_hardware_info(&o.stdout),
+        Ok(o) if o.ok => parse_hardware_info(&o.stdout).map(|h| HardwareInfo { small_bar: read_small_bar(sh), ..h }),
         _ => None,
     }
 }
@@ -294,6 +374,45 @@ mod tests {
         assert_eq!(h.ram.kind, "DDR5");
         assert_eq!(h.ram.modules, 2);
         assert_eq!(h.gpus.len(), 2);
+    }
+
+    #[test]
+    fn memory_speed_is_read_from_the_part_number() {
+        for (part, speed) in [
+            ("F5-6000J3038F16G", 6000), ("F4-3600C16-8GTZNC   ", 3600), ("CMK32GX5M2B6000C30", 6000), ("CMW16GX4M2C3200C16", 3200),
+            ("KF560C36BBE-16", 6000), ("KF436C17BB/8", 3600), ("KHX3200C16D4/8GX", 3200), ("CP16G60C36U5B.M8B1", 6000), ("BL8G36C16U4B.M8FE1", 3600),
+        ] {
+            assert_eq!(rated_memory_speed(part), Some(speed), "{part}");
+        }
+        for part in ["", "Unknown", "M471A1K43DB1-CWE", "HMCG78AEBSA095N", "F5", "KF5", "KF5\u{e5}\u{e5}", "CM", "BL", "CMK9999"] {
+            assert_eq!(rated_memory_speed(part), None, "{part}");
+        }
+        let ram = |a: &str, b: &str| parse_hardware_info(&format!(r#"{{"cpu":[],"gpu":[],"ram":[{{"ConfiguredClockSpeed":4800,"PartNumber":"{a}"}},{{"ConfiguredClockSpeed":4800,"PartNumber":"{b}"}}]}}"#)).unwrap().ram;
+        assert_eq!(ram("F5-6000J3038F16G", "F5-6000J3038F16G").rated_mts, Some(6000));
+        assert_eq!(ram("F5-6000J3038F16G", "F5-5200J3636C16G").rated_mts, Some(5200));
+        assert_eq!(ram("F5-6000J3038F16G", "HMCG78AEBSA095N").rated_mts, None, "an unknown stick may be the slow one");
+    }
+
+    #[test]
+    fn only_ryzen_with_cache_on_one_of_two_chips_is_special() {
+        for n in ["AMD Ryzen 9 7950X3D 16-Core Processor", "AMD Ryzen 9 7900X3D 12-Core Processor", "AMD Ryzen 9 9950X3D 16-Core Processor", "AMD Ryzen 9 9955HX3D 16-Core Processor"] {
+            assert!(is_two_die_x3d(n), "{n}");
+        }
+        for n in ["AMD Ryzen 7 9800X3D 8-Core Processor", "AMD Ryzen 9 9950X3D2 16-Core Processor", "AMD Ryzen 9 9950X 16-Core Processor", "Intel(R) Core(TM) i9-14900K", ""] {
+            assert!(!is_two_die_x3d(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn the_size_of_the_memory_window_is_read() {
+        let one = "    FB Memory Usage\n        Total                             : 12282 MiB\n    BAR1 Memory Usage\n        Total                             : 256 MiB\n        Used                              : 229 MiB\n    Conf Compute Protected Memory Usage\n        Total                             : 0 MiB\n";
+        assert_eq!(parse_bar_sizes(one), [256]);
+        assert_eq!(parse_bar_sizes(&format!("{one}{}", one.replace("256", "16384"))), [256, 16384]);
+        assert!(parse_bar_sizes("").is_empty());
+        assert!(can_resize_bar("NVIDIA GeForce RTX 3060 Ti") && can_resize_bar("NVIDIA GeForce RTX 5090 Laptop GPU"));
+        for n in ["NVIDIA GeForce RTX 2080", "NVIDIA RTX 4000 Ada Generation", "NVIDIA GeForce GTX 1080", "Tesla T4", "NVIDIA GeForce RTX "] {
+            assert!(!can_resize_bar(n), "{n}");
+        }
     }
 
     #[test]
