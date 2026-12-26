@@ -1,6 +1,9 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import Stage from "../components/Stage";
+import { PageHeader } from "../components/PageHeader";
+import Tabs from "../components/Tabs";
+import Fps from "./Fps";
 import { api } from "../lib/api";
 import { core } from "../lib/core3d";
 import type { BenchResult } from "../lib/types";
@@ -34,7 +37,21 @@ const change = (b: number | null, a: number | null, lower?: boolean) => {
   return p;
 };
 
-export default function Benchmark({ say, log }: Props) {
+const TABS = [["pc", "This PC"], ["games", "In games"]] as const;
+
+export default function Benchmark(props: Props) {
+  const [tab, setTab] = useState<"pc" | "games">("pc");
+  const tabs = <Tabs label="Benchmark" tabs={TABS} tab={tab} onTab={setTab} />;
+  if (tab === "pc") return <Pc {...props} tabs={tabs} />;
+  return (
+    <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
+      <PageHeader title="Frame rate in games" sub="Average and 1% low in any DirectX 9 to 12 game, so you see what a tweak really gave.">{tabs}</PageHeader>
+      <Fps {...props} />
+    </div>
+  );
+}
+
+function Pc({ say, log, tabs }: Props & { tabs: React.ReactNode }) {
   const [runs, setRuns] = useState<BenchResult[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -100,12 +117,13 @@ export default function Benchmark({ say, log }: Props) {
     <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
       <Stage
         title={busy ? "Measuring" : compare ? "Before and after" : after ? "Your starting point" : "How fast is this PC?"}
-        sub={busy ? "About ten seconds. Leave the PC alone for a fair result." : after ? "Run it again after your tweaks to see what really changed. It measures the PC itself, not frame rates in a game." : "Measures processor, memory, disk and connection. Run it before your tweaks and again afterwards, with other programs closed. It does not measure frame rates in a game."}
+        sub={busy ? "About ten seconds. Leave the PC alone for a fair result." : after ? "Run it again after your tweaks to see what really changed. It measures the PC itself, not a game." : "Measures processor, memory, disk and connection. Run it before your tweaks and again afterwards, with other programs closed."}
       >
         <button className="btn-primary px-7 py-3 text-[.9375rem]" disabled={busy} onClick={() => run(runs.length === 0 ? "Before" : "After")}>
           {busy ? "Measuring" : runs.length === 0 ? "Run benchmark" : "Run again"}
         </button>
         {runs.length > 0 && <button className="btn px-6 py-3 text-[.9375rem]" disabled={busy} onClick={clear}>Clear results</button>}
+        <div className="basis-full">{!busy && tabs}</div>
       </Stage>
 
       {!after ? (

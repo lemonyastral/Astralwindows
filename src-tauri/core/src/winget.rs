@@ -1,0 +1,220 @@
+//! Installs and updates programs with winget, Microsoft's own package manager in Windows 11.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Package {
+    /// The name in winget, for example `Valve.Steam`.
+    pub id: String,
+    pub title: String,
+    pub sub: String,
+    pub group: String,
+    #[serde(skip_deserializing)]
+    pub installed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Newer {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub available: String,
+}
+
+pub fn packages() -> &'static [Package] {
+    static LIST: std::sync::OnceLock<Vec<Package>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| serde_json::from_str(include_str!("../catalogue/programs.json")).expect("the shipped program list is valid"))
+}
+
+pub fn id_ok(id: &str) -> bool {
+    id.len() > 2 && id.len() < 128 && id.contains('.') && !id.starts_with(['-', '.']) && id.chars().all(|c| c.is_ascii_alphanumeric() || ".-_+".contains(c))
+}
+
+/// Ids in the file `winget export` writes.
+pub fn parse_export(json: &str) -> BTreeSet<String> {
+    let v: serde_json::Value = serde_json::from_str(json.trim_start_matches('\u{feff}')).unwrap_or_default();
+    v["Sources"].as_array().into_iter().flatten().flat_map(|s| s["Packages"].as_array().into_iter().flatten()).filter_map(|p| p["PackageIdentifier"].as_str().map(str::to_lowercase)).collect()
+}
+
+/// How many columns a character takes in a console.
+fn width(c: char) -> usize {
+    if matches!(c as u32, 0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE6F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6) { 2 } else { 1 }
+}
+
+/// Reads the table `winget upgrade` prints. The headings are translated, so only their places are used:
+/// name, id, version, available, source.
+pub fn parse_upgrades(text: &str) -> Vec<Newer> {
+    let lines: Vec<&str> = text.split(['\r', '\n']).filter(|l| !l.trim().is_empty()).collect();
+    let mut out: Vec<Newer> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        if i == 0 || line.len() < 20 || !line.trim().chars().all(|c| c == '-') {
+            continue;
+        }
+        // Columns begin where a word follows a space.
+        let mut starts = Vec::new();
+        let (mut at, mut space) = (0, true);
+        for c in lines[i - 1].chars() {
+            if space && c != ' ' {
+                starts.push(at);
+            }
+            space = c == ' ';
+            at += width(c);
+        }
+        if starts.len() < 4 {
+            continue;
+        }
+        for row in &lines[i + 1..] {
+            let mut cells = vec![String::new(); starts.len()];
+            let mut at = 0;
+            for c in row.chars() {
+                let col = starts.iter().rposition(|s| *s <= at).unwrap_or(0);
+                cells[col].push(c);
+                at += width(c);
+            }
+            let cell = |n: usize| cells[n].trim().to_string();
+            let (name, id, version, available) = (cell(0), cell(1), cell(2), cell(3));
+            // The last line only counts the updates, and a name that was cut off cannot be used.
+            if !id_ok(&id) || available.is_empty() || !available.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                continue;
+            }
+            if !out.iter().any(|o| o.id == id) {
+                out.push(Newer { id, name, version, available });
+            }
+        }
+        break;
+    }
+    out
+}
+
+pub fn install_args(id: &str) -> Vec<&str> {
+    vec!["install", "--id", id, "--exact", "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
+}
+pub fn upgrade_args(id: &str) -> Vec<&str> {
+    let mut a = install_args(id);
+    a[0] = "upgrade";
+    a
+}
+
+/// What an exit code of winget means. `Ok(true)` is done, `Ok(false)` was already so.
+pub fn outcome(code: i32) -> Result<bool, String> {
+    match code as u32 {
+        0 => Ok(true),
+        // Installed already, or nothing newer.
+        0x8A15_0061 | 0x8A15_010D | 0x8A15_002B => Ok(false),
+        0x8A15_0014 => Err("was not found".into()),
+        0x8A15_0101 => Err("is open. Close it and try again".into()),
+        0x8A15_0109 => Ok(true), // ready after a restart
+        0x8A15_010A => Err("needs a restart of the PC first".into()),
+        0x8A15_010C => Err("was cancelled in its own window".into()),
+        0x8A15_0056 => Err("does not allow being installed by a program with administrator rights".into()),
+        0x8A15_0011 => Err("has a file that does not match its checksum, so it was not installed".into()),
+        c => Err(format!("failed (code 0x{c:08X})")),
+    }
+}
+
+#[cfg(windows)]
+mod real {
+    use super::*;
+    use crate::job;
+    use std::path::PathBuf;
+
+    /// winget itself, in the protected folder for Store apps when it can run from there.
+    pub fn find() -> Result<PathBuf, String> {
+        static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        FOUND
+            .get_or_init(|| {
+                let works = |p: &PathBuf| job::run(p, &["--version"]).is_ok_and(|(c, t)| c == 0 && t.trim().starts_with('v'));
+                let version = |n: &str| n.split('_').nth(1).map(|v| v.split('.').filter_map(|x| x.parse::<u32>().ok()).collect::<Vec<_>>());
+                let store = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("WindowsApps"));
+                let mut dirs: Vec<_> = store
+                    .and_then(|s| std::fs::read_dir(s).ok())
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+                    .filter(|(n, _)| n.starts_with("Microsoft.DesktopAppInstaller_") && n.ends_with("__8wekyb3d8bbwe"))
+                    .collect();
+                dirs.sort_by_key(|(n, _)| std::cmp::Reverse(version(n)));
+                let own = dirs.into_iter().map(|(_, p)| p.join("winget.exe")).find(works);
+                own.or_else(|| std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Microsoft\\WindowsApps\\winget.exe")).filter(works))
+            })
+            .clone()
+            .ok_or_else(|| "winget was not found. Update \"App Installer\" in the Microsoft Store and try again.".to_string())
+    }
+
+    pub fn list() -> Result<Vec<Package>, String> {
+        let file = std::env::temp_dir().join(format!("astral-winget-{}.json", std::process::id()));
+        // Its exit code also complains about programs it does not know, so the file decides.
+        job::run(&find()?, &["export", "--output", &file.display().to_string(), "--source", "winget", "--accept-source-agreements", "--disable-interactivity"])?;
+        let have = parse_export(&std::fs::read_to_string(&file).unwrap_or_default());
+        let _ = std::fs::remove_file(&file);
+        Ok(packages().iter().cloned().map(|mut p| { p.installed = have.contains(&p.id.to_lowercase()); p }).collect())
+    }
+
+    pub fn upgrades() -> Result<Vec<Newer>, String> {
+        let (_, text) = job::run(&find()?, &["upgrade", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"])?;
+        Ok(parse_upgrades(&text))
+    }
+
+    /// One after the other. A program that fails does not stop the rest.
+    pub fn each(items: &[(String, String)], upgrade: bool) -> Result<String, String> {
+        let tool = find()?;
+        let (mut done, mut failed) = (0, Vec::new());
+        for (n, (id, name)) in items.iter().enumerate() {
+            job::step(format!("{name} ({} of {})", n + 1, items.len()));
+            let (code, _) = job::run(&tool, &if upgrade { upgrade_args(id) } else { install_args(id) })?;
+            match outcome(code) {
+                Ok(_) => done += 1,
+                Err(e) => failed.push(format!("{name} {e}.")),
+            }
+        }
+        let what = if upgrade { "updated" } else { "installed" };
+        let text = format!("{done} {} {what}.", if done == 1 { "program" } else { "programs" });
+        if failed.is_empty() { Ok(text) } else { Err(format!("{text} {}", failed.join(" "))) }
+    }
+}
+#[cfg(windows)]
+pub use real::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shipped_programs_are_unique() {
+        let (mut ids, mut titles) = (BTreeSet::new(), BTreeSet::new());
+        for p in packages() {
+            assert!(id_ok(&p.id) && ids.insert(p.id.to_lowercase()), "{}", p.id);
+            assert!(!p.title.is_empty() && !p.sub.is_empty() && !p.group.is_empty() && titles.insert(p.title.to_lowercase()), "{}", p.title);
+        }
+        for bad in ["--all", "a b.c", "x", "a.b;c", ".ab.c", "a.b\"", ""] {
+            assert!(!id_ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn updates_are_read_in_any_language() {
+        let en = "   - \r   \\ \rName               Id                      Version  Available Source\r\n----------------------------------------------------------------------\r\n7-Zip 24.08 (x64)  7zip.7zip               24.08    26.06     winget\r\nBig Program Name … Very.Long.Id.That.Is.C… 1.0      2.0       winget\r\nVLC                VideoLAN.VLC            < 3.0.20 3.0.21    winget\r\n3 upgrades available.\r\n";
+        let got = parse_upgrades(en);
+        assert_eq!(got.iter().map(|n| (n.id.as_str(), n.version.as_str(), n.available.as_str())).collect::<Vec<_>>(), [("7zip.7zip", "24.08", "26.06"), ("VideoLAN.VLC", "< 3.0.20", "3.0.21")]);
+        assert_eq!(got[0].name, "7-Zip 24.08 (x64)");
+        let sv = "Namn         ID           Version Tillgänglig Källa\n--------------------------------------------------\nÅäö program  Ab.Program   1.0     1.1         winget\n";
+        assert_eq!(parse_upgrades(sv)[0].name, "Åäö program");
+        // Wide letters take two places in the table.
+        let ja = "名前      ID         バージョン 利用可能 ソース\n------------------------------------------------\n漢字      Ab.Kanji   1.0        2.0      winget\n";
+        assert_eq!(parse_upgrades(ja)[0].available, "2.0");
+        assert!(parse_upgrades("No installed package found matching input criteria.").is_empty() && parse_upgrades("").is_empty());
+    }
+
+    #[test]
+    fn installed_ids_come_from_the_export() {
+        let ids = parse_export(r#"{"Sources":[{"Packages":[{"PackageIdentifier":"Valve.Steam"},{"PackageIdentifier":"Git.Git"}]},{}]}"#);
+        assert!(ids.contains("valve.steam") && ids.len() == 2);
+        assert!(parse_export("junk").is_empty());
+        assert_eq!(outcome(0), Ok(true));
+        assert_eq!(outcome(0x8A15_002Bu32 as i32), Ok(false));
+        assert!(outcome(5).unwrap_err().contains("0x00000005"));
+    }
+}

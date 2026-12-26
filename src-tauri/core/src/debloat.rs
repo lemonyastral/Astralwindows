@@ -41,6 +41,9 @@ struct RawApp {
     sub: String,
     group: String,
     package: String,
+    /// More packages that belong to the same app.
+    #[serde(default)]
+    also: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -57,6 +60,13 @@ pub struct AppDef {
     pub sub: String,
     pub group: String,
     pub package: String,
+    pub also: Vec<String>,
+}
+
+impl AppDef {
+    fn packages(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.package).chain(&self.also)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -103,20 +113,22 @@ impl Apps {
             if !titles.insert(norm(&a.title)) {
                 errors.push(format!("Duplicate title \"{}\".", a.title));
             }
-            if !packages.insert(a.package.to_lowercase()) {
-                errors.push(format!("Duplicate package \"{}\".", a.package));
-            }
             if !groups.contains(&a.group.to_lowercase()) {
                 errors.push(format!("{label}: unknown group \"{}\".", a.group));
             }
-            if !package_chars_ok(&a.package) {
-                errors.push(format!("{label}: the package name \"{}\" has unexpected characters.", a.package));
+            for package in std::iter::once(&a.package).chain(&a.also) {
+                if !packages.insert(package.to_lowercase()) {
+                    errors.push(format!("Duplicate package \"{package}\"."));
+                }
+                if !package_chars_ok(package) {
+                    errors.push(format!("{label}: the package name \"{package}\" has unexpected characters."));
+                }
+                let lower = package.to_lowercase();
+                if PROTECTED_EXACT.iter().any(|p| p.eq_ignore_ascii_case(package)) || PROTECTED_PARTS.iter().any(|p| lower.contains(&p.to_lowercase())) || lower.starts_with("windows.") {
+                    errors.push(format!("{label}: \"{package}\" is something Windows relies on and can never be removed."));
+                }
             }
-            let lower = a.package.to_lowercase();
-            if PROTECTED_EXACT.iter().any(|p| p.eq_ignore_ascii_case(&a.package)) || PROTECTED_PARTS.iter().any(|p| lower.contains(&p.to_lowercase())) || lower.starts_with("windows.") {
-                errors.push(format!("{label}: \"{}\" is something Windows relies on and can never be removed.", a.package));
-            }
-            apps.push(AppDef { id: a.id, title: a.title, sub: a.sub, group: a.group, package: a.package });
+            apps.push(AppDef { id: a.id, title: a.title, sub: a.sub, group: a.group, package: a.package, also: a.also });
         }
         if errors.is_empty() {
             Ok(Apps { groups: raw.groups, apps })
@@ -143,7 +155,7 @@ pub struct RemoveReport {
 
 /// One `APP|name|fullname|bytes` line per installed package. The package list comes from the catalogue, never from outside.
 pub fn scan_script(apps: &Apps) -> String {
-    let names = apps.apps.iter().map(|a| format!("'{}'", a.package)).collect::<Vec<_>>().join(",");
+    let names = apps.apps.iter().flat_map(AppDef::packages).map(|p| format!("'{p}'")).collect::<Vec<_>>().join(",");
     format!(
         "$ErrorActionPreference='SilentlyContinue'; foreach ($n in @({names})) {{ Get-AppxPackage -Name $n | ForEach-Object {{ \
 $b = 0; if ($_.InstallLocation) {{ $b = (Get-ChildItem -LiteralPath $_.InstallLocation -Recurse -File -Force | Measure-Object Length -Sum).Sum }}; \
@@ -181,7 +193,7 @@ fn installed(apps: &Apps, sh: &dyn Shell) -> Result<Vec<(AppDef, String, u64)>, 
     let mut result = Vec::new();
     for app in &apps.apps {
         for (name, full, bytes) in &found {
-            if name.eq_ignore_ascii_case(&app.package) {
+            if app.packages().any(|p| name.eq_ignore_ascii_case(p)) {
                 result.push((app.clone(), full.clone(), *bytes));
             }
         }

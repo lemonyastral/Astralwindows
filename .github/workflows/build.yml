@@ -38,6 +38,7 @@ jobs:
       - name: Run tests against the real registry and powercfg
         working-directory: src-tauri
         env:
+          ASTRAL_REPAIR: "1"
           ASTRAL_REMOVE_EDGE: "1" # the machine is thrown away afterwards
         run: cargo test -p astral-core --test windows_real -- --nocapture --test-threads=1
 

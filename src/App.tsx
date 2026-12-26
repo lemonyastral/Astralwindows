@@ -10,11 +10,13 @@ import Splash from "./components/Splash";
 import UpdatePanel from "./components/UpdatePanel";
 import { api } from "./lib/api";
 import { loadSettings, saveSettings } from "./lib/settings";
-import type { Finding, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, Update } from "./lib/types";
+import type { Finding, Job, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, Update } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
 import Cleaner from "./pages/Cleaner";
-import Debloat from "./pages/Debloat";
+import Apps from "./pages/Apps";
+import Windows from "./pages/Windows";
+import JobCard from "./components/JobCard";
 import Nvidia from "./pages/Nvidia";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/SettingsPage";
@@ -269,6 +271,23 @@ export default function App() {
     }
   }
 
+  // Long work goes on in the background, whatever page is open.
+  const [job, setJob] = useState<Job | null>(null);
+  const [closedJob, setClosedJob] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    const t = window.setInterval(() => void api.jobStatus().then((j) => !gone && setJob((o) => (JSON.stringify(o) === JSON.stringify(j) ? o : j))).catch(() => undefined), 700);
+    return () => { gone = true; window.clearInterval(t); };
+  }, []);
+
+  // Good news goes away by itself. An error stays until it is closed.
+  const finished = job && !job.running && job.done ? job.id : 0;
+  useEffect(() => {
+    if (!finished) return;
+    const t = window.setTimeout(() => setClosedJob(finished), 12000);
+    return () => window.clearTimeout(t);
+  }, [finished]);
+
   function applyChanges(changes: Change[]): Promise<void> {
     if (changes.length === 0) return Promise.resolve();
     const run = queue.current.then(() => applyNow(changes));
@@ -407,7 +426,7 @@ export default function App() {
     { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
     { id: "update", label: update ? `Update to version ${update.version}` : "Check for updates", hint: "Action", icon: "download", run: () => (update ? setUpdateOpen(true) : void checkForUpdate()) },
     { id: "console", label: settings.consoleOpen ? "Close the console" : "Open the console", hint: "Ctrl J", icon: "chevron", run: () => toggleConsole.current() },
-    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["nvidia", "NVIDIA", "monitor"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Remove apps", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
+    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["nvidia", "NVIDIA", "monitor"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["apps", "Apps", "grid"], ["startup", "Startup apps", "power"], ["windows", "Windows repair and features", "shieldCheck"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
       ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
     ),
     ...tweaks.filter((t) => settings.showAdvanced || !t.advanced).map((t) => ({ id: `t-${t.id}`, label: t.title, hint: `Tweak in ${t.category}`, icon: "sliders" as const, run: () => { setJump((j) => ({ query: t.title, n: j.n + 1 })); setPage("tweaks"); } })),
@@ -431,10 +450,11 @@ export default function App() {
                 {page === "tweaks" && <Tweaks findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
                 {page === "nvidia" && <Nvidia say={say} log={log} />}
-                {page === "debloat" && <Debloat say={say} log={log} />}
+                {page === "apps" && <Apps say={say} log={log} job={job} />}
+                {page === "windows" && <Windows say={say} job={job} />}
                 {page === "startup" && <Startup say={say} log={log} />}
                 {page === "network" && <Network say={say} log={log} />}
-                {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} update={update} onCheck={checkForUpdate} onUpdate={() => setUpdateOpen(true)} />}
+                {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} update={update} onCheck={checkForUpdate} onUpdate={() => setUpdateOpen(true)} tweaks={tweaks} onApply={applyChanges} say={say} />}
                 {page === "benchmark" && <Benchmark say={say} log={log} />}
               </motion.div>
             </AnimatePresence>
@@ -444,6 +464,10 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <AnimatePresence>
+        {job && job.id !== closedJob && !notice && <JobCard key={job.id} job={job} right={`calc(${settings.consoleOpen ? "var(--console-open)" : "var(--console-closed)"} + 1.5rem)`} onStop={() => void api.jobStop()} onClose={() => setClosedJob(job.id)} />}
+      </AnimatePresence>
 
       <UpdatePanel open={updateOpen} update={update} current={info?.version ?? ""} onInstall={installUpdate} onClose={() => setUpdateOpen(false)} />
 

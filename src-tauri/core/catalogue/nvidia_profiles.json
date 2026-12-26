@@ -1,6 +1,6 @@
 {
   "profiles": [
-    { "id": "cs2-fpsheaven", "title": "Counter-Strike 2", "by": "FPSHEAVEN", "profile": "Counter-strike 2", "apps": ["cs2.exe"], "settings": [
+    { "id": "cs2-astral", "title": "Astral.nip", "by": "Astral", "profile": "Counter-strike 2", "apps": ["cs2.exe"], "settings": [
       [983226, 1, ""],
       [1675263, 1, "Shader Cache"],
       [1686376, 0, "Texture filtering - Negative LOD bias"],

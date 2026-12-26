@@ -29,8 +29,8 @@
     },
     {
       "id": "recall-copilot",
-      "title": "Disable Recall and Copilot",
-      "sub": "No AI indexing running in the background",
+      "title": "Disable Recall",
+      "sub": "Windows takes no AI snapshots of your screen. The old Copilot sidebar is off too",
       "category": "Privacy",
       "kind": "registry",
       "requires": "signout",
@@ -314,11 +314,11 @@
     {
       "id": "ultimate-power-plan",
       "title": "Power plan",
-      "sub": "Ultimate Performance keeps the CPU at full speed. Khorvie made a plan for games",
+      "sub": "Ultimate Performance keeps the CPU at full speed. Astral Power Plan is made for games",
       "category": "Performance",
       "kind": "power",
-      "note": "Both use more power and are best for desktops. Khorvie's values are used with credit to him, and also stop the screen and USB from sleeping.",
-      "tags": ["power", "cpu", "battery", "ultimate performance", "khorvie", "high performance"]
+      "note": "Both use more power and are best for desktops. Astral Power Plan also stops the screen and USB from sleeping.",
+      "tags": ["power", "cpu", "battery", "ultimate performance", "astral", "high performance"]
     },
     {
       "id": "pause-services",
@@ -444,7 +444,8 @@
       "note": "Mail, calendar and Phone Link stop updating until you open them.",
       "tags": ["memory", "cpu", "store"],
       "ops": [
-        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "name": "GlobalUserDisabled", "value": { "dword": 1 }, "default": { "dword": 0 } }
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "name": "GlobalUserDisabled", "value": { "dword": 1 }, "default": { "dword": 0 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "BackgroundAppGlobalToggle", "value": { "dword": 0 }, "default": { "dword": 1 } }
       ]
     },
     {
@@ -756,7 +757,8 @@
       "note": "Only use this if you have flicker or stutter. On a PC without the problem it can add latency in borderless games.",
       "tags": ["mpo", "flicker", "stutter", "multi-monitor"],
       "ops": [
-        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "value": { "dword": 5 } }
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "value": { "dword": 5 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "DisableOverlays", "value": { "dword": 1 } }
       ]
     },
     {
@@ -782,6 +784,41 @@
       "options": [
         { "id": "light", "label": "Light", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "AppsUseLightTheme", "value": { "dword": 1 }, "default": { "dword": 1 } }, { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "SystemUsesLightTheme", "value": { "dword": 1 }, "default": { "dword": 1 } }] },
         { "id": "dark", "label": "Dark", "ops": [{ "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "AppsUseLightTheme", "value": { "dword": 0 }, "default": { "dword": 1 } }, { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "SystemUsesLightTheme", "value": { "dword": 0 }, "default": { "dword": 1 } }] }
+      ]
+    },
+    {
+      "id": "clock-seconds",
+      "title": "Show seconds in the clock",
+      "sub": "The taskbar clock counts every second",
+      "category": "Appearance",
+      "kind": "registry",
+      "tags": ["taskbar", "time"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowSecondsInSystemClock", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "num-lock",
+      "title": "Num Lock on after sign-in",
+      "sub": "The number keys work at once",
+      "category": "Appearance",
+      "kind": "registry",
+      "requires": "signout",
+      "tags": ["keyboard", "numpad"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Keyboard", "name": "InitialKeyboardIndicators", "value": { "sz": "2" }, "default": { "sz": "0" } }
+      ]
+    },
+    {
+      "id": "crash-details",
+      "title": "Show details when Windows crashes",
+      "sub": "The error screen also shows the technical numbers, which helps when you look for the cause",
+      "category": "Appearance",
+      "kind": "registry",
+      "requires": "restart",
+      "tags": ["blue screen", "bsod", "black screen", "stop code"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\CrashControl", "name": "DisplayParameters", "value": { "dword": 1 } }
       ]
     },
     {

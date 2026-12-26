@@ -662,3 +662,142 @@ fn edge_goes_and_webview2_stays() {
     assert!(WinRegistry.read(Hive::Hklm, "SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdateDev", "AllowUninstall").unwrap().is_none());
     edge::allow_again(&mut WinRegistry).unwrap();
 }
+
+#[cfg(windows)]
+/// Draws `n` empty pictures in a small window with Windows' software renderer, `ms` apart.
+fn draw_frames(n: u32, ms: u64) {
+    use windows::core::w;
+    use windows::Win32::Foundation::{HMODULE, TRUE};
+    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
+    use windows::Win32::Graphics::Direct3D11::{D3D11CreateDeviceAndSwapChain, D3D11_CREATE_DEVICE_FLAG, D3D11_SDK_VERSION};
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_MODE_DESC, DXGI_SAMPLE_DESC};
+    use windows::Win32::Graphics::Dxgi::{DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC, DXGI_SWAP_EFFECT_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT};
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE};
+    // SAFETY: only valid handles from the calls before are used, and the window is destroyed last.
+    unsafe {
+        let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("frames"), WS_POPUP | WS_VISIBLE, 0, 0, 200, 200, None, None, None, None).unwrap();
+        let desc = DXGI_SWAP_CHAIN_DESC {
+            BufferDesc: DXGI_MODE_DESC { Width: 200, Height: 200, Format: DXGI_FORMAT_R8G8B8A8_UNORM, ..Default::default() },
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount: 1,
+            OutputWindow: window,
+            Windowed: TRUE,
+            SwapEffect: DXGI_SWAP_EFFECT_DISCARD,
+            Flags: 0,
+        };
+        let mut chain = None;
+        D3D11CreateDeviceAndSwapChain(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_FLAG(0), None, D3D11_SDK_VERSION, Some(&desc), Some(&mut chain), None, None, None).unwrap();
+        let chain = chain.unwrap();
+        for _ in 0..n {
+            let _ = chain.Present(0, DXGI_PRESENT(0));
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+        drop(chain);
+        let _ = DestroyWindow(window);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn frames_are_counted_right() {
+    use astral_core::fps;
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let artist = std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(1));
+        let t = Instant::now();
+        draw_frames(400, 15);
+        400.0 / t.elapsed().as_secs_f64()
+    });
+    let frames = fps::measure(|| start.elapsed() < Duration::from_secs(12)).unwrap();
+    let real = artist.join().unwrap();
+    println!("{:?}", frames.iter().map(|(k, v)| (k, v.len())).collect::<Vec<_>>());
+    let me = std::process::id();
+    let (name, s) = fps::pick(&frames, &|p| (p == me).then(|| "test.exe".into())).expect("our own frames are seen");
+    println!("{name}: drew {real:.1} FPS, measured {:.1}, 1% low {:.1}, 0.1% low {:.1}, {} frames", s.average, s.low1, s.low01, s.frames);
+    assert!((395..=400).contains(&s.frames), "{}", s.frames);
+    assert!((s.average / real - 1.0).abs() < 0.05);
+}
+
+#[cfg(windows)]
+#[test]
+fn programs_are_installed_with_winget() {
+    use astral_core::winget;
+    let tool = winget::find().unwrap();
+    println!("winget: {}", tool.display());
+    println!("updates: {:?}", winget::upgrades().unwrap());
+    // Every program in the list must exist under that name.
+    let missing: Vec<_> = winget::packages().iter().filter(|p| astral_core::job::run(&tool, &["show", "--id", &p.id, "--exact", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"]).map(|r| r.0) != Ok(0)).map(|p| &p.id).collect();
+    assert!(missing.is_empty(), "not in winget: {missing:?}");
+    let r = winget::each(&[("voidtools.Everything".into(), "Everything".into())], false);
+    println!("install: {r:?}");
+    assert!(r.is_ok());
+    let have: Vec<_> = winget::list().unwrap().into_iter().filter(|p| p.installed).map(|p| p.id).collect();
+    println!("installed: {have:?}");
+    assert!(have.iter().any(|i| i == "voidtools.Everything"));
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_features_can_be_changed_and_put_back() {
+    use astral_core::{features, job, real::WinShell};
+    let list = features::list(&WinShell).unwrap();
+    println!("features: {:?}", list.iter().map(|f| (&f.id, f.on)).collect::<Vec<_>>());
+    assert!(list.len() > 3);
+    let file = std::env::temp_dir().join("astral-features-real.json");
+    let _ = std::fs::remove_file(&file);
+    let dism = native::system_program("dism").unwrap();
+    let mut run = |a: &[&str]| job::run(&dism, a).map(|r| r.0);
+    let id = "TelnetClient";
+    let was = list.iter().find(|f| f.id == id).unwrap().on;
+    features::set(&file, &list, id, !was, &mut run).unwrap();
+    let now = features::list(&WinShell).unwrap();
+    assert_eq!(now.iter().find(|f| f.id == id).unwrap().on, !was);
+    assert_eq!(features::load(&file).get(id), Some(&was));
+    features::set(&file, &now, id, was, &mut run).unwrap();
+    assert_eq!(features::list(&WinShell).unwrap().iter().find(|f| f.id == id).unwrap().on, was);
+    assert!(features::load(&file).is_empty());
+}
+
+/// Only on a machine that is thrown away afterwards.
+#[cfg(windows)]
+#[test]
+fn windows_update_and_onedrive_for_real() {
+    use astral_core::real::{WinRegistry, WinShell};
+    use astral_core::{onedrive, overlays, restore};
+    if std::env::var("ASTRAL_REMOVE_EDGE").as_deref() != Ok("1") {
+        return println!("skipped");
+    }
+    let var = |n: &str| std::env::var(n).ok();
+    println!("vulkan layers: {:?}", overlays::vulkan_layers(&WinRegistry));
+    let s = onedrive::status(&WinRegistry, &var);
+    println!("onedrive: {s:?}");
+    if s.installed {
+        println!("left: {:?}", onedrive::remove(&mut WinRegistry, &WinShell, &var).unwrap());
+        assert!(!onedrive::status(&WinRegistry, &var).installed);
+    }
+    let r = restore::windows_update(&WinShell);
+    println!("update: {r:?}");
+    assert!(r.is_ok());
+    // As the signed-in person, through the desktop.
+    let file = std::env::temp_dir().join("astral-as-user.txt");
+    let _ = std::fs::remove_file(&file);
+    let script = astral_core::programs::as_user_script(&native::system_program("cmd").unwrap().display().to_string(), &format!("/c whoami /groups > \"{}\"", file.display()));
+    use astral_core::Shell;
+    let out = WinShell.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script]).unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    println!("as user: started {}, wrote {}, {}", out.ok, file.exists(), out.stderr.lines().next().unwrap_or(""));
+}
+
+/// 10 to 30 minutes, so only when asked for.
+#[cfg(windows)]
+#[test]
+fn windows_files_are_repaired() {
+    if std::env::var("ASTRAL_REPAIR").as_deref() != Ok("1") {
+        return println!("skipped, ASTRAL_REPAIR is not 1");
+    }
+    let r = astral_core::restore::windows_files();
+    println!("repair: {r:?}");
+    assert!(r.is_ok());
+}

@@ -1,0 +1,277 @@
+//! Commands for long jobs, installing programs, repairing Windows, its features, OneDrive and the frame rate.
+
+use crate::{busy, env_var, journal_path, new_reg, new_sh, now_secs};
+use astral_core::features::{self, Feature};
+use astral_core::fps::{self, Run};
+use astral_core::job::{self, Status};
+use astral_core::log::{self, Level};
+use astral_core::overlays::{self, Overlay};
+use astral_core::winget::{self, Newer, Package};
+use astral_core::onedrive;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use sysinfo::{ProcessesToUpdate, System};
+use tauri::Manager;
+
+#[cfg(not(windows))]
+const ONLY: &str = "Astral Windows Tool only works on Windows.";
+
+async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn job_status() -> Option<Status> {
+    job::status()
+}
+#[tauri::command]
+pub fn job_stop() {
+    job::stop();
+}
+
+// ---------- installing ----------
+
+#[tauri::command]
+pub async fn winget_list() -> Result<Vec<Package>, String> {
+    #[cfg(windows)]
+    return work(winget::list).await;
+    #[cfg(not(windows))]
+    Err(ONLY.into())
+}
+
+/// What `winget_updates` found last. Only these can be updated.
+static FOUND: Mutex<Vec<Newer>> = Mutex::new(Vec::new());
+
+#[tauri::command]
+pub async fn winget_updates() -> Result<Vec<Newer>, String> {
+    #[cfg(windows)]
+    return work(|| {
+        let list = winget::upgrades()?;
+        *FOUND.lock().map_err(busy)? = list.clone();
+        Ok(list)
+    })
+    .await;
+    #[cfg(not(windows))]
+    Err(ONLY.into())
+}
+
+#[tauri::command]
+pub fn winget_run(ids: Vec<String>, upgrade: bool) -> Result<(), String> {
+    let known: Vec<(String, String)> = if upgrade { FOUND.lock().map_err(busy)?.iter().map(|n| (n.id.clone(), n.name.clone())).collect() } else { winget::packages().iter().map(|p| (p.id.clone(), p.title.clone())).collect() };
+    let items: Vec<_> = known.into_iter().filter(|(id, _)| ids.contains(id) && winget::id_ok(id)).collect();
+    if items.is_empty() {
+        return Err("Nothing was chosen.".into());
+    }
+    job::begin(if upgrade { "Update programs" } else { "Install programs" }, true, move || {
+        #[cfg(windows)]
+        return winget::each(&items, upgrade);
+        #[cfg(not(windows))]
+        Err(format!("{ONLY} {}", items.len()))
+    })
+}
+
+// ---------- repair ----------
+
+#[tauri::command]
+pub fn windows_repair(what: String) -> Result<(), String> {
+    match what.as_str() {
+        "files" => job::begin("Repair Windows files", true, || {
+            #[cfg(windows)]
+            return astral_core::restore::windows_files();
+            #[cfg(not(windows))]
+            Err(ONLY.into())
+        }),
+        "update" => job::begin("Reset Windows Update", false, || {
+            #[cfg(windows)]
+            return astral_core::restore::windows_update(&new_sh());
+            #[cfg(not(windows))]
+            Err(ONLY.into())
+        }),
+        _ => Err("Unknown repair.".into()),
+    }
+}
+
+// ---------- features ----------
+
+fn features_file() -> PathBuf {
+    journal_path().with_file_name("features.json")
+}
+
+fn dism(args: &[&str]) -> Result<i32, String> {
+    #[cfg(windows)]
+    return job::run(&astral_core::native::system_program("dism").ok_or("dism was not found on this PC.")?, args).map(|r| r.0);
+    #[cfg(not(windows))]
+    Err(format!("{ONLY} {}", args.len()))
+}
+
+#[tauri::command]
+pub async fn features_list() -> Result<Vec<Feature>, String> {
+    work(|| features::list(&new_sh())).await
+}
+
+#[tauri::command]
+pub async fn feature_set(id: String, on: bool) -> Result<(), String> {
+    work(move || {
+        let now = features::list(&new_sh())?;
+        let f = now.iter().find(|f| f.id == id).cloned().ok_or("This Windows does not have that feature.")?;
+        job::begin(&format!("Turn {} {}", if on { "on" } else { "off" }, f.title), false, move || {
+            job::step(if on { "Windows may need to download it" } else { "Windows removes it" });
+            let restart = features::set(&features_file(), &now, &id, on, &mut dism)?;
+            Ok(format!("{} is {}.{}", f.title, if on { "on" } else { "off" }, if restart { " Restart the PC to finish." } else { "" }))
+        })
+    })
+    .await
+}
+
+/// Part of "Undo all changes".
+pub fn undo_features() -> Result<usize, String> {
+    let saved = features::load(&features_file());
+    if saved.is_empty() {
+        return Ok(0);
+    }
+    log::scope("Undo Windows features", || {
+        let now = features::list(&new_sh())?;
+        for (id, was) in &saved {
+            features::set(&features_file(), &now, id, *was, &mut dism)?;
+        }
+        Ok(saved.len())
+    })
+}
+
+// ---------- OneDrive ----------
+
+#[tauri::command]
+pub async fn onedrive_status() -> Result<onedrive::Status, String> {
+    work(|| Ok(onedrive::status(&new_reg(), &|n| env_var(n)))).await
+}
+
+#[tauri::command]
+pub fn onedrive_remove() -> Result<(), String> {
+    job::begin("Uninstall OneDrive", false, || {
+        #[cfg(windows)]
+        {
+            let left = onedrive::remove(&mut new_reg(), &new_sh(), &|n| env_var(n))?;
+            left.iter().for_each(|l| log::line(Level::Warn, format!("Still in use: {l}")));
+            return Ok(if left.is_empty() { "OneDrive is uninstalled. Your own files are still there.".into() } else { "OneDrive is uninstalled. Some of its files are in use until the PC restarts.".into() });
+        }
+        #[cfg(not(windows))]
+        Err(ONLY.into())
+    })
+}
+
+#[tauri::command]
+pub fn onedrive_back() -> Result<(), String> {
+    job::begin("Install OneDrive", true, || {
+        onedrive::allow_again(&mut new_reg());
+        #[cfg(windows)]
+        return winget::each(&[("Microsoft.OneDrive".into(), "OneDrive".into())], false);
+        #[cfg(not(windows))]
+        Err(ONLY.into())
+    })
+}
+
+// ---------- saved choices ----------
+
+/// Writes the file to the Downloads folder and gives its place.
+#[tauri::command]
+pub async fn save_choices(app: tauri::AppHandle, text: String) -> Result<String, String> {
+    if text.len() > 200_000 {
+        return Err("The file is too big.".into());
+    }
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    work(move || {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        // Never over an older one.
+        let path = (1..1000).map(|n| dir.join(if n == 1 { "Astral choices.json".to_string() } else { format!("Astral choices {n}.json") })).find(|p| !p.exists()).ok_or("There are too many saved files in Downloads.")?;
+        std::fs::write(&path, text).map_err(|e| format!("Could not save the file: {e}"))?;
+        log::line(Level::Info, format!("Saved your choices: {}", path.display()));
+        Ok(path.display().to_string())
+    })
+    .await
+}
+
+// ---------- frame rate ----------
+
+static MEASURING: AtomicBool = AtomicBool::new(false);
+static END: AtomicBool = AtomicBool::new(false);
+
+fn fps_file() -> PathBuf {
+    journal_path().with_file_name("fps.json")
+}
+
+fn processes() -> System {
+    let mut s = System::new();
+    s.refresh_processes(ProcessesToUpdate::All, true);
+    s
+}
+
+#[tauri::command]
+pub async fn fps_history() -> Result<Vec<Run>, String> {
+    Ok(fps::load(&fps_file()))
+}
+
+/// Waits, measures, and answers when it is ready.
+#[tauri::command]
+pub async fn fps_measure(wait: u32, seconds: u32) -> Result<Vec<Run>, String> {
+    if MEASURING.swap(true, Ordering::SeqCst) {
+        return Err("A measurement is already running.".into());
+    }
+    END.store(false, Ordering::SeqCst);
+    let r = work(move || log::scope("Measure the frame rate", || measure(wait.min(60), seconds.clamp(5, 600)))).await;
+    MEASURING.store(false, Ordering::SeqCst);
+    r
+}
+
+fn measure(wait: u32, seconds: u32) -> Result<Vec<Run>, String> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(wait as u64) {
+        if END.load(Ordering::SeqCst) {
+            return Err("Stopped before it began.".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // The game may be closed before the measurement ends, so its name is remembered from the start too.
+    let before = processes();
+    let start = Instant::now();
+    let go_on = move || start.elapsed() < Duration::from_secs(seconds as u64) && !END.load(Ordering::SeqCst);
+    #[cfg(windows)]
+    let frames = fps::measure(go_on)?;
+    #[cfg(not(windows))]
+    let frames = { if go_on() { return Err(ONLY.into()); } fps::Frames::new() };
+    let after = processes();
+    let name = |pid: u32| [&after, &before].iter().find_map(|s| s.process(sysinfo::Pid::from_u32(pid)).map(|p| p.name().to_string_lossy().into_owned()));
+    let (game, stats) = fps::pick(&frames, &name).ok_or("No game was seen. Start it, go back to it during the countdown, and play until the time is up. Games that use Vulkan or OpenGL may not show.")?;
+    log::line(Level::Info, format!("{game}: {:.1} FPS on average, 1% low {:.1}, 0.1% low {:.1}", stats.average, stats.low1, stats.low01));
+    fps::save(&fps_file(), Run { at: now_secs(), game, stats })
+}
+
+#[tauri::command]
+pub fn fps_stop() {
+    END.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn fps_clear() -> Result<(), String> {
+    match std::fs::remove_file(fps_file()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+#[derive(Serialize)]
+pub struct Overlays {
+    running: Vec<Overlay>,
+    vulkan: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn overlay_list() -> Result<Overlays, String> {
+    work(|| {
+        let names: Vec<String> = processes().processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect();
+        Ok(Overlays { running: overlays::running(&names), vulkan: overlays::vulkan_layers(&new_reg()) })
+    })
+    .await
+}

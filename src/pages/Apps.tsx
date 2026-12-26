@@ -1,38 +1,175 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
-import { api } from "../lib/api";
+import Tabs from "../components/Tabs";
+import { api, PACKAGES } from "../lib/api";
 import { formatBytes } from "../lib/format";
-import type { AppItem, EdgeStatus, Leftover, Program } from "../lib/types";
+import type { AppItem, EdgeStatus, Job, Leftover, Newer, OneDriveStatus, Program } from "../lib/types";
 
 interface Props {
   say: (n: { kind: "ok" | "error" | "info"; text: string }) => void;
   log: (text: string) => void;
 }
 
-type Tab = "windows" | "programs" | "edge";
+type Tab = "install" | "updates" | "programs" | "windows" | "edge" | "onedrive";
 
-const TABS: [Tab, string, string][] = [
-  ["windows", "Windows apps", "A short, checked list of preinstalled apps. Undo all does not bring apps back, but you can install them again from the Store."],
-  ["programs", "Programs", "Everything Windows lists as installed. Astral opens the program's own uninstaller and then looks for folders it left behind."],
-  ["edge", "Microsoft Edge", "Uninstalls the browser and deletes its files. The part other programs draw their windows with stays."],
-];
+const TABS: readonly (readonly [Tab, string])[] = [["install", "Install"], ["updates", "Updates"], ["programs", "Uninstall"], ["windows", "Windows apps"], ["edge", "Edge"], ["onedrive", "OneDrive"]];
+const SUB: Record<Tab, string> = {
+  install: "Pick programs and Astral installs them with winget, Microsoft's own installer. They come straight from their makers.",
+  updates: "Finds newer versions of the programs on this PC, through winget.",
+  programs: "Everything Windows lists as installed. Astral opens the program's own uninstaller and then looks for folders it left behind.",
+  windows: "A short, checked list of preinstalled apps. Undo all does not bring apps back, but you can install them again from the Store.",
+  edge: "Uninstalls the browser and deletes its files. The part other programs draw their windows with stays.",
+  onedrive: "Uninstalls OneDrive. Your own files are never touched.",
+};
 
-export default function Debloat(props: Props) {
-  const [tab, setTab] = useState<Tab>("windows");
+/** `job` is the long work going on, so the lists can be read again when it ends. */
+export default function Apps(props: Props & { job: Job | null }) {
+  const [tab, setTab] = useState<Tab>("install");
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
-      <PageHeader title="Remove apps" sub={TABS.find((t) => t[0] === tab)![2]}>
-        <div role="tablist" aria-label="Remove apps" className="flex w-fit rounded-xl border border-white/10 bg-panel p-1">
-          {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="rounded-lg px-5 py-2 text-sm font-medium whitespace-nowrap transition-colors" style={{ background: tab === id ? "rgba(185,156,248,.18)" : "transparent", color: tab === id ? "#efe6ff" : "var(--color-mute)" }}>
-              {label}
-            </button>
-          ))}
-        </div>
+      <PageHeader title="Apps" sub={SUB[tab]}>
+        <Tabs label="Apps" tabs={TABS} tab={tab} onTab={setTab} />
       </PageHeader>
-      {tab === "windows" ? <WindowsApps {...props} /> : tab === "programs" ? <Programs {...props} /> : <Edge {...props} />}
+      {tab === "install" ? <Install {...props} /> : tab === "updates" ? <Updates {...props} /> : tab === "programs" ? <Programs {...props} /> : tab === "windows" ? <WindowsApps {...props} /> : tab === "edge" ? <Edge {...props} /> : <OneDrive {...props} />}
     </div>
+  );
+}
+
+const box = "h-[1.125rem] w-[1.125rem] accent-[#b99cf8]";
+
+function Install({ say, job }: Props & { job: Job | null }) {
+  const [list, setList] = useState(PACKAGES);
+  const [known, setKnown] = useState(false);
+  const [sel, setSel] = useState<Record<string, boolean>>({});
+  const running = job?.running ?? false;
+
+  useEffect(() => {
+    if (running) return;
+    let gone = false;
+    api.wingetList().then((l) => { if (!gone) { setList(l); setKnown(true); setSel({}); } }).catch((e) => { if (!gone) say({ kind: "error", text: message(e) }); });
+    return () => { gone = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const picked = list.filter((p) => sel[p.id] && !p.installed);
+  const start = () => api.wingetRun(picked.map((p) => p.id), false).catch((e) => say({ kind: "error", text: message(e) }));
+  return (
+    <>
+      {[...new Set(list.map((p) => p.group))].map((g) => (
+        <section key={g} className="flex flex-col gap-3">
+          <h2 className="font-display text-[1.0625rem] font-semibold">{g}</h2>
+          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(15rem, 1fr))" }}>
+            {list.filter((p) => p.group === g).map((p) => (
+              <label key={p.id} className="card flex cursor-pointer items-center gap-3 !rounded-[1rem] px-4 py-3" style={{ opacity: p.installed ? 0.6 : 1 }}>
+                <input type="checkbox" className={box} disabled={p.installed} checked={p.installed || !!sel[p.id]} onChange={(e) => setSel((s) => ({ ...s, [p.id]: e.target.checked }))} />
+                <span className="min-w-0">
+                  <span className="block text-[0.9063rem] font-medium">{p.title}</span>
+                  <span className="block text-[0.7812rem] text-mute">{p.installed ? "Installed" : p.sub}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </section>
+      ))}
+      {!running && <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[1.125rem] border border-white/10 bg-[#120c1e] px-6 py-4">
+        <div className="max-w-md text-[0.8125rem] text-mute">{picked.length ? `${picked.length} chosen. By installing you accept each program's own terms.` : known ? "Pick the programs you want" : "Looking for what is already installed"}</div>
+        <button className="btn-primary px-6 py-3 text-sm" disabled={picked.length === 0} onClick={() => void start()}>Install {picked.length || ""}</button>
+      </div>}
+    </>
+  );
+}
+
+function Updates({ say, job }: Props & { job: Job | null }) {
+  const [list, setList] = useState<Newer[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const running = job?.running ?? false;
+  const was = useRef(running);
+
+  async function look() {
+    setBusy(true);
+    try {
+      setList(await api.wingetUpdates());
+    } catch (e) {
+      say({ kind: "error", text: message(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (was.current && !running && list) void look();
+    was.current = running;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+  const update = (ids: string[]) => api.wingetRun(ids, true).catch((e) => say({ kind: "error", text: message(e) }));
+
+  if (!list || busy) {
+    return (
+      <div className="card flex flex-col items-center gap-4 !rounded-[1.125rem] px-6 py-12 text-center">
+        <Icon name="download" size={30} color="var(--color-accent)" />
+        <div className="font-display text-lg font-semibold">{busy ? "Looking for newer versions" : "Are your programs up to date?"}</div>
+        <button className="btn-primary px-7 py-3 text-sm" disabled={busy} onClick={() => void look()}>{busy ? "Looking" : "Look for updates"}</button>
+      </div>
+    );
+  }
+  if (list.length === 0) return <div className="card !rounded-[1.125rem] px-6 py-8 text-sm text-mute">Every program that winget knows is up to date.</div>;
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-sm text-mute">{list.length} {list.length === 1 ? "program has" : "programs have"} a newer version. Close them first.</span>
+        <button className="btn-primary px-6 py-3 text-sm" disabled={running} onClick={() => void update(list.map((n) => n.id))}>Update all</button>
+      </div>
+      <div className="card divide-y divide-white/[.06] !rounded-[1.125rem] px-5">
+        {list.map((n) => (
+          <div key={n.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <span className="min-w-0 flex-1 basis-56">
+              <span className="block text-[0.9375rem] font-medium break-words">{n.name}</span>
+              <span className="block text-[0.7812rem] text-mute">{n.version} to {n.available}</span>
+            </span>
+            <button className="btn px-4 py-2 text-[0.8125rem] disabled:opacity-40" aria-label={`Update ${n.name}`} disabled={running} onClick={() => void update([n.id])}>Update</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function OneDrive({ say, job }: Props & { job: Job | null }) {
+  const [one, setOne] = useState<OneDriveStatus | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const running = job?.running ?? false;
+  useEffect(() => {
+    if (!running) api.oneDriveStatus().then(setOne).catch((e) => say({ kind: "error", text: message(e) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+  const run = (f: () => Promise<void>) => { setConfirm(false); void f().catch((e) => say({ kind: "error", text: message(e) })); };
+
+  if (!one) return <div className="card !rounded-[1.125rem] px-6 py-8 text-sm text-mute">Looking for OneDrive</div>;
+  return (
+    <section className="card flex flex-col gap-5 !rounded-[1.125rem] px-6 py-6">
+      <h2 className="font-display text-lg font-semibold">{one.installed ? "OneDrive is installed" : "OneDrive is not installed"}</h2>
+      {one.installed ? (
+        <>
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-mute">
+            <li>Deleted: the program, its shortcut, autostart and its place in File Explorer.</li>
+            <li>Kept: your own files{one.folder ? <> in <span className="break-all">{one.folder}</span></> : ""}, and everything on onedrive.com.</li>
+            <li>Files with a cloud icon are only online. Download them first, or get them from onedrive.com later.</li>
+          </ul>
+          {one.moved.length > 0 && <div role="alert" className="rounded-xl border border-[#ffc27a]/40 px-4 py-3 text-sm leading-relaxed text-[#ffc27a]">Your {new Intl.ListFormat("en").format(one.moved)} {one.moved.length === 1 ? "folder is" : "folders are"} inside OneDrive. They keep working from there, but are not backed up any more. To move them out first, turn off backup in OneDrive's settings.</div>}
+          {confirm ? (
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <span className="text-[0.8125rem] text-mute">Uninstall OneDrive? Your files stop syncing.</span>
+              <button className="btn px-5 py-3 text-sm" onClick={() => setConfirm(false)}>Cancel</button>
+              <button className="btn-primary px-6 py-3 text-sm" disabled={running} onClick={() => run(api.oneDriveRemove)}>Yes, uninstall</button>
+            </div>
+          ) : (
+            <button className="btn-primary self-end px-6 py-3 text-sm" disabled={running} onClick={() => setConfirm(true)}>Uninstall OneDrive</button>
+          )}
+        </>
+      ) : (
+        <button className="btn self-start px-5 py-3 text-sm" disabled={running} onClick={() => run(api.oneDriveBack)}>Install OneDrive again</button>
+      )}
+    </section>
   );
 }
 

@@ -19,6 +19,9 @@ struct PlanDef {
     id: String,
     title: String,
     name: String,
+    /// Other names the same plan has on PCs where it was imported from a file.
+    #[serde(default)]
+    aka: Vec<String>,
     settings: Vec<(String, String, u32)>,
 }
 
@@ -861,9 +864,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if active == ULTIMATE_TEMPLATE {
             return "ultimate".into();
         }
-        // Imported from a file, the plan has its maker's name.
+        // Imported from a file, the plan can have another name.
         let name = self.sh.run("powercfg", &["/getactivescheme"]).map(|o| o.stdout.to_lowercase()).unwrap_or_default();
-        power_plans().iter().find(|p| name.contains(&p.id)).map(|p| p.id.clone()).unwrap_or_else(|| OWN_PLAN.into())
+        power_plans().iter().find(|p| name.contains(&p.name.to_lowercase()) || p.aka.iter().any(|a| name.contains(a))).map(|p| p.id.clone()).unwrap_or_else(|| OWN_PLAN.into())
     }
 
     fn apply_power(&mut self) -> Result<(), String> {
@@ -1331,14 +1334,14 @@ mod tests {
         let on = |r: &Rig| info(r, "ultimate-power-plan").selected.unwrap();
         assert_eq!(on(&r), "own");
         *r.active.borrow_mut() = "99999999-2222-3333-4444-555555555555".into();
-        r.eng.set_choice("ultimate-power-plan", "khorvie").unwrap();
-        assert_eq!(on(&r), "khorvie");
+        r.eng.set_choice("ultimate-power-plan", "astral").unwrap();
+        assert_eq!(on(&r), "astral");
         assert!(info(&r, "ultimate-power-plan").applied);
         // Game Mode does not replace it.
         r.eng.game_mode_start().unwrap();
-        assert_eq!(on(&r), "khorvie");
+        assert_eq!(on(&r), "astral");
         r.eng.game_mode_stop().unwrap();
-        assert_eq!(on(&r), "khorvie");
+        assert_eq!(on(&r), "astral");
         r.eng.set_choice("ultimate-power-plan", "ultimate").unwrap();
         assert_eq!(on(&r), "ultimate");
         assert_eq!(r.schemes.borrow().len(), 1, "the plan that is not used any more must be gone");
@@ -1346,7 +1349,7 @@ mod tests {
         assert_eq!(*r.active.borrow(), "99999999-2222-3333-4444-555555555555");
         assert!(r.schemes.borrow().is_empty());
         assert!(r.eng.set_choice("ultimate-power-plan", "nonsense").is_err());
-        r.eng.set_choice("ultimate-power-plan", "khorvie").unwrap();
+        r.eng.set_choice("ultimate-power-plan", "astral").unwrap();
         r.eng.revert_all().unwrap();
         assert_eq!(on(&r), "own");
     }

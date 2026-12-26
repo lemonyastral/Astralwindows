@@ -56,7 +56,7 @@ export default function Nvidia({ say, log }: Props) {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 flex-1 basis-64">
               <h2 className="font-display text-[1.0625rem] font-semibold">{i.title}{i.on && <span className="ml-3 text-[0.8125rem] font-medium text-[#8fe3b4]">On</span>}</h2>
-              <p className="mt-0.5 text-[0.8125rem] text-mute">{i.id.startsWith("file:") ? "From your file" : `Values made by ${i.by}`}, {i.settings.length} settings</p>
+              <p className="mt-0.5 text-[0.8125rem] text-mute">{i.id.startsWith("file:") ? "From your file" : "Counter-Strike 2"}, {i.settings.length} settings</p>
             </div>
             <div className="flex gap-2">
               <button className="btn px-4 py-2.5 text-[0.8125rem]" aria-expanded={open === i.id} onClick={() => setOpen(open === i.id ? null : i.id)}>{open === i.id ? "Hide settings" : "Show settings"}</button>
@@ -65,7 +65,7 @@ export default function Nvidia({ say, log }: Props) {
                 : <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" disabled={blocked} onClick={() => run(async () => `${i.title} is on. Restart the game.${skipped(await api.nvidiaSet(i.id, true))}`)}>Apply</button>}
             </div>
           </div>
-          {i.id === "cs2-fpsheaven" && <p className="mt-3 text-[0.8125rem] text-[#ffc27a]">Turns G-SYNC and V-Sync off in Counter-Strike 2, for the lowest delay. Skip it if you play with G-SYNC.</p>}
+          {i.id === "cs2-astral" && <p className="mt-3 text-[0.8125rem] text-[#ffc27a]">Turns G-SYNC and V-Sync off in Counter-Strike 2, for the lowest delay. Skip it if you play with G-SYNC.</p>}
           {open === i.id && (
             <dl className="mt-4 grid gap-x-8 border-t border-white/[.06] pt-3 text-[0.8125rem] lg:grid-cols-2">
               {i.settings.map((s) => (

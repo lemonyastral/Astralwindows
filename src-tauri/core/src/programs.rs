@@ -109,6 +109,22 @@ fn number<R: Registry>(r: &R, h: Hive, key: &str, name: &str) -> u32 {
 
 /// Every program Windows lists, by name.
 pub fn scan<R: Registry>(r: &R, var: &dyn Fn(&str) -> Option<String>) -> Result<Vec<Program>, String> {
+    // OneDrive has its own place in Astral, so it is not shown twice.
+    Ok(everything(r, var)?.into_iter().filter(|p| !p.is_onedrive()).collect())
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn onedrive<R: Registry>(r: &R, var: &dyn Fn(&str) -> Option<String>) -> Option<Program> {
+    everything(r, var).ok()?.into_iter().find(Program::is_onedrive)
+}
+
+impl Program {
+    fn is_onedrive(&self) -> bool {
+        self.name.eq_ignore_ascii_case("Microsoft OneDrive")
+    }
+}
+
+fn everything<R: Registry>(r: &R, var: &dyn Fn(&str) -> Option<String>) -> Result<Vec<Program>, String> {
     let mut out: Vec<Program> = Vec::new();
     let places = [("m", Hive::Hklm, format!("SOFTWARE\\{UNINSTALL}")), ("w", Hive::Hklm, format!("SOFTWARE\\WOW6432Node\\{UNINSTALL}")), ("u", Hive::Hkcu, format!("Software\\{UNINSTALL}"))];
     for (tag, h, root) in places {

@@ -5,7 +5,7 @@ cat = json.load(open(here.parent / "src-tauri/core/catalogue/tweaks.json", encod
 val = lambda v: "not set" if v is None else str(next(iter(v.values())))
 def lines(t):
     k = t["kind"]
-    if k == "power": return ["powercfg: Ultimate Performance", "powercfg: Khorvie, 55 values"]
+    if k == "power": return ["powercfg: Ultimate Performance", "powercfg: Astral Power Plan, 55 values"]
     if k == "service": return [f"service {s['name']}: {s['default']} -> {s['start']}" for s in t["services"]]
     if k == "tasks": return [f"task {x.rsplit(chr(92), 1)[1]}: off" for x in t["tasks"]]
     if k == "command": return [" ".join([c["program"], *c["args"]]) for c in t["on"]]

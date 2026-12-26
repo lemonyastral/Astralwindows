@@ -242,3 +242,57 @@ export interface NvidiaPage {
   problem: string | null;
   items: { id: string; title: string; by: string; on: boolean; settings: { name: string; value: string }[] }[];
 }
+
+/** A long piece of work in the background. */
+export interface Job {
+  id: number;
+  title: string;
+  step: string;
+  percent: number | null;
+  running: boolean;
+  can_stop: boolean;
+  done: string | null;
+  error: string | null;
+}
+
+export interface Package {
+  id: string;
+  title: string;
+  sub: string;
+  group: string;
+  installed: boolean;
+}
+
+export interface Newer {
+  id: string;
+  name: string;
+  version: string;
+  available: string;
+}
+
+export interface Feature {
+  id: string;
+  title: string;
+  sub: string;
+  on: boolean;
+  pending: boolean;
+  only_off: boolean;
+}
+
+export interface OneDriveStatus {
+  installed: boolean;
+  folder: string | null;
+  /** Desktop, Documents or Pictures that live in the OneDrive folder. */
+  moved: string[];
+}
+
+export interface FpsRun {
+  at: number;
+  game: string;
+  stats: { frames: number; seconds: number; average: number; low1: number; low01: number; worst_ms: number; curve: number[] };
+}
+
+export interface Overlays {
+  running: { title: string; how: string }[];
+  vulkan: string[];
+}

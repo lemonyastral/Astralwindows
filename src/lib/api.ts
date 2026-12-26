@@ -1,7 +1,8 @@
-import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program } from "./types";
+import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package } from "./types";
 import { version } from "../../package.json";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 import nvidiaProfiles from "../../src-tauri/core/catalogue/nvidia_profiles.json";
+import programList from "../../src-tauri/core/catalogue/programs.json";
 import powerPlans from "../../src-tauri/core/catalogue/power_plans.json";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
@@ -92,7 +93,7 @@ const demoApps: AppItem[] = [
   { id: "clipchamp", title: "Clipchamp", sub: "Video editor", group: "Microsoft apps", bytes: 210_000_000 },
   { id: "news", title: "Microsoft News", sub: "News feed", group: "Microsoft apps", bytes: 64_000_000 },
   { id: "solitaire", title: "Solitaire Collection", sub: "Card games with ads", group: "Microsoft apps", bytes: 180_000_000 },
-  { id: "xbox-overlay", title: "Xbox Game Bar overlay", sub: "In-game overlay", group: "Gaming", bytes: 9_000_000 },
+  { id: "xbox-gaming-overlay", title: "Xbox Game Bar", sub: "Capture, overlay and voice over games", group: "Gaming", bytes: 9_000_000 },
   { id: "tiktok", title: "TikTok", sub: "Preinstalled by some PC makers", group: "Preinstalled by PC makers", bytes: 90_000_000 },
 ];
 let demoBench: BenchResult[] = [];
@@ -104,6 +105,32 @@ let demoPrograms: Program[] = [
   { id: "m:obs", name: "OBS Studio", publisher: "OBS Project", version: "31.0", bytes: 412_000_000, locked: null },
 ];
 let demoGone = "";
+export const PACKAGES: Package[] = programList.map((p) => ({ ...p, installed: false }));
+let demoJob: Job | null = null;
+// Opening the preview with ?fps shows how results look. The numbers are an example of the layout, not a measurement.
+let demoFps: FpsRun[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("fps")
+  ? [1, 2].map((n) => ({ at: 1_782_000_000 - n * 900, game: "example.exe", stats: { frames: 6000, seconds: 60, average: 100, low1: 60, low01: 40, worst_ms: 25, curve: Array.from({ length: 60 }, (_, i) => 100 + 8 * Math.sin(i / 3)) } }))
+  : [];
+let demoOneDrive = true;
+let demoFeatures: Feature[] = [
+  { id: "NetFx3", title: ".NET Framework 3.5", sub: "Some older games and programs need it", on: false, pending: false, only_off: false },
+  { id: "Containers-DisposableClientVM", title: "Windows Sandbox", sub: "Opens files you do not trust in a throwaway Windows", on: false, pending: false, only_off: false },
+  { id: "Microsoft-Hyper-V-All", title: "Hyper-V", sub: "Runs virtual computers", on: false, pending: false, only_off: false },
+  { id: "Printing-PrintToPDFServices-Features", title: "Microsoft Print to PDF", sub: "Saves any document as a PDF from the print window", on: true, pending: false, only_off: false },
+  { id: "SMB1Protocol", title: "SMB 1 file sharing", sub: "Old and unsafe. Only very old network drives need it, so it can only be turned off here", on: true, pending: false, only_off: true },
+];
+const demoRun = (title: string, step: string, done: string, then?: () => void) => {
+  const id = (demoJob?.id ?? 0) + 1;
+  demoJob = { id, title, step, percent: 0, running: true, can_stop: true, done: null, error: null };
+  const timer = setInterval(() => {
+    if (!demoJob?.running) return clearInterval(timer);
+    demoJob = { ...demoJob, percent: Math.min(100, (demoJob.percent ?? 0) + 12) };
+    if (demoJob.percent! >= 100) {
+      then?.();
+      demoJob = { ...demoJob, running: false, percent: null, done };
+    }
+  }, 400);
+};
 let demoEdge = true;
 let demoNvidia = false;
 let demoTick = 0;
@@ -269,6 +296,77 @@ export const api = {
     await wait(900);
     demoAppsLeft = demoAppsLeft.filter((a) => !ids.includes(a.id));
     return { removed: ids, failed: [] };
+  },
+  async jobStatus(): Promise<Job | null> {
+    if (inTauri) return call("job_status");
+    return demoJob;
+  },
+  async jobStop(): Promise<void> {
+    if (inTauri) return call("job_stop");
+    if (demoJob) demoJob = { ...demoJob, running: false, error: "Stopped." };
+  },
+  async wingetList(): Promise<Package[]> {
+    if (inTauri) return call("winget_list");
+    await wait(700);
+    return PACKAGES.map((p) => ({ ...p, installed: ["Valve.Steam", "Discord.Discord"].includes(p.id) }));
+  },
+  async wingetUpdates(): Promise<Newer[]> {
+    if (inTauri) return call("winget_updates");
+    await wait(900);
+    return [{ id: "7zip.7zip", name: "7-Zip 24.08 (x64)", version: "24.08", available: "26.06" }, { id: "VideoLAN.VLC", name: "VLC media player", version: "3.0.20", available: "3.0.23" }];
+  },
+  async wingetRun(ids: string[], upgrade: boolean): Promise<void> {
+    if (inTauri) return call("winget_run", { ids, upgrade });
+    demoRun(upgrade ? "Update programs" : "Install programs", "Example program (1 of 1)", `${ids.length} ${ids.length === 1 ? "program" : "programs"} ${upgrade ? "updated" : "installed"}.`);
+  },
+  async windowsRepair(what: "files" | "update"): Promise<void> {
+    if (inTauri) return call("windows_repair", { what });
+    demoRun(what === "files" ? "Repair Windows files" : "Reset Windows Update", "Checking every Windows file (2 of 2)", "No damaged Windows files were found.");
+  },
+  async featuresList(): Promise<Feature[]> {
+    if (inTauri) return call("features_list");
+    await wait(500);
+    return demoFeatures.map((f) => ({ ...f }));
+  },
+  async featureSet(id: string, on: boolean): Promise<void> {
+    if (inTauri) return call("feature_set", { id, on });
+    demoRun(`Turn ${on ? "on" : "off"} ${demoFeatures.find((f) => f.id === id)?.title}`, "Windows may need to download it", "Ready. Restart the PC to finish.", () => (demoFeatures = demoFeatures.map((f) => (f.id === id ? { ...f, on, pending: true } : f))));
+  },
+  async oneDriveStatus(): Promise<OneDriveStatus> {
+    if (inTauri) return call("onedrive_status");
+    return { installed: demoOneDrive, folder: "C:\\Users\\you\\OneDrive", moved: demoOneDrive ? ["Desktop", "Documents"] : [] };
+  },
+  async oneDriveRemove(): Promise<void> {
+    if (inTauri) return call("onedrive_remove");
+    demoRun("Uninstall OneDrive", "", "OneDrive is uninstalled. Your own files are still there.", () => (demoOneDrive = false));
+  },
+  async oneDriveBack(): Promise<void> {
+    if (inTauri) return call("onedrive_back");
+    demoRun("Install OneDrive", "OneDrive (1 of 1)", "1 program installed.", () => (demoOneDrive = true));
+  },
+  /** Gives where the file was saved. */
+  async saveChoices(text: string): Promise<string> {
+    if (inTauri) return call("save_choices", { text });
+    return "Downloads\\Astral choices.json";
+  },
+  async fpsHistory(): Promise<FpsRun[]> {
+    if (inTauri) return call("fps_history");
+    return demoFps;
+  },
+  async fpsMeasure(waitFor: number, seconds: number): Promise<FpsRun[]> {
+    if (inTauri) return call("fps_measure", { wait: waitFor, seconds });
+    throw new Error("The preview cannot measure a game.");
+  },
+  async fpsStop(): Promise<void> {
+    if (inTauri) return call("fps_stop");
+  },
+  async fpsClear(): Promise<void> {
+    if (inTauri) return call("fps_clear");
+    demoFps = [];
+  },
+  async overlayList(): Promise<Overlays> {
+    if (inTauri) return call("overlay_list");
+    return { running: [{ title: "Discord", how: "Discord: User Settings, Game Overlay" }, { title: "Steam", how: "Steam: Settings, In Game, Steam Overlay" }], vulkan: ["SteamOverlayVulkanLayer64"] };
   },
   async listPrograms(): Promise<Program[]> {
     if (inTauri) return call("list_programs");

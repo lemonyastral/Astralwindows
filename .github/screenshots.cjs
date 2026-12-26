@@ -5,7 +5,7 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 
 const [exe, out] = process.argv.slice(2);
-const PAGES = ["Home", "Tweaks", "NVIDIA", "Cleaner", "Benchmark", "Remove apps", "Startup apps", "Network", "Settings"];
+const PAGES = ["Home", "Tweaks", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Startup apps", "Windows", "Network", "Settings"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -69,12 +69,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await run("Scan", /Scanning/, `${file}-registry`);
       }
       if (name === "Benchmark") await run("Run benchmark", /Measuring/, `${file}-result`);
-      if (name === "Remove apps") {
+      if (name === "Benchmark") {
+        await page.getByRole("tab", { name: "In games" }).click();
+        await sleep(3000);
+        await shot(`${file}-games`);
+      }
+      if (name === "Windows") {
+        await page.getByRole("tab", { name: "Features" }).click();
+        await sleep(20000);
+        await shot(`${file}-features`);
+      }
+      if (name === "Apps") {
+        await sleep(15000);
+        await shot(`${file}-install`);
+        await page.getByRole("tab", { name: "OneDrive" }).click();
+        await sleep(2000);
+        await shot(`${file}-onedrive`);
+        await page.getByRole("tab", { name: "Windows apps" }).click();
         await run("Scan apps", /Scanning/, `${file}-scanned`);
-        await page.getByRole("tab", { name: "Programs" }).click();
+        await page.getByRole("tab", { name: "Uninstall" }).click();
         await sleep(2000);
         await shot(`${file}-programs`);
-        await page.getByRole("tab", { name: "Microsoft Edge" }).click();
+        await page.getByRole("tab", { name: "Edge", exact: true }).click();
         await sleep(3000);
         await shot(`${file}-edge`);
       }
@@ -82,12 +98,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Home" }).click();
     await page.keyboard.press("Control+k");
     await sleep(1000);
-    await shot("10-Search");
+    await shot("11-Search");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+j");
     await page.getByRole("log").waitFor({ timeout: 5000 });
     await sleep(1500);
-    await shot("11-Console");
+    await shot("12-Console");
     fs.writeFileSync(path.join(out, "errors.txt"), errors.join("\n") || "none\n");
   } finally {
     app.kill();

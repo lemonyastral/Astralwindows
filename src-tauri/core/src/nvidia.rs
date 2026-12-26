@@ -735,12 +735,12 @@ mod tests {
         // The driver knows the game under another name.
         d.now.insert("CS 2 (driver)".into(), HashMap::from([(ids[0], mine.clone()), (ids[1], theirs)]));
         d.apps.insert("cs2.exe".into(), "CS 2 (driver)".into());
-        assert_eq!(apply(&mut d, &path, "cs2-fpsheaven").unwrap(), 0);
+        assert_eq!(apply(&mut d, &path, "cs2-astral").unwrap(), 0);
         assert!(list(&path).unwrap()[0].on);
         assert_eq!(d.now["CS 2 (driver)"].len(), ids.len());
         // Again: must not mistake Astral's values for the user's.
-        apply(&mut d, &path, "cs2-fpsheaven").unwrap();
-        turn_off(&mut d, &path, "cs2-fpsheaven").unwrap();
+        apply(&mut d, &path, "cs2-astral").unwrap();
+        turn_off(&mut d, &path, "cs2-astral").unwrap();
         assert_eq!(d.now["CS 2 (driver)"], HashMap::from([(ids[0], mine)]));
         assert!(!list(&path).unwrap()[0].on && !anything_on(&path));
     }
@@ -761,9 +761,9 @@ mod tests {
     #[test]
     fn nothing_is_remembered_when_the_driver_says_no() {
         let (path, mut d) = (file("no"), Fake { fail_save: true, ..Default::default() });
-        assert!(apply(&mut d, &path, "cs2-fpsheaven").is_err());
+        assert!(apply(&mut d, &path, "cs2-astral").is_err());
         assert!(!anything_on(&path));
         assert!(apply(&mut d, &path, "nonsense").is_err());
-        assert!(turn_off(&mut d, &path, "cs2-fpsheaven").is_err());
+        assert!(turn_off(&mut d, &path, "cs2-astral").is_err());
     }
 }

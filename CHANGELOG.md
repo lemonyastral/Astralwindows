@@ -6,10 +6,15 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 First public beta.
 
-- 83 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
+- 86 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
 - Shows what was already on before Astral came, and finds harmful settings that other tools left behind.
-- Choose the power plan: your own, Ultimate Performance or Khorvie's values.
-- NVIDIA profile for Counter-Strike 2 with FPSHEAVEN's values, and your own .nip files. The old driver settings come back with one click.
+- Choose the power plan: your own, Ultimate Performance or Astral Power Plan.
+- Astral.nip, an NVIDIA profile for Counter-Strike 2, and your own .nip files. The old driver settings come back with one click.
+- FPS meter for games: average, 1% low and 0.1% low, before and after. Also lists programs that can draw over games.
+- Install and update programs with winget, Microsoft's own installer.
+- Repair Windows files, reset Windows Update, and turn Windows features on and off.
+- Uninstall OneDrive. Your own files stay.
+- Save your choices to a file and load them on another PC.
 - Uninstall programs and clear the folders they leave behind.
 - Uninstall Microsoft Edge and its files. WebView2 stays, because other programs need it.
 - Game Mode, cleaner, remove apps, startup apps, network tools and a benchmark for before and after.

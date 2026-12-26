@@ -145,3 +145,8 @@ button:disabled { animation: none; }
 .update-glow::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%); transform: translateX(-110%); animation: updateGlow 5s ease-in-out infinite; pointer-events: none; }
 @keyframes updateGlow { 0%, 60% { transform: translateX(-110%) } 85%, 100% { transform: translateX(110%) } }
 [data-motion="reduced"] .update-glow::after { animation: none; }
+
+/* A bar for work without a known length. */
+.job-wait { animation: jobWait 1.6s ease-in-out infinite alternate; }
+@keyframes jobWait { from { transform: translateX(0) } to { transform: translateX(200%) } }
+[data-motion="reduced"] .job-wait { animation: none; width: 100%; opacity: .5; }

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apps;
+mod system;
 
 use astral_core::bench::{self, BenchResult, Plan};
 use astral_core::debloat::{self, AppItem, Apps, RemoveReport};
@@ -219,6 +220,8 @@ async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let mut undone = with_engine(&state, |e| log::scope("Undo everything", || e.revert_all()))?;
     let n = tauri::async_runtime::spawn_blocking(apps::undo_nvidia).await.map_err(|e| e.to_string())??;
     undone.extend((0..n).map(|i| format!("nvidia-{i}")));
+    let n = tauri::async_runtime::spawn_blocking(system::undo_features).await.map_err(|e| e.to_string())??;
+    undone.extend((0..n).map(|i| format!("feature-{i}")));
     Ok(undone)
 }
 
@@ -598,6 +601,23 @@ fn main() {
             scan_apps,
             remove_apps,
             app_store_url,
+            system::job_status,
+            system::job_stop,
+            system::winget_list,
+            system::winget_updates,
+            system::winget_run,
+            system::windows_repair,
+            system::features_list,
+            system::feature_set,
+            system::onedrive_status,
+            system::onedrive_remove,
+            system::onedrive_back,
+            system::save_choices,
+            system::fps_history,
+            system::fps_measure,
+            system::fps_stop,
+            system::fps_clear,
+            system::overlay_list,
             apps::list_programs,
             apps::uninstall_program,
             apps::program_installed,

@@ -1,6 +1,6 @@
 {
   "plans": [
-    { "id": "khorvie", "title": "Khorvie", "name": "Khorvie (Astral)", "settings": [
+    { "id": "astral", "title": "Astral Power Plan", "name": "Astral Power Plan", "aka": ["khorvie"], "settings": [
       ["0012ee47-9041-4b5d-9b77-535fba8b1442", "6738e2c4-e8a5-4a42-b16a-e040e769756e", 0],
       ["0012ee47-9041-4b5d-9b77-535fba8b1442", "fc7372b6-ab2d-43ee-8797-15e9841f2cca", 0],
       ["0d7dbae2-4294-402a-ba8e-26777e8488cd", "309dce9b-bef4-4119-9921-a851fb12f0f4", 0],

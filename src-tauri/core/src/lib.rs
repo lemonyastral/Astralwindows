@@ -7,14 +7,20 @@ pub mod bench;
 pub mod debloat;
 pub mod edge;
 pub mod engine;
+pub mod features;
+pub mod fps;
+pub mod job;
 pub mod journal;
 pub mod junk;
 pub mod log;
 pub mod network;
 pub mod nvidia;
+pub mod onedrive;
+pub mod overlays;
 pub mod programs;
 pub mod regclean;
 pub mod repair;
+pub mod restore;
 pub mod startup;
 #[cfg(test)]
 pub(crate) mod testutil;
@@ -22,6 +28,7 @@ pub mod sensors;
 pub mod tweaks;
 pub mod types;
 pub mod update;
+pub mod winget;
 
 #[cfg(windows)]
 pub mod native;
