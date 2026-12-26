@@ -349,6 +349,20 @@
       ]
     },
     {
+      "id": "ai-service",
+      "title": "Stop Windows AI from holding memory",
+      "sub": "Copilot+ PCs load AI models into memory at start",
+      "category": "Performance",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Recall, Click to Do and other built-in AI features stop working until you turn this back on.",
+      "tags": ["ai", "npu", "ram", "copilot+", "workloadssessionhost"],
+      "services": [
+        { "name": "WSAIFabricSvc", "start": "disabled", "default": "automatic" }
+      ]
+    },
+    {
       "id": "hibernation",
       "title": "Turn off hibernation",
       "sub": "Frees disk space equal to part of your RAM",
@@ -650,6 +664,35 @@
         { "hive": "HKCU", "key": "Control Panel\\Accessibility\\StickyKeys", "name": "Flags", "value": { "sz": "506" }, "default": { "sz": "510" } },
         { "hive": "HKCU", "key": "Control Panel\\Accessibility\\ToggleKeys", "name": "Flags", "value": { "sz": "58" }, "default": { "sz": "62" } },
         { "hive": "HKCU", "key": "Control Panel\\Accessibility\\Keyboard Response", "name": "Flags", "value": { "sz": "122" }, "default": { "sz": "126" } }
+      ]
+    },
+    {
+      "id": "layout-shortcuts",
+      "title": "Stop Alt+Shift from switching keyboard language",
+      "sub": "Your keys do not change in the middle of a game. Windows+Space still works",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Only matters if you have more than one keyboard language.",
+      "tags": ["ctrl+shift", "layout", "input", "shortcut"],
+      "ops": [
+        { "hive": "HKCU", "key": "Keyboard Layout\\Toggle", "name": "Hotkey", "value": { "sz": "3" } },
+        { "hive": "HKCU", "key": "Keyboard Layout\\Toggle", "name": "Language Hotkey", "value": { "sz": "3" } },
+        { "hive": "HKCU", "key": "Keyboard Layout\\Toggle", "name": "Layout Hotkey", "value": { "sz": "3" } }
+      ]
+    },
+    {
+      "id": "dynamic-lighting",
+      "title": "Let your RGB program control the lights",
+      "sub": "Windows stops taking over the lights on keyboards and mice",
+      "category": "Gaming",
+      "kind": "registry",
+      "note": "Leave this off if Windows Settings is what controls your lights.",
+      "advanced": true,
+      "tags": ["rgb", "dynamic lighting", "icue", "synapse", "aura"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Lighting", "name": "AmbientLightingEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
       ]
     },
     {

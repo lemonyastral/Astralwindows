@@ -160,7 +160,7 @@ Screenshots for design checks: Playwright is preinstalled; serve with `vite prev
 
 ## 13. Current state (2026-12-25)
 
-- Catalogue: 81 tweaks (branch `feat/import-pack`, built on `feat/new-design`; 80 usable, `game-priority` is still planned). WinUtil (MIT) and AtlasOS (GPL-3) were read for settings only; no code or text was copied, and AtlasOS must never be copied from. `network-latency` was removed (Nagle is TCP only). `memory-integrity` is advanced: FACEIT and Vanguard on demand can require it.
+- Catalogue: 84 tweaks (83 usable, `game-priority` is still planned). WinUtil (MIT) and AtlasOS (GPL-3) were read for settings only; no code or text was copied, and AtlasOS must never be copied from. `network-latency` was removed (Nagle is TCP only). `memory-integrity` is advanced: FACEIT and Vanguard on demand can require it.
 - The guard also refuses harmful settings (`HARMFUL_TARGETS`, `HARMFUL_ARGS`), with a reason for each. Never remove an entry to make an import pass.
 - Design (branch `feat/new-design`): one WebGL canvas behind every page (`lib/core3d.ts`, three.js, own shaders). Pages only talk to the `core` object: `Stage.tsx` tells it where the logo belongs, `Space.tsx` feeds it load, temperature, Game Mode and the start/stop/undo sequence, Cleaner sets `suck`, Benchmark sets `fill`. Without WebGL the flat logo is shown.
 - The scene stops drawing while Game Mode is on and another window is in front, lowers its resolution on slow graphics cards, and falls back to a still picture (retried after 15 s, then more rarely). It is also still while a benchmark measures (`core.measuring`).
@@ -212,3 +212,10 @@ Open items:
 - New checks on Home: memory below the speed in its part number (G.Skill, Corsair, Kingston, Crucial), and Resizable BAR on GeForce RTX 30 and newer through `nvidia-smi`. AMD and Intel cards are not checked. Preview: `?checks`.
 - Memory Integrity: Windows Update turns it on by itself since October 2026, but leaves an explicit `Enabled=0` alone, which is what the tweak writes.
 - Checked and still not added: global timer resolution, network registry values, telemetry as an FPS gain. No independent tests show a gain.
+
+### Sources compared by machine (2026-12-26)
+Every registry value in ReviOS (CC BY-SA 4.0, read only, never copy from), AtlasOS, WinUtil and the user's pack was compared with the catalogue. Wintoys, CCleaner and PowerToys have no readable list, so their features were read about.
+- Added: `ai-service` (WSAIFabricSvc, Copilot+ PCs only), `layout-shortcuts`, `dynamic-lighting`, and 15 apps in `apps.json`.
+- Left out on purpose: anything on updates, SmartScreen, Defender, firewall rules or BitLocker; the pack's GPU class values (made up or for one card); forced closing of hung programs (loses work); compatibility engine off; `Debugger=taskkill` on Windows files; crash dumps off; OOBE and branding values (only for a new installation).
+- Reserved storage (DISM, about 7 GB) and the indexer's `RespectPowerModes` were considered. The first needs its own state check and room for updates, the second is no longer in Windows' Settings and Game Mode already pauses indexing.
+- PowerToys has tools (windows, keys, colours), no speed settings.

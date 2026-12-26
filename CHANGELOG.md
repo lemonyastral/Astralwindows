@@ -6,7 +6,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 First public beta.
 
-- 80 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
+- 83 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
 - Shows what was already on before Astral came, and finds harmful settings that other tools left behind.
 - Game Mode, cleaner, remove apps, startup apps, network tools and a benchmark for before and after.
 - Checks for things that cost frames: a slow screen setting, memory below its rated speed, Resizable BAR, and a power plan that does not suit the processor.
