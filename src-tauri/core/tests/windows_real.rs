@@ -771,6 +771,7 @@ fn windows_update_and_onedrive_for_real() {
     }
     let var = |n: &str| std::env::var(n).ok();
     println!("vulkan layers: {:?}", overlays::vulkan_layers(&WinRegistry));
+    println!("install onedrive: {:?}", astral_core::winget::each(&[("Microsoft.OneDrive".into(), "OneDrive".into())], false));
     let s = onedrive::status(&WinRegistry, &var);
     println!("onedrive: {s:?}");
     if s.installed {

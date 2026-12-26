@@ -53,7 +53,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await shot(file);
     };
     for (const [i, name] of PAGES.entries()) {
-      await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name }).click();
+      await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true }).click();
       await sleep(6000);
       const file = `${i + 1}-${name.replaceAll(" ", "-")}`;
       await shot(file);
