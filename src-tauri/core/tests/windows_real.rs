@@ -850,6 +850,8 @@ fn giving_way_gives_the_game_more_processor() {
         });
         sum.into_inner() as f64
     };
+    // CI starts this test below normal priority. A game runs at normal.
+    native::give_way(std::process::id(), false);
     let alone = work();
     let shell = native::system_program("powershell").unwrap();
     let mut others: Vec<_> = (0..cores).map(|_| std::process::Command::new(&shell).args(["-NoProfile", "-Command", "while($true){}"]).creation_flags(0x0800_0020).spawn().unwrap()).collect();
