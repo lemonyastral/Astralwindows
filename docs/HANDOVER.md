@@ -233,3 +233,12 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
 - Small settings missing: details on the blue screen, verbose status at startup, Num Lock at startup, seconds in the clock, long paths, Remote Assistance off, no shake to minimise, UTC hardware clock for dual boot.
 - Left out on purpose: Defender, SmartScreen, UAC, stopping security updates, System Restore off, TPM bypass.
 - Verified-Tweaks measured many "FPS tweaks": most gave no clear difference, NVIDIA profiles included (no run against driver defaults), and NetworkThrottlingIndex off was worse.
+
+### Everything is called Astral, and points 1 to 8 (2026-12-26, evening)
+- The user's rule: no other maker's name in the program or on the website. The plan is "Astral Power Plan" and the NVIDIA profile "Astral.nip". Where the values come from is only written in this file (above). `aka` in `power_plans.json` still recognises the plan when it was imported under its old name.
+- `job.rs`: one long job at a time, with progress in `JobCard` on every page. Used by `winget.rs`, `restore.rs` (DISM, SFC, Windows Update), `features.rs`, `onedrive.rs`.
+- `fps.rs`: counts Present events through ETW (DXGI and Direct3D 9). Never open or read a game's process: anti-cheat. Vulkan and OpenGL games may not show.
+- `overlays.rs`: known programs by process name, and Vulkan layers from the registry.
+- `src/lib/choices.ts`: the file with choices. Only turns things on, never off.
+- `docs/TWEAK_REVIEW.md`: what each tweak really does, and which duplicates were removed. Update it with the catalogue.
+- The clips and pictures on the website still show the old menu.

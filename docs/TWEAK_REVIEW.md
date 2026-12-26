@@ -1,0 +1,125 @@
+# What each tweak really does
+
+Reviewed 2026-12-26. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+
+Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
+
+## Can help games (7)
+
+| Tweak | Verdict |
+|---|---|
+| Power plan | Can steady 1% lows on processors that change speed often. Often no difference on a desktop. |
+| Disable mouse acceleration | Changes the feel of the mouse, not FPS or delay. |
+| Faster windowed games | Microsoft documents lower delay in DirectX 10 and 11 games without exclusive full screen. |
+| Hardware-accelerated GPU scheduling | Small or no difference in average FPS. NVIDIA Frame Generation needs it. |
+| Windows Game Mode | On from the start. Only helps when something else is busy. |
+| Turn off Xbox Game Bar capture | Only when background recording was on. It is off from the start on most PCs. |
+| Turn off Memory Integrity | Independent tests differ: from nothing up to a few percent, most on older processors. Lowers security. |
+
+## No proven gain (3)
+
+| Tweak | Verdict |
+|---|---|
+| Turn off power throttling | Games are not throttled while you play them. Can help a game or server in the background. |
+| Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
+| Turn off multiplane overlay | A fix for flicker, not a gain. Forum reports say the old value alone stopped working on 24H2, so the newer value is written too since 2026-12-26. |
+
+## Works, not FPS (26)
+
+| Tweak | Verdict |
+|---|---|
+| Pause unused services | These services are mostly asleep, so the gain is very small. |
+| Turn off printing | Does what it says. No FPS gain is claimed. |
+| Stop Windows AI from holding memory | Does what it says. No FPS gain is claimed. |
+| Turn off hibernation | Does what it says. No FPS gain is claimed. |
+| Menu open delay | Feels quicker because Windows waits less. |
+| Hover delay | Feels quicker because Windows waits less. |
+| Reduce visual effects | Feels quicker because nothing is animated. |
+| Stop Store apps in the background | Windows 11 has no switch for it any more. The second value was added 2026-12-26. Effect depends on the apps. |
+| Stop Edge in the background | Does what it says. No FPS gain is claimed. |
+| Turn off Widgets | Does what it says. No FPS gain is claimed. |
+| Open large folders faster | Does what it says. No FPS gain is claimed. |
+| Do not wake the PC for maintenance | Does what it says. No FPS gain is claimed. |
+| Block software from the motherboard | Does what it says. No FPS gain is claimed. |
+| Stop companion apps for new devices | Does what it says. No FPS gain is claimed. |
+| Stop suggested apps from installing | Does what it says. No FPS gain is claimed. |
+| Open startup apps without delay | Startup apps start sooner. The start itself can feel busier. |
+| Keep Windows Update away from drivers | Does what it says. No FPS gain is claimed. |
+| Turn off Sticky Keys shortcuts | Stops an interruption. No FPS gain. |
+| Stop Alt+Shift from switching keyboard language | Stops an interruption. No FPS gain. |
+| Let your RGB program control the lights | Stops an interruption. No FPS gain. |
+| Stop the controller from opening Game Bar | Stops an interruption. No FPS gain. |
+| Keep game volume during calls | Works. Nothing to do with FPS. |
+| Turn off pop-up notifications | Stops an interruption. No FPS gain. |
+| Do not share updates with other PCs | Does what it says. No lower ping. |
+| Encrypt website lookups | Does what it says. No lower ping. |
+| Stop asking the local network for names | Does what it says. No lower ping. |
+
+## Privacy (23)
+
+| Tweak | Verdict |
+|---|---|
+| Disable telemetry | Home and Pro keep the lowest level Windows requires. |
+| Remove advertising ID | Does what it says. |
+| Disable Recall | Does what it says. |
+| Turn off telemetry tasks | Does what it says. |
+| Turn off activity history | Does what it says. |
+| Turn off tailored experiences | Does what it says. |
+| Turn off online speech recognition | Does what it says. |
+| Stop collecting typing and handwriting | Does what it says. |
+| Stop tracking which apps you start | Does what it says. |
+| Turn off feedback requests | Does what it says. |
+| Do not send error reports | Does what it says. |
+| Hide your language list from websites | Does what it says. |
+| Keep the clipboard on this PC | Does what it says. |
+| Turn off location | Does what it says. |
+| Turn off AI in Windows apps | Does what it says. |
+| Turn off web results in Search | Does what it says. |
+| Remove tips and ads from the lock screen | Does what it says. |
+| Remove suggestions from Settings | Does what it says. |
+| Turn off tips and welcome screens | Does what it says. |
+| Remove suggestions from Start | Does what it says. |
+| Remove ads from File Explorer | Does what it says. |
+| Remove extras from Edge | Does what it says. |
+| Turn off AutoPlay | Does what it says. |
+
+## Look and habit (27)
+
+| Tweak | Verdict |
+|---|---|
+| Taskbar alignment | Does what it says. |
+| Windows theme | Does what it says. |
+| Show seconds in the clock | Does what it says. |
+| Num Lock on after sign-in | Does what it says. |
+| Show details when Windows crashes | Does what it says. |
+| Show file extensions | Does what it says. |
+| Show hidden files | Does what it says. |
+| File Explorer opens to | Does what it says. |
+| End task from the taskbar | Does what it says. |
+| Hide the Task view button | Does what it says. |
+| Search on the taskbar | Does what it says. |
+| Classic right-click menu | Does what it says. |
+| Shorter right-click menu | Does what it says. |
+| Remove Recommended from Start | Does what it says. |
+| Hide recent files | Does what it says. |
+| Remove Gallery from File Explorer | Does what it says. |
+| Compact File Explorer | Does what it says. |
+| Show details when copying files | Does what it says. |
+| Turn off the snap pop-ups | Does what it says. |
+| Only windows in Alt+Tab | Does what it says. |
+| Skip the Settings home page | Does what it says. |
+| Skip the lock screen | Does what it says. |
+| Sharp sign-in background | Does what it says. |
+| Turn off the startup sound | Does what it says. |
+| Full quality wallpaper | Does what it says. |
+| Hide user switching | Does what it says. |
+| No pop-ups from your phone | Does what it says. |
+
+## Duplicates removed 2026-12-26
+
+- Apps: "Web Search from Bing" (the tweak "Turn off web results in Search" does it) and "Start Experiences" (the tweak "Turn off Widgets" does it).
+- Apps: three entries for Xbox Game Bar became one.
+- "Disable Recall and Copilot" is now "Disable Recall". The Copilot app is removed under Apps, in one place.
+- OneDrive and Edge have their own tabs and are not in the list of programs too.
+
+Guards against new ones: `tweaks.rs` (registry values, services, tasks, commands, titles), `debloat.rs` (packages, titles), `winget.rs` (ids, titles), `features.rs`.
