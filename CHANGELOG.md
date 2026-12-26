@@ -6,7 +6,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 First public beta.
 
-- 103 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
+- 106 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
 - Shows what was already on before Astral came, and finds harmful settings that other tools left behind.
 - Choose the power plan: your own, Ultimate Performance or Astral Power Plan.
 - Astral.nip, an NVIDIA profile for Counter-Strike 2, and your own .nip files. The old driver settings come back with one click.
@@ -17,6 +17,7 @@ First public beta.
 - Save your choices to a file and load them on another PC.
 - Uninstall programs and clear the folders they leave behind.
 - Uninstall Microsoft Edge and its files. WebView2 stays, because other programs need it.
+- Give Counter-Strike 2 its own processor cores. The biggest gain found in public tests.
 - Games: see what takes processor and memory and close it, and lower the settings in Counter-Strike 2, Fortnite, PUBG and other Unreal Engine games with one click.
 - Game Mode also makes browsers, launchers and sync programs give way to the game.
 - Game Mode, cleaner, remove apps, startup apps, network tools and a benchmark for before and after.

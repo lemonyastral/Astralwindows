@@ -249,3 +249,8 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
 - `games.rs`: lowers settings in the games' own files. Only keys that are already there, and undo leaves what the player changed later. CS2 names were checked against real files on the web, Unreal names against Epic's documents. Dynamic shadows in CS2 stay, they show enemies. Valorant is left out: its settings live online. Never tested with a real game installed.
 - `system.rs`: `busy_programs`, `close_program` (asks like the X does, never forces).
 - `give_way` also asks Windows for efficiency mode and low memory priority. A real test measures the gain on CI.
+
+### Tweaks measured in CS2 (2026-12-27)
+- `cores.rs` and `watch_cores`: CPU Sets for `cs2.exe` only, because only that game was measured. The tweak writes its choice to HKCU\Software\Astral Windows Tool, so undo and saved choices work, and the app acts on it while open. Asks only for PROCESS_SET_LIMITED_INFORMATION. Never extend it to games with kernel anti-cheat without a source that says it is allowed. CI tests it on an ordinary program, not on CS2.
+- Sources and numbers are in `docs/TWEAK_REVIEW.md`. CS2 low settings follow the same test (MSAA, shadows, particles and textures cost most, Trilinear is bad, HDR stays).
+- Home tells owners of a Ryzen 5000 or newer when Windows misses KB5041587.

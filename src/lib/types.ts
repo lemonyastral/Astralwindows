@@ -121,6 +121,8 @@ export interface HardwareInfo {
   memory_integrity: boolean | null;
   /** A Ryzen 9 X3D where only one of two chips has the extra cache. */
   two_die_x3d: boolean;
+  /** A Ryzen that misses a Windows update which made it faster in games. */
+  slow_windows: boolean;
   /** An NVIDIA card that runs without Resizable BAR although it could use it. */
   small_bar: string | null;
 }

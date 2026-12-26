@@ -4,6 +4,7 @@
 //! ([`Registry`] and [`Shell`]) so the logic can be tested on any OS.
 
 pub mod bench;
+pub mod cores;
 pub mod debloat;
 pub mod edge;
 pub mod engine;

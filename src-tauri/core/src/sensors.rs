@@ -46,8 +46,17 @@ pub struct HardwareInfo {
     pub memory_integrity: Option<bool>,
     /// A Ryzen 9 where only one of the two chips has the extra cache. Games must land on that one.
     pub two_die_x3d: bool,
+    /// A Ryzen without the Windows update from August 2024 that made it faster in games.
+    pub slow_windows: bool,
     /// Name of an NVIDIA card that supports Resizable BAR but runs without it.
     pub small_bar: Option<String>,
+}
+
+/// Windows 11 24H2, and older versions with KB5041587, predict branches better on Ryzen 5000 and newer.
+pub fn misses_ryzen_update(cpu: &str, build: u32, revision: u32) -> bool {
+    let model = cpu.split_whitespace().skip_while(|w| !w.eq_ignore_ascii_case("ryzen")).filter_map(|w| w.get(..4)?.parse::<u32>().ok()).next();
+    let ryzen = cpu.to_ascii_uppercase().contains("RYZEN") && model.is_none_or(|m| m >= 5000);
+    ryzen && ((22000..22621).contains(&build) || (22621..26100).contains(&build) && revision < 4112)
 }
 
 /// AMD's drivers keep games on the chip with the extra cache by parking the other one, which needs the Balanced power plan.
@@ -284,8 +293,9 @@ pub fn parse_hardware_info(text: &str) -> Option<HardwareInfo> {
     };
     let gpus = items(&v["gpu"]).iter().filter_map(|g| g["Name"].as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect();
     let cpu = cpu.unwrap_or_default();
+    let slow_windows = misses_ryzen_update(&cpu.name, num(&v["build"]).unwrap_or(0) as u32, num(&v["ubr"]).unwrap_or(0) as u32);
     let two_die_x3d = is_two_die_x3d(&cpu.name);
-    Some(HardwareInfo { cpu, ram, gpus, memory_integrity: v["hvci"].as_bool(), two_die_x3d, small_bar: None })
+    Some(HardwareInfo { cpu, ram, gpus, memory_integrity: v["hvci"].as_bool(), two_die_x3d, slow_windows, small_bar: None })
 }
 
 pub const INFO_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; \
@@ -293,6 +303,7 @@ $o = @{ cpu = @(Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCor
 ram = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Speed,ConfiguredClockSpeed,SMBIOSMemoryType,PartNumber); \
 gpu = @(Get-CimInstance Win32_VideoController | Select-Object Name) }; \
 $g = Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard -ClassName Win32_DeviceGuard; if ($g) { $o.hvci = @($g.SecurityServicesRunning) -contains 2 }; \
+$w = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'; $o.build = [int]$w.CurrentBuildNumber; $o.ubr = [int]$w.UBR; \
 ConvertTo-Json -Compress -Depth 4 -InputObject $o; exit 0";
 
 pub fn read_hardware_info(sh: &dyn Shell) -> Option<HardwareInfo> {
@@ -391,6 +402,14 @@ mod tests {
         assert_eq!(ram("F5-6000J3038F16G", "F5-6000J3038F16G").rated_mts, Some(6000));
         assert_eq!(ram("F5-6000J3038F16G", "F5-5200J3636C16G").rated_mts, Some(5200));
         assert_eq!(ram("F5-6000J3038F16G", "HMCG78AEBSA095N").rated_mts, None, "an unknown stick may be the slow one");
+    }
+
+    #[test]
+    fn old_windows_is_only_slow_on_newer_ryzen() {
+        let new = "AMD Ryzen 7 7800X3D 8-Core Processor";
+        for (cpu, build, ubr, want) in [(new, 22631, 4037, true), (new, 22631, 4112, false), (new, 22000, 9999, true), (new, 26100, 1, false), (new, 0, 0, false), ("AMD Ryzen 5 3600 6-Core Processor", 22631, 1, false), ("AMD Ryzen AI 9 HX 370", 22631, 1, true), ("Intel(R) Core(TM) i7-14700K", 22631, 1, false)] {
+            assert_eq!(misses_ryzen_update(cpu, build, ubr), want, "{cpu} {build}.{ubr}");
+        }
     }
 
     #[test]

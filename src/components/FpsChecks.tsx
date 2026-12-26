@@ -81,6 +81,8 @@ export default function FpsChecks({ hw, tweaks, onShow, onError }: Props) {
     tips.push({ id: "ram", title: "Only one memory stick", text: "Two matching sticks give clearly better 1% lows in tests. This is the one thing here that has to be bought." });
   if (hw?.ram.rated_mts && hw.ram.speed_mts && hw.ram.rated_mts - hw.ram.speed_mts >= 200)
     tips.push({ id: "ram-speed", title: `Your memory is sold as ${hw.ram.rated_mts} MT/s but runs at ${hw.ram.speed_mts}`, text: "Turn on EXPO or XMP in the BIOS. It gave clearly better 1% lows in many games in tests. If the PC becomes unstable, turn it off again." });
+  if (hw?.slow_windows)
+    tips.push({ id: "ryzen", title: "Windows is too old for your Ryzen", text: "A Windows 11 update from August 2024 made newer Ryzen processors about 10% faster in games in tests. Install the latest updates in Settings, Windows Update." });
   if (hw?.small_bar)
     tips.push({ id: "bar", title: "Resizable BAR is off", text: `${hw.small_bar.replace("NVIDIA ", "")} can use it. Turn on Above 4G Decoding and Resizable BAR in the BIOS. In tests it gave a few percent on average, and much more in some games.` });
   const plan = tweaks.find((t) => t.id === "ultimate-power-plan");

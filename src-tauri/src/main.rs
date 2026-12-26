@@ -578,6 +578,7 @@ fn main() {
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
             }
+            system::watch_cores();
             Ok(())
         })
         .manage(AppState { engine: Mutex::new(make_engine()), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })

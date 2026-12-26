@@ -317,7 +317,7 @@
       "sub": "Ultimate Performance keeps the CPU at full speed. Astral Power Plan is made for games",
       "category": "Performance",
       "kind": "power",
-      "note": "Both use more power and are best for desktops. Astral Power Plan also stops the screen and USB from sleeping.",
+      "note": "Both use more power and are best for desktops. In a public test of Counter-Strike 2 on a Ryzen 7 7800X3D, Balanced was as fast, so measure. Astral Power Plan also stops the screen and USB from sleeping.",
       "tags": ["power", "cpu", "battery", "ultimate performance", "astral", "high performance"]
     },
     {
@@ -711,6 +711,21 @@
       ]
     },
     {
+      "id": "cs2-cores",
+      "title": "Give Counter-Strike 2 its own processor cores",
+      "sub": "Windows works on the first core, the game gets the others to itself",
+      "category": "Gaming",
+      "kind": "choice",
+      "advanced": true,
+      "note": "Works while Astral is open, also minimised. A public test with a Ryzen 7 7800X3D went from 827 to 897 FPS and from 255 to 284 in 1% low with one thread per core. A player with a 9800X3D got less, so measure both under Benchmark. Only for processors with 8 fast cores or more. If the anti-cheat refuses, nothing changes.",
+      "tags": ["cs2", "fps", "1% low", "cpu", "affinity", "cpu sets", "smt", "hyper-threading", "core 0"],
+      "options": [
+        { "id": "off", "label": "Off", "ops": [{ "hive": "HKCU", "key": "Software\\Astral Windows Tool", "name": "Cs2Cores", "value": { "dword": 0 }, "default": { "dword": 0 } }] },
+        { "id": "first", "label": "First core free", "ops": [{ "hive": "HKCU", "key": "Software\\Astral Windows Tool", "name": "Cs2Cores", "value": { "dword": 1 }, "default": { "dword": 0 } }] },
+        { "id": "single", "label": "And one thread per core", "ops": [{ "hive": "HKCU", "key": "Software\\Astral Windows Tool", "name": "Cs2Cores", "value": { "dword": 2 }, "default": { "dword": 0 } }] }
+      ]
+    },
+    {
       "id": "memory-integrity",
       "title": "Turn off Memory Integrity",
       "sub": "Can raise FPS and 1% lows, but makes Windows less secure",
@@ -722,6 +737,35 @@
       "tags": ["fps", "1% low", "hvci", "vbs", "core isolation"],
       "ops": [
         { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity", "name": "Enabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "vbs",
+      "title": "Turn off virtualization-based security",
+      "sub": "Can raise FPS and 1% lows when the processor is the limit, but makes Windows less secure",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Turn off Memory Integrity first: it needs this. Windows keeps it on if you use Hyper-V, Sandbox or Linux in Windows, or if your PC maker has locked it. FACEIT and Riot Vanguard can require it. Lowers protection of passwords and drivers.",
+      "tags": ["fps", "1% low", "vbs", "hypervisor", "cpu"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard", "name": "EnableVirtualizationBasedSecurity", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "mouse-background",
+      "title": "Fewer mouse messages to background windows",
+      "sub": "Saves processor time in games with a mouse at 1000 Hz or more",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "min_build": 22621,
+      "note": "Windows already sends background programs fewer mouse messages. This is the lowest rate it allows. The game itself still gets every one. We found no FPS test.",
+      "tags": ["polling rate", "8000 hz", "raw input", "cpu"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "RawMouseThrottleDuration", "value": { "dword": 20 }, "default": { "dword": 8 } }
       ]
     },
     {
@@ -822,7 +866,7 @@
     {
       "id": "multiplane-overlay",
       "title": "Turn off multiplane overlay",
-      "sub": "A fix for flicker or stutter on some graphics cards",
+      "sub": "A fix for stutter with two screens at different refresh rates, or flicker",
       "category": "Gaming",
       "kind": "registry",
       "advanced": true,
@@ -831,6 +875,7 @@
       "tags": ["mpo", "flicker", "stutter", "multi-monitor"],
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "value": { "dword": 5 } },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayMinFPS", "value": { "dword": 0 } },
         { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "DisableOverlays", "value": { "dword": 1 } }
       ]
     },

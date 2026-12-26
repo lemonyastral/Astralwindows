@@ -240,6 +240,44 @@ pub fn let_background_wait(yes: bool) {
     }
 }
 
+// ---------- the game's own cores ----------
+
+/// Looks every few seconds for the game the tweak is for, and gives it the cores the user chose.
+pub fn watch_cores() {
+    #[cfg(windows)]
+    std::thread::spawn(|| {
+        use astral_core::cores;
+        // Which game was given what, so it is done once.
+        let mut done: Option<(u32, u32)> = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(4));
+            let mode = match new_reg().read(Hive::Hkcu, cores::KEY, cores::VALUE) {
+                Ok(Some(RawVal::Dword(m @ 1..=2))) => m,
+                _ => 0,
+            };
+            // Nothing to do for almost everybody, so nothing is looked up.
+            if mode == 0 && done.is_none() {
+                continue;
+            }
+            let Some(pid) = processes().processes().iter().find(|(_, p)| p.name().eq_ignore_ascii_case(cores::GAME)).map(|(pid, _)| pid.as_u32()) else {
+                done = None;
+                continue;
+            };
+            if done == Some((pid, mode)) {
+                continue;
+            }
+            let ids = if mode == 0 { Vec::new() } else { cores::choose(&cores::cpus(), mode).unwrap_or_default() };
+            let ok = cores::give(pid, &ids);
+            log::line(if ok { Level::Change } else { Level::Warn }, match (ok, mode) {
+                (false, _) => "Counter-Strike 2 did not let its cores be chosen".to_string(),
+                (true, 0) => "Counter-Strike 2 uses every core again".to_string(),
+                (true, _) => format!("Counter-Strike 2 runs on {} chosen processors", ids.len()),
+            });
+            done = if mode == 0 { None } else { Some((pid, mode)) };
+        }
+    });
+}
+
 // ---------- what is running ----------
 
 #[derive(Serialize)]

@@ -74,7 +74,7 @@ export default function Games({ say, log }: Props) {
       <section aria-label="Settings in your games" className="flex flex-col gap-3">
         <div>
           <h2 className="font-display text-[1.0625rem] font-semibold">Settings in your games</h2>
-          <p className="mt-1 text-sm text-mute">Lowers the graphics in the game's own settings file. Resolution and textures stay. Your old settings are saved first.</p>
+          <p className="mt-1 text-sm text-mute">Lowers the graphics in the game's own settings file. Resolution stays. Your old settings are saved first.</p>
         </div>
         {games === null ? <div className="card !rounded-[1.125rem] px-6 py-6 text-sm text-dim">Looking for games</div> : games.length === 0 ? (
           <div className="card !rounded-[1.125rem] px-6 py-6 text-sm text-mute">No game was found. Counter-Strike 2, Fortnite, PUBG and most games made with Unreal Engine show here after you have started them once. Valorant keeps its settings online.</div>

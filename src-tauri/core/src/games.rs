@@ -11,6 +11,8 @@ enum Want {
     /// Lower to this when it is higher.
     AtMost(i64),
     Exactly(&'static str),
+    /// Only this one value is worth changing.
+    Instead(&'static str, &'static str),
 }
 use Want::*;
 
@@ -37,7 +39,10 @@ const CS2: &[Rule] = &[
     ("setting.videocfg_particle_detail", "Particle detail", AtMost(0), true),
     ("setting.shaderquality", "Shader detail", AtMost(0), false),
     ("setting.videocfg_ao_detail", "Ambient occlusion", AtMost(0), false),
-    ("setting.videocfg_hdr_detail", "High dynamic range: Performance", Exactly("3"), false),
+    ("setting.msaa_samples", "Anti-aliasing: at most 2X MSAA", AtMost(2), false),
+    ("setting.videocfg_texture_detail", "Model and texture detail", AtMost(0), false),
+    // Trilinear is slower than the sharper settings after it.
+    ("setting.r_texturefilteringquality", "Texture filtering: Anisotropic 2X instead of Trilinear", Instead("1", "2"), false),
     ("setting.mat_vsync", "V-Sync", Exactly("0"), false),
 ];
 
@@ -86,6 +91,7 @@ pub fn plan(text: &str, kind: Kind) -> Vec<Setting> {
             let now = text.lines().find_map(|l| kind.value_in(l, key).map(|(a, b)| l[a..b].to_string()))?;
             let low = match want {
                 AtMost(n) => (now.parse::<f64>().ok()? > *n as f64).then(|| n.to_string())?,
+                Instead(bad, good) => (now == *bad).then(|| good.to_string())?,
                 Exactly(v) => (!now.eq_ignore_ascii_case(v)).then(|| v.to_string())?,
             };
             Some(Setting { name: name.to_string(), now, low, cpu: *cpu, key })
@@ -255,7 +261,7 @@ mod tests {
     use super::*;
 
     const INI: &str = "[ScalabilityGroups]\r\nsg.ResolutionQuality=100.000000\r\nsg.ViewDistanceQuality=3\r\nsg.ShadowQuality=2\r\nsg.TextureQuality=3\r\nsg.EffectsQuality=0\r\n\r\n[/Script/FortniteGame.FortGameUserSettings]\r\nbUseVSync=True\r\nbUseVSyncOther=True\r\nPreferred=sg.ShadowQuality=2\r\n";
-    const CFG: &str = "\"video.cfg\"\n{\n\t\"setting.mat_vsync\"\t\t\"0\"\n\t\"setting.videocfg_shadow_quality\"\t\t\"3\"\n\t\"setting.videocfg_dynamic_shadows\"\t\t\"1\"\n\t\"setting.videocfg_hdr_detail\"\t\t\"-1\"\n}\n";
+    const CFG: &str = "\"video.cfg\"\n{\n\t\"setting.mat_vsync\"\t\t\"0\"\n\t\"setting.videocfg_shadow_quality\"\t\t\"3\"\n\t\"setting.videocfg_dynamic_shadows\"\t\t\"1\"\n\t\"setting.r_texturefilteringquality\"\t\t\"1\"\n}\n";
 
     fn place(n: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("astral-games-{n}-{}", std::process::id()));
@@ -283,7 +289,7 @@ mod tests {
         }
         let now = std::fs::read_to_string(&ini).unwrap();
         assert_eq!(now, INI.replace("sg.ViewDistanceQuality=3", "sg.ViewDistanceQuality=1").replacen("sg.ShadowQuality=2", "sg.ShadowQuality=0", 1).replace("bUseVSync=True", "bUseVSync=False"));
-        assert!(std::fs::read_to_string(&cfg).unwrap().contains("dynamic_shadows\"\t\t\"1\"") && std::fs::read_to_string(&cfg).unwrap().contains("hdr_detail\"\t\t\"3\""));
+        assert!(std::fs::read_to_string(&cfg).unwrap().contains("dynamic_shadows\"\t\t\"1\"") && std::fs::read_to_string(&cfg).unwrap().contains("filteringquality\"\t\t\"2\""));
         assert!(list().iter().all(|g| g.on && g.changes.is_empty()));
         assert_eq!(undo_all(&store).unwrap(), 2);
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI);

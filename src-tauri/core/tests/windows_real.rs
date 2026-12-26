@@ -66,6 +66,11 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
                 assert!(listed.applied, "{}: should report as applied", t.id);
                 eng.set(&t.id, false).unwrap_or_else(|e| panic!("{}: undo failed: {e}", t.id));
             }
+            // Needs 8 fast cores, which the test machine does not have.
+            Action::Choice(_) if t.id == "cs2-cores" && astral_core::cores::problem().is_some() => {
+                println!("{}: {:?}", t.id, astral_core::cores::problem());
+                assert!(eng.set_choice(&t.id, "first").is_err());
+            }
             Action::Choice(options) => {
                 for o in options {
                     eng.set_choice(&t.id, &o.id).unwrap_or_else(|e| panic!("{}/{}: {e}", t.id, o.id));
@@ -866,4 +871,26 @@ fn giving_way_gives_the_game_more_processor() {
     println!("{cores} cores, {changed} programs give way. Work compared with nothing else running: {:.0}% before, {:.0}% after", before / alone * 100.0, after / alone * 100.0);
     assert_eq!(changed, cores);
     assert!(after > before);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_program_can_be_given_its_own_cores() {
+    use astral_core::cores;
+    let all = cores::cpus();
+    println!("{all:?}");
+    assert_eq!(all.len(), std::thread::available_parallelism().unwrap().get());
+    assert_eq!(all.iter().filter(|c| c.index == 0).count(), 1);
+    let mut want: Vec<u32> = all.iter().filter(|c| c.index > 1).map(|c| c.id).collect();
+    want.sort_unstable();
+    let mut p = std::process::Command::new(native::system_program("ping").unwrap()).args(["-n", "20", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+    assert!(cores::given(p.id()).unwrap().is_empty());
+    assert!(cores::give(p.id(), &want));
+    let mut got = cores::given(p.id()).unwrap();
+    got.sort_unstable();
+    assert_eq!(got, want);
+    assert!(cores::give(p.id(), &[]));
+    assert!(cores::given(p.id()).unwrap().is_empty());
+    let _ = p.kill();
+    let _ = p.wait();
 }

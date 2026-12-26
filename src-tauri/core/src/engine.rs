@@ -232,6 +232,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 return Some(format!("Only for {} or older. This PC has {}.", build_name(max), build_name(cur)));
             }
         }
+        if t.id == crate::cores::TWEAK {
+            return crate::cores::problem();
+        }
         match &t.action {
             Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
             Action::Registry(_) if self.ops_of(t).is_empty() => Some("The network card in this PC does not have this setting.".to_string()),

@@ -1,10 +1,10 @@
 # What each tweak really does
 
-Reviewed 2026-12-26, 103 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-26, 106 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
-## Can help games (13)
+## Can help games (16)
 
 | Tweak | Verdict |
 |---|---|
@@ -14,7 +14,10 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Hardware-accelerated GPU scheduling | Small or no difference in average FPS. NVIDIA Frame Generation needs it. |
 | Windows Game Mode | On from the start. Only helps when something else is busy. |
 | Turn off Xbox Game Bar capture | Only when background recording was on. It is off from the start on most PCs. |
-| Turn off Memory Integrity | Independent tests differ: from nothing up to a few percent, most on older processors. Lowers security. |
+| Give Counter-Strike 2 its own processor cores | Best measured gain of all: 827 to 897 FPS and 255 to 284 in 1% low in CS2 on a Ryzen 7 7800X3D (9Erza, CS2-Optimization-Guide, April 2026). Another player lost FPS on a 9800X3D. |
+| Turn off Memory Integrity | CS2 on a Ryzen 7 7800X3D: 875 to 900 FPS and 274 to 288 in 1% low (9Erza). Other tests: from nothing to a few percent. Lowers security. |
+| Turn off virtualization-based security | Tom's Hardware and others measured a few percent when the processor is the limit. Lowers security. |
+| Turn off multiplane overlay | Fixed hard stutter in CS2 with two screens at different refresh rates in one public report (Danil1ch). No gain with one screen. |
 | Variable refresh rate in more games | A Windows setting for windowed DirectX 11 games. Smoother on a screen with variable refresh rate, not more FPS. |
 | Turn off Auto HDR | Only on an HDR screen where it was on. The cost is small. |
 | Real full screen in older games | Fixes stutter in some older games. No difference or worse in others. |
@@ -27,8 +30,8 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Tweak | Verdict |
 |---|---|
 | Turn off power throttling | Games are not throttled while you play them. Can help a game or server in the background. |
+| Fewer mouse messages to background windows | Documented by Microsoft. No FPS test found. |
 | Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
-| Turn off multiplane overlay | A fix for flicker, not a gain. Forum reports say the old value alone stopped working on 24H2, so the newer value is written too since 2026-12-26. |
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
 
 ## Works, not FPS (36)
@@ -140,5 +143,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 - OneDrive and Edge have their own tabs and are not in the list of programs too.
 
 Looked at for the 17 tweaks added in the evening and left out: process priority through Image File Execution Options (anti-cheat can react, so Game Mode lowers background programs instead), USB selective suspend (Microsoft strongly recommends to keep it), automatic maintenance off (stops TRIM), Xbox services off (they only start when needed), global timer resolution and memory compression (no proof).
+
+Looked for in measured CS2 tests on 2026-12-27 and left out because they gave nothing or made it worse: core parking off (half a percent slower, rigpolice.com), MSI mode for the graphics card (no difference, already on), old CS2 launch options (none helped, -mainthreadpriority 2 was slower), kernel, DPC, NVMe and Direct3D values (no difference or worse, Verified-Tweaks), binding FACEIT to one core (no difference). FACEIT itself costs about 5%.
 
 Guards against new ones: `tweaks.rs` (registry values, services, tasks, commands, titles), `debloat.rs` (packages, titles), `winget.rs` (ids, titles), `features.rs`.
