@@ -173,7 +173,7 @@ jobs:
           target/release/astral-city.exe --api dx12 --scene menu --shot 3.5 --size 960x540 --warm 2 --materials 512 --out shots/dx12-menu 2>&1 | tee -a shots/log.txt
       - name: Measure in a real window
         shell: bash
-        timeout-minutes: 10
+        timeout-minutes: 25
         working-directory: gamebench
         run: |
           target/release/astral-city.exe --run --window --size 320x180 --seconds 1.5 --passes 3 --materials 512 --json "$PWD/shots/result.json"

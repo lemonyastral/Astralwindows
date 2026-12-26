@@ -520,8 +520,8 @@ impl App {
         if let Some((rounds, ms)) = finished {
             self.finish(rounds, ms)?;
             if self.o.auto {
-                el.exit();
-                return Ok(());
+                // Everything is saved. Taking the scene apart piece by piece can be slow, so Windows does it.
+                std::process::exit(0);
             }
         }
 
