@@ -156,7 +156,7 @@ for f in frames:
         m = F['m'][i]; hide = not m or (F['op'][i] < .02)
         o.hide_render = hide
         if not hide: o.matrix_world = C @ M4(m)
-    co.matrix_world = C @ M4(F['cam']); P = list(F['proj']); P[8] -= side(f / 120)
+    co.matrix_world = C @ M4(F['cam']); P = list(F['proj']); P[8] -= side(f / (len(S["F"]) - 1))
     cam.sensor_fit = 'HORIZONTAL'; cam.sensor_width = 36; cam.lens = P[0] * 18; cam.shift_x = P[8] / 2; cam.shift_y = P[9] / 2 * H / W
     cam.clip_start = .05
     r.filepath = p; bpy.ops.render.render(write_still=True)

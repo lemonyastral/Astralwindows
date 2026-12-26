@@ -37,118 +37,164 @@
 
   // ---------- the film ----------
   function startFilm() {
-    const COUNT = 121, KEEP = 9;
+    const COUNT = 241, EDGE = 0.36;
     const canvas = $("canvas", film), ctx = canvas.getContext("2d", { alpha: false });
-    const small = Math.min(innerWidth, innerHeight) < 600 || (navigator.connection && navigator.connection.saveData);
-    const src = (i) => `film/${small ? "s/" : ""}${String(i).padStart(4, "0")}.webp`;
-    const blobs = new Array(COUNT), ready = new Map(), making = new Set();
     // [fade in from, full from, full until, gone at], in parts of the film
     const WHEN = [[-1, -1, 0.08, 0.13], [0.16, 0.2, 0.26, 0.29], [0.31, 0.35, 0.51, 0.55], [0.56, 0.59, 0.66, 0.69], [0.7, 0.74, 0.82, 0.85], [0.86, 0.885, 0.925, 0.94], [0.955, 0.98, 2, 3]];
-    const caps = $$(".cap", film), hint = $(".hint", film);
-    let want = 0, at = -1, drawn = null, dirty = true, running = false, last = 0;
+    const caps = $$(".cap", film), hint = $(".hint", film), shown = caps.map(() => "");
+    const ease = (x) => x * x * (3 - 2 * x), clamp = (x) => Math.min(1, Math.max(0, x));
+    let want = 0, at = -1, drawn = -1, dirty = true, running = false, last = 0, speed = 0, room = 1, wide = true;
 
-    async function load(i) {
-      if (blobs[i]) return;
+    // ----- the files. Standing phones get their own set: sharper, and without the empty left part (EDGE). -----
+    let small, files, order;
+    const kind = () => innerHeight > innerWidth && innerWidth < 600;
+    async function load(i, mine) {
+      const src = `film/${small ? "s/" : ""}${String(i).padStart(4, "0")}.webp`;
+      let got = null;
       try {
-        const r = await fetch(src(i));
-        if (r.ok) blobs[i] = await r.blob();
-      } catch { /* a missing picture only makes the film a little less smooth */ }
-      dirty = true;
-      wake();
-    }
-    // Opened straight from a folder, fetch is not allowed: use ordinary pictures then.
-    function loadPlain(i) {
-      return new Promise((done) => {
-        const im = new Image();
-        im.onload = () => (ready.set(i, im), (blobs[i] = "img"), (dirty = true), wake(), done());
-        im.onerror = done;
-        im.src = src(i);
-      });
-    }
-    // Coarse first, so that scrolling works at once, then every picture in between.
-    (async () => {
-      const get = location.protocol === "file:" ? loadPlain : load;
-      await get(0);
-      const order = [];
-      for (const step of [16, 8, 4, 2, 1]) for (let i = 0; i < COUNT; i += step) if (!order.includes(i)) order.push(i);
-      const next = async () => { for (let i; (i = order.shift()) !== undefined; ) await get(i); };
-      await Promise.all(Array.from({ length: 6 }, next));
-    })();
-
-    function picture(f) {
-      let best = -1;
-      for (let d = 0; d < COUNT && best < 0; d++) best = blobs[f - d] ? f - d : blobs[f + d] ? f + d : -1;
-      if (best < 0) return null;
-      for (let i = Math.max(0, best - 3); i <= Math.min(COUNT - 1, best + 3); i++) {
-        if (blobs[i] instanceof Blob && !ready.has(i) && !making.has(i)) {
-          making.add(i);
-          createImageBitmap(blobs[i]).then((b) => { ready.set(i, b); making.delete(i); dirty = true; wake(); }, () => making.delete(i));
+        if (location.protocol === "file:") {
+          // Opened straight from a folder, fetch is not allowed: use ordinary pictures then.
+          got = new Image();
+          got.src = src;
+          await got.decode();
+        } else {
+          const r = await fetch(src);
+          got = r.ok ? await r.blob() : null;
         }
-      }
-      for (const [i, b] of ready) if (Math.abs(i - best) > KEEP && b.close) { b.close(); ready.delete(i); }
-      let near = null, gap = 1e9;
-      for (const [i, b] of ready) if (Math.abs(i - f) < gap) { gap = Math.abs(i - f); near = b; }
-      return near;
+      } catch { got = null; /* a missing picture only makes the film a little less smooth */ }
+      if (got && mine === files) { mine[i] = got; if (drawn < 0) wake(); else decode(); }
+    }
+    async function begin() {
+      small = kind();
+      const mine = (files = new Array(COUNT));
+      for (const b of ready.values()) b.close();
+      ready.clear();
+      drawn = -1;
+      await load(0, mine);
+      // Coarse first, so that scrolling works at once, then every picture in between.
+      const seen = new Set([0]);
+      order = [];
+      for (const step of [48, 24, 12, 6, 3, 1]) for (let i = 0; i < COUNT; i += step) if (!seen.has(i)) seen.add(i), order.push(i);
+      const todo = order;
+      await Promise.all(Array.from({ length: 6 }, async () => { for (let i; mine === files && (i = todo.shift()) !== undefined; ) await load(i, mine); }));
     }
 
-    function size() {
-      const r = Math.min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r);
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; dirty = true; }
-    }
-    function draw(im) {
-      const W = canvas.width, H = canvas.height, a = im.width / im.height;
-      ctx.fillStyle = "#030209";
-      ctx.fillRect(0, 0, W, H);
-      ctx.imageSmoothingQuality = "high";
-      if (W < H) {
-        // Standing screen: the computer is at two thirds of the picture, so bring it to the middle.
-        const h = Math.min(H * 0.6, (W * 1.75) / a), w = h * a;
-        const mid = Math.min(0.672 + side(at / (COUNT - 1)) / 2, 1 - W / 2 / w);
-        ctx.drawImage(im, W / 2 - w * mid, 0, w, h);
-        canvas.parentElement.style.setProperty("--cut", `${(h / H) * 100}%`);
-      } else {
-        const k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k;
-        ctx.drawImage(im, (W - w) * 0.62, (H - h) * 0.5, w, h);
+    // ----- unpacking, in helpers beside the page so that scrolling never waits for it -----
+    const ready = new Map(), making = new Set(), HOLD = 12, AHEAD = 14, BEHIND = 6;
+    const lanes = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1));
+    const helpers = [], calls = new Map();
+    let turn = 0;
+    try {
+      const code = URL.createObjectURL(new Blob(["onmessage=async(e)=>{let b=null;try{b=await createImageBitmap(e.data.f)}catch{}postMessage({n:e.data.n,b},b?[b]:[])}"], { type: "text/javascript" }));
+      for (let k = 0; k < lanes; k++) {
+        const w = new Worker(code);
+        w.onmessage = (e) => { const c = calls.get(e.data.n); calls.delete(e.data.n); if (c) c(e.data.b); };
+        // Helpers can be forbidden where the page is shown. Then the page does it itself.
+        w.onerror = () => { helpers.length = 0; for (const c of calls.values()) c(null); calls.clear(); };
+        helpers.push(w);
       }
+    } catch { helpers.length = 0; }
+    const unpack = (f) => (helpers.length && f instanceof Blob
+      ? new Promise((done) => { const n = ++turn; calls.set(n, done); helpers[n % helpers.length].postMessage({ n, f }); }).then((b) => b || createImageBitmap(f))
+      : createImageBitmap(f));
+
+    /** The most useful picture that is not unpacked yet: first along the way we scroll, then a thin row through the whole film. */
+    function next() {
+      const from = Math.round(at < 0 ? 0 : at), way = speed < 0 ? -1 : 1, step = Math.max(1, Math.min(6, Math.round(Math.abs(speed))));
+      const free = (i) => i >= 0 && i < COUNT && files[i] && !ready.has(i) && !making.has(i);
+      for (let k = 0; k <= AHEAD; k++) if (free(from + way * k * step)) return from + way * k * step;
+      for (let k = 1; k <= BEHIND; k++) if (free(from - way * k)) return from - way * k;
+      for (let i = 0; i < COUNT; i += HOLD) if (free(i)) return i;
+      return -1;
+    }
+    function decode() {
+      while (making.size < lanes) {
+        const i = next();
+        if (i < 0) return;
+        const mine = files;
+        making.add(i);
+        unpack(mine[i]).then((b) => {
+          making.delete(i);
+          if (mine !== files) return b.close();
+          ready.set(i, b);
+          // Only wake the page when this picture is better than the one it shows.
+          if (drawn < 0 || Math.abs(i - at) < Math.abs(drawn - at)) wake();
+          decode();
+        }, () => { making.delete(i); mine[i] = undefined; });
+      }
+    }
+    function tidy() {
+      const far = (AHEAD + 2) * Math.max(1, Math.min(6, Math.round(Math.abs(speed))));
+      for (const [i, b] of ready) if (i % HOLD && i !== drawn && Math.abs(i - at) > far) { b.close(); ready.delete(i); }
+    }
+
+    // ----- drawing -----
+    function size() {
+      room = Math.max(1, film.offsetHeight - innerHeight);
+      wide = innerWidth > innerHeight || innerWidth > 960;
+      // More dots than the film has would cost time and show nothing.
+      const cw = canvas.clientWidth, ch = canvas.clientHeight, r = Math.min(devicePixelRatio || 1, 2, Math.max(1, (wide ? 1920 : 1100) / cw));
+      const w = Math.round(cw * r), h = Math.round(ch * r);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      if (w < h) film.style.setProperty("--cut", `${(Math.min(h * 0.6, w * 1.75 * 0.5625) / h) * 100}%`);
+      dirty = true;
     }
     // The same move to the right as in the film itself (memory and Game Mode chapters).
     const side = (q) => { const st = (a, b) => ease(clamp((q - a) / (b - a))); return 0.3 * st(0.53, 0.585) * (1 - st(0.665, 0.71)) + 0.18 * st(0.835, 0.88) * (1 - st(0.93, 0.965)); };
-    const ease = (x) => x * x * (3 - 2 * x), clamp = (x) => Math.min(1, Math.max(0, x));
+    function draw(im, i) {
+      const W = canvas.width, H = canvas.height, left = small ? EDGE : 0;
+      let w, h, x, y = 0;
+      if (W < H) {
+        // Standing screen: the computer is at two thirds of the picture, so bring it to the middle.
+        h = Math.min(H * 0.6, W * 1.75 * 0.5625); w = h / 0.5625;
+        x = W / 2 - w * Math.min(0.672 + side(i / (COUNT - 1)) / 2, 1 - W / 2 / w);
+        ctx.fillStyle = "#030209";
+        ctx.fillRect(0, h - 1, W, H);
+      } else {
+        w = Math.max(W, H / 0.5625); h = w * 0.5625; x = (W - w) * 0.62; y = (H - h) / 2;
+        if (left) ctx.fillRect(0, 0, W, H);
+      }
+      ctx.drawImage(im, x + w * left, y, w * (1 - left), h);
+    }
     function words(q) {
-      const up = innerWidth > innerHeight || innerWidth > 960;
       caps.forEach((c, i) => {
         const [a, b, d, e] = WHEN[i];
-        const inn = ease(clamp((q - a) / (b - a || 1))), out = ease(clamp((q - d) / (e - d))), o = inn * (1 - out);
+        const inn = ease(clamp((q - a) / (b - a || 1))), out = ease(clamp((q - d) / (e - d))), o = (inn * (1 - out)).toFixed(3);
+        const move = calm.matches ? 0 : ((1 - inn) * 2.5 - out * 2.5).toFixed(2), now = `${o} ${move} ${wide}`;
+        if (now === shown[i]) return;
+        shown[i] = now;
         c.style.opacity = o;
         c.style.visibility = o < 0.02 ? "hidden" : "visible";
-        c.style.transform = `translateY(calc(${up ? "-50%" : "0%"} + ${calm.matches ? 0 : ((1 - inn) * 2.5 - out * 2.5).toFixed(2)}rem))`;
+        c.style.transform = `translate3d(0,calc(${wide ? "-50%" : "0%"} + ${move}rem),0)`;
       });
       hint.style.opacity = q > 0.015 ? 0 : 1;
     }
     function tick(t) {
-      const dt = Math.min(0.05, (t - last) / 1000 || 0.016);
+      const dt = Math.min(0.05, Math.max(0.004, (t - last) / 1000)), goal = want * (COUNT - 1), was = at;
       last = t;
-      size();
-      const goal = want * (COUNT - 1);
-      at = at < 0 || calm.matches ? goal : at + (goal - at) * (1 - Math.exp(-dt * 11));
-      if (Math.abs(goal - at) < 0.02) at = goal;
-      const im = picture(Math.round(at));
-      if (im && (im !== drawn || dirty)) { draw(im); drawn = im; }
-      dirty = false;
+      at = at < 0 || calm.matches ? goal : at + (goal - at) * (1 - Math.exp(-dt * 10));
+      if (Math.abs(goal - at) < 0.05) at = goal;
+      speed = was < 0 ? 0 : speed * 0.7 + (at - was) * 0.3;
+      let best = -1, gap = 1e9;
+      for (const i of ready.keys()) { const g = Math.abs(i - at); if (g < gap) { gap = g; best = i; } }
+      if (best >= 0 && (best !== drawn || dirty)) { draw(ready.get(best), best); drawn = best; dirty = false; }
       words(at / (COUNT - 1));
-      if (at !== goal || making.size) requestAnimationFrame(tick);
+      tidy();
+      decode();
+      if (at !== goal) requestAnimationFrame(tick);
       else running = false;
     }
-    function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } }
+    function wake() { if (!running) { running = true; last = performance.now() - 16; requestAnimationFrame(tick); } }
     function scroll() {
-      const r = film.getBoundingClientRect();
-      const q = clamp(-r.top / Math.max(1, r.height - innerHeight));
+      const q = clamp(scrollY / room);
       if (q !== want) { want = q; wake(); }
     }
     addEventListener("scroll", scroll, { passive: true });
-    addEventListener("resize", () => { dirty = true; scroll(); wake(); });
+    addEventListener("resize", () => { size(); scroll(); wake(); if (kind() !== small) begin(); });
+    size();
     scroll();
-    wake();
+    words(want);
+    begin();
   }
 
   // ---------- pictures and films of the program ----------
