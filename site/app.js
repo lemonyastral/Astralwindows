@@ -103,13 +103,16 @@
       if (W < H) {
         // Standing screen: the computer is at two thirds of the picture, so bring it to the middle.
         const h = Math.min(H * 0.6, (W * 1.75) / a), w = h * a;
-        ctx.drawImage(im, W / 2 - w * 0.672, 0, w, h);
+        const mid = Math.min(0.672 + side(at / (COUNT - 1)) / 2, 1 - W / 2 / w);
+        ctx.drawImage(im, W / 2 - w * mid, 0, w, h);
         canvas.parentElement.style.setProperty("--cut", `${(h / H) * 100}%`);
       } else {
         const k = Math.max(W / im.width, H / im.height), w = im.width * k, h = im.height * k;
         ctx.drawImage(im, (W - w) * 0.62, (H - h) * 0.5, w, h);
       }
     }
+    // The same move to the right as in the film itself (memory and Game Mode chapters).
+    const side = (q) => { const st = (a, b) => ease(clamp((q - a) / (b - a))); return 0.3 * st(0.53, 0.585) * (1 - st(0.665, 0.71)) + 0.18 * st(0.835, 0.88) * (1 - st(0.93, 0.965)); };
     const ease = (x) => x * x * (3 - 2 * x), clamp = (x) => Math.min(1, Math.max(0, x));
     function words(q) {
       const up = innerWidth > innerHeight || innerWidth > 960;

@@ -1,0 +1,1 @@
+How the film on the front page was made. `dump.cjs` reads shapes and movement from the old page, `paint.py` paints the Astral colours and labels, `render.py` renders with Blender Cycles (`pip install bpy`), `web.py` writes the pictures. Paths point to the machine it was made on. Not needed on the web host.
