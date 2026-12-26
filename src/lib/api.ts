@@ -1,4 +1,4 @@
-import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package } from "./types";
+import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package, Busy, Game } from "./types";
 import { version } from "../../package.json";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 import nvidiaProfiles from "../../src-tauri/core/catalogue/nvidia_profiles.json";
@@ -112,6 +112,15 @@ let demoFps: FpsRun[] = typeof location !== "undefined" && new URLSearchParams(l
   ? [1, 2].map((n) => ({ at: 1_782_000_000 - n * 900, game: "example.exe", stats: { frames: 6000, seconds: 60, average: 100, low1: 60, low01: 40, worst_ms: 25, curve: Array.from({ length: 60 }, (_, i) => 100 + 8 * Math.sin(i / 3)) } }))
   : [];
 let demoOneDrive = true;
+let demoBusy: Busy[] = [
+  { name: "chrome.exe", cpu: 6.4, bytes: 2_900_000_000, waits: true },
+  { name: "Discord.exe", cpu: 1.8, bytes: 620_000_000, waits: false },
+  { name: "wallpaper64.exe", cpu: 3.1, bytes: 310_000_000, waits: true },
+];
+let demoGames: Game[] = [
+  { id: "cs2", title: "Counter-Strike 2", on: false, changes: [{ name: "Global shadow quality", now: "3", low: "0", cpu: true }, { name: "Particle detail", now: "2", low: "0", cpu: true }, { name: "Shader detail", now: "1", low: "0", cpu: false }] },
+  { id: "fn", title: "Fortnite", on: false, changes: [{ name: "View distance", now: "3", low: "1", cpu: true }, { name: "Shadows", now: "3", low: "0", cpu: true }, { name: "Post-processing", now: "3", low: "0", cpu: false }] },
+];
 let demoFeatures: Feature[] = [
   { id: "NetFx3", title: ".NET Framework 3.5", sub: "Some older games and programs need it", on: false, pending: false, only_off: false },
   { id: "Containers-DisposableClientVM", title: "Windows Sandbox", sub: "Opens files you do not trust in a throwaway Windows", on: false, pending: false, only_off: false },
@@ -296,6 +305,25 @@ export const api = {
     await wait(900);
     demoAppsLeft = demoAppsLeft.filter((a) => !ids.includes(a.id));
     return { removed: ids, failed: [] };
+  },
+  async busyPrograms(): Promise<Busy[]> {
+    if (inTauri) return call("busy_programs");
+    await wait(600);
+    return demoBusy;
+  },
+  /** Whether the program is gone. */
+  async closeProgram(name: string): Promise<boolean> {
+    if (inTauri) return call("close_program", { name });
+    demoBusy = demoBusy.filter((b) => b.name !== name);
+    return true;
+  },
+  async gamesList(): Promise<Game[]> {
+    if (inTauri) return call("games_list");
+    return demoGames;
+  },
+  async gameLower(id: string, on: boolean): Promise<void> {
+    if (inTauri) return call("game_lower", { id, on });
+    demoGames = demoGames.map((g) => (g.id === id ? { ...g, on } : g));
   },
   async jobStatus(): Promise<Job | null> {
     if (inTauri) return call("job_status");

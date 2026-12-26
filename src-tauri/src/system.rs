@@ -3,11 +3,13 @@
 use crate::{busy, env_var, journal_path, new_reg, new_sh, now_secs};
 use astral_core::features::{self, Feature};
 use astral_core::fps::{self, Run};
+use astral_core::games::{self, Game};
 use astral_core::job::{self, Status};
 use astral_core::log::{self, Level};
 use astral_core::overlays::{self, Overlay};
 use astral_core::winget::{self, Newer, Package};
 use astral_core::onedrive;
+use astral_core::{Hive, RawVal, Registry};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -236,6 +238,121 @@ pub fn let_background_wait(yes: bool) {
         let names = names.into_iter().collect::<Vec<_>>().join(", ");
         log::line(Level::Change, if yes { format!("These give way to the game: {names}") } else { format!("Back to normal: {names}") });
     }
+}
+
+// ---------- what is running ----------
+
+#[derive(Serialize)]
+pub struct Busy {
+    name: String,
+    /// Share of the whole processor.
+    cpu: f32,
+    bytes: u64,
+    /// Whether Game Mode makes it give way.
+    waits: bool,
+}
+
+/// Never offered for closing: drivers, security, anti-cheat and Astral with its window.
+const KEEP: &[&str] = &["astral-windows-tool.exe", "msedgewebview2.exe", "vgc.exe", "vgtray.exe", "faceitservice.exe", "faceitclient.exe", "easyanticheat.exe", "beservice.exe", "msmpeng.exe", "nvcontainer.exe", "nvdisplay.container.exe", "amdrsserv.exe", "radeonsoftware.exe", "audiodg.exe"];
+
+fn can_close(p: &sysinfo::Process) -> bool {
+    let windows = env_var("SystemRoot").unwrap_or_default().to_lowercase();
+    let name = p.name().to_string_lossy().to_lowercase();
+    // Without a path it is protected, so it is left alone.
+    p.exe().is_some_and(|e| !windows.is_empty() && !e.to_string_lossy().to_lowercase().starts_with(&(windows + "\\"))) && !KEEP.contains(&name.as_str())
+}
+
+/// The programs that take the most processor time and memory right now.
+#[tauri::command]
+pub async fn busy_programs() -> Result<Vec<Busy>, String> {
+    work(|| {
+        let mut s = processes();
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        s.refresh_processes(ProcessesToUpdate::All, true);
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+        let mut sum: std::collections::BTreeMap<String, (f32, u64)> = Default::default();
+        for p in s.processes().values().filter(|p| can_close(p)) {
+            let e = sum.entry(p.name().to_string_lossy().into_owned()).or_default();
+            e.0 += p.cpu_usage() / cores;
+            e.1 += p.memory();
+        }
+        let mut list: Vec<Busy> = sum.into_iter().map(|(name, (cpu, bytes))| Busy { waits: CAN_WAIT.contains(&name.to_lowercase().as_str()), name, cpu, bytes }).filter(|b| b.cpu >= 0.5 || b.bytes > 150_000_000).collect();
+        // One percent of the processor weighs as much as 200 MB.
+        list.sort_by(|a, b| (b.cpu as f64 + b.bytes as f64 / 2e8).total_cmp(&(a.cpu as f64 + a.bytes as f64 / 2e8)));
+        list.truncate(10);
+        Ok(list)
+    })
+    .await
+}
+
+/// Asks a program to close, as its own X does, so it can save first. Tells whether it is gone.
+#[tauri::command]
+pub async fn close_program(name: String) -> Result<bool, String> {
+    work(move || {
+        let there = || processes().processes().values().any(|p| p.name().to_string_lossy() == name.as_str() && can_close(p));
+        if !there() {
+            return Ok(true);
+        }
+        log::scope(&format!("Close {name}"), || {
+            use astral_core::Shell;
+            let _ = new_sh().run("taskkill", &["/IM", &name]);
+            for _ in 0..8 {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                if !there() {
+                    return Ok(true);
+                }
+            }
+            log::line(Level::Info, "It is still running");
+            Ok(false)
+        })
+    })
+    .await
+}
+
+// ---------- settings in games ----------
+
+fn games_file() -> PathBuf {
+    journal_path().with_file_name("games.json")
+}
+
+fn find_games() -> Result<Vec<Game>, String> {
+    let local = env_var("LOCALAPPDATA").map(PathBuf::from).filter(|p| p.is_absolute()).ok_or("Windows' folder for settings was not found.")?;
+    let steam = match new_reg().read(Hive::Hkcu, "Software\\Valve\\Steam", "SteamPath") {
+        Ok(Some(RawVal::Str(t))) => Some(PathBuf::from(t)).filter(|p| p.is_absolute()),
+        _ => None,
+    };
+    games::find(&local, steam.as_deref(), &games_file())
+}
+
+#[tauri::command]
+pub async fn games_list() -> Result<Vec<Game>, String> {
+    work(find_games).await
+}
+
+/// Lowers the settings of one game, or puts them back.
+#[tauri::command]
+pub async fn game_lower(id: String, on: bool) -> Result<(), String> {
+    work(move || {
+        let g = find_games()?.into_iter().find(|g| g.id == id).ok_or("This game is not here any more.")?;
+        // A game writes its settings when it closes, and would undo this.
+        if processes().processes().values().any(|p| p.name().to_string_lossy().to_lowercase().starts_with(&g.program)) {
+            return Err(format!("Close {} first.", g.title));
+        }
+        log::scope(&format!("{} settings in {}", if on { "Lower" } else { "Put back" }, g.title), || {
+            if !on {
+                return games::undo(&g.id, &games_file());
+            }
+            games::lower(&g, &games_file())?;
+            g.changes.iter().for_each(|c| log::line(Level::Change, format!("{}: {} -> {}", c.name, c.now, c.low)));
+            Ok(())
+        })
+    })
+    .await
+}
+
+/// Part of "Undo all changes".
+pub fn undo_games() -> Result<usize, String> {
+    games::undo_all(&games_file())
 }
 
 // ---------- frame rate ----------

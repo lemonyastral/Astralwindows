@@ -823,3 +823,45 @@ fn a_background_program_gives_way_and_comes_back() {
     let _ = p.kill();
     let _ = p.wait();
 }
+
+/// How much work a game-like program gets done while others keep every core busy, before and after they give way.
+#[cfg(windows)]
+#[test]
+fn giving_way_gives_the_game_more_processor() {
+    use std::os::windows::process::CommandExt;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{Duration, Instant};
+    let cores = std::thread::available_parallelism().unwrap().get();
+    let work = || {
+        let sum = AtomicU64::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..cores {
+                s.spawn(|| {
+                    let (t, mut n, mut x) = (Instant::now(), 0u64, 1u64);
+                    while t.elapsed() < Duration::from_secs(4) {
+                        for _ in 0..10_000 {
+                            x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+                        }
+                        n += 1;
+                    }
+                    sum.fetch_add(n, Ordering::Relaxed);
+                });
+            }
+        });
+        sum.into_inner() as f64
+    };
+    let alone = work();
+    let shell = native::system_program("powershell").unwrap();
+    let mut others: Vec<_> = (0..cores).map(|_| std::process::Command::new(&shell).args(["-NoProfile", "-Command", "while($true){}"]).creation_flags(0x0800_0020).spawn().unwrap()).collect();
+    std::thread::sleep(Duration::from_secs(5));
+    let before = work();
+    let changed = others.iter().filter(|o| native::give_way(o.id(), true)).count();
+    let after = work();
+    for o in &mut others {
+        let _ = o.kill();
+        let _ = o.wait();
+    }
+    println!("{cores} cores, {changed} programs give way. Work compared with nothing else running: {:.0}% before, {:.0}% after", before / alone * 100.0, after / alone * 100.0);
+    assert_eq!(changed, cores);
+    assert!(after > before);
+}

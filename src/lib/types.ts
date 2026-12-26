@@ -297,3 +297,18 @@ export interface Overlays {
   running: { title: string; how: string }[];
   vulkan: string[];
 }
+
+export interface Busy {
+  name: string;
+  /** Percent of the whole processor. */
+  cpu: number;
+  bytes: number;
+  waits: boolean;
+}
+
+export interface Game {
+  id: string;
+  title: string;
+  on: boolean;
+  changes: { name: string; now: string; low: string; cpu: boolean }[];
+}

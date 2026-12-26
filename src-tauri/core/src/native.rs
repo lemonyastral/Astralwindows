@@ -320,6 +320,22 @@ extern "system" {
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
     fn GetPriorityClass(process: Handle) -> u32;
     fn SetPriorityClass(process: Handle, class: u32) -> i32;
+    fn SetProcessInformation(process: Handle, what: i32, data: *const c_void, size: u32) -> i32;
+}
+
+/// Asks Windows to run a program on the efficient cores at a low clock, and to take its memory first when it runs short.
+/// `false` hands both back to Windows.
+unsafe fn save_power(process: Handle, yes: bool) {
+    const MEMORY_PRIORITY: i32 = 0;
+    const POWER_THROTTLING: i32 = 4;
+    // Version, which settings are decided here, and their values. 1 is the execution speed.
+    let power: [u32; 3] = [1, yes as u32, yes as u32];
+    let memory: u32 = if yes { 2 } else { 5 }; // low, normal
+    // SAFETY: both structures are plain 32-bit numbers that live until the calls return.
+    unsafe {
+        SetProcessInformation(process, POWER_THROTTLING, power.as_ptr().cast(), 12);
+        SetProcessInformation(process, MEMORY_PRIORITY, (&memory as *const u32).cast(), 4);
+    }
 }
 
 /// Lets a background program give way to the game, or puts it back. Only moves between normal and just below normal,
@@ -336,6 +352,9 @@ pub fn give_way(pid: u32, yes: bool) -> bool {
             return false;
         }
         let done = GetPriorityClass(p) == from && SetPriorityClass(p, to) != 0;
+        if done {
+            save_power(p, yes);
+        }
         CloseHandle(p);
         done
     }

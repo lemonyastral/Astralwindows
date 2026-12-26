@@ -225,6 +225,8 @@ async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let _ = tauri::async_runtime::spawn_blocking(|| system::let_background_wait(false)).await;
     let n = tauri::async_runtime::spawn_blocking(apps::undo_nvidia).await.map_err(|e| e.to_string())??;
     undone.extend((0..n).map(|i| format!("nvidia-{i}")));
+    let n = tauri::async_runtime::spawn_blocking(system::undo_games).await.map_err(|e| e.to_string())??;
+    undone.extend((0..n).map(|i| format!("game-{i}")));
     let n = tauri::async_runtime::spawn_blocking(system::undo_features).await.map_err(|e| e.to_string())??;
     undone.extend((0..n).map(|i| format!("feature-{i}")));
     Ok(undone)
@@ -606,6 +608,10 @@ fn main() {
             scan_apps,
             remove_apps,
             app_store_url,
+            system::busy_programs,
+            system::close_program,
+            system::games_list,
+            system::game_lower,
             system::job_status,
             system::job_stop,
             system::winget_list,

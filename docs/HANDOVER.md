@@ -243,3 +243,9 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
 - 17 more tweaks for games and speed (103 in all). The placeholder `game-priority` is gone: `let_background_wait` in `system.rs` lowers background programs in Game Mode instead, because touching the game can upset anti-cheat. The list `CAN_WAIT` must never hold voice chat, recording, drivers or games.
 - `docs/TWEAK_REVIEW.md`: what each tweak really does, and which duplicates were removed. Update it with the catalogue.
 - The clips and pictures on the website still show the old menu.
+
+### Games page (2026-12-27)
+- The user's point: CS2 and most esports games are limited by the processor and memory. Put that first in new work.
+- `games.rs`: lowers settings in the games' own files. Only keys that are already there, and undo leaves what the player changed later. CS2 names were checked against real files on the web, Unreal names against Epic's documents. Dynamic shadows in CS2 stay, they show enemies. Valorant is left out: its settings live online. Never tested with a real game installed.
+- `system.rs`: `busy_programs`, `close_program` (asks like the X does, never forces).
+- `give_way` also asks Windows for efficiency mode and low memory priority. A real test measures the gain on CI.

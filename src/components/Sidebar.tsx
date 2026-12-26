@@ -3,11 +3,12 @@ import { useState } from "react";
 import Icon, { type IconName } from "./Icon";
 import Logo from "./Logo";
 
-export type Page = "dashboard" | "tweaks" | "benchmark" | "cleaner" | "apps" | "windows" | "nvidia" | "startup" | "network" | "settings";
+export type Page = "dashboard" | "tweaks" | "benchmark" | "cleaner" | "apps" | "windows" | "games" | "nvidia" | "startup" | "network" | "settings";
 
 const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = [
   { id: "dashboard", label: "Home", icon: "dashboard" },
   { id: "tweaks", label: "Tweaks", icon: "sliders" },
+  { id: "games", label: "Games", icon: "gamepad" },
   { id: "nvidia", label: "NVIDIA", icon: "monitor" },
   { id: "cleaner", label: "Cleaner", icon: "sparkle" },
   { id: "benchmark", label: "Benchmark", icon: "chart" },

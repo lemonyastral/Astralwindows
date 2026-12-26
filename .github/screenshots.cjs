@@ -5,7 +5,7 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 
 const [exe, out] = process.argv.slice(2);
-const PAGES = ["Home", "Tweaks", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Startup apps", "Windows", "Network", "Settings"];
+const PAGES = ["Home", "Tweaks", "Games", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Startup apps", "Windows", "Network", "Settings"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -98,12 +98,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Home" }).click();
     await page.keyboard.press("Control+k");
     await sleep(1000);
-    await shot("11-Search");
+    await shot("12-Search");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+j");
     await page.getByRole("log").waitFor({ timeout: 5000 });
     await sleep(1500);
-    await shot("12-Console");
+    await shot("13-Console");
     fs.writeFileSync(path.join(out, "errors.txt"), errors.join("\n") || "none\n");
   } finally {
     app.kill();

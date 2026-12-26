@@ -17,6 +17,7 @@ First public beta.
 - Save your choices to a file and load them on another PC.
 - Uninstall programs and clear the folders they leave behind.
 - Uninstall Microsoft Edge and its files. WebView2 stays, because other programs need it.
+- Games: see what takes processor and memory and close it, and lower the settings in Counter-Strike 2, Fortnite, PUBG and other Unreal Engine games with one click.
 - Game Mode also makes browsers, launchers and sync programs give way to the game.
 - Game Mode, cleaner, remove apps, startup apps, network tools and a benchmark for before and after.
 - Checks for things that cost frames: a slow screen setting, memory below its rated speed, Resizable BAR, and a power plan that does not suit the processor.
