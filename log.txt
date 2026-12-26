@@ -1,0 +1,13 @@
+21259885 triangles in the street, shapes made in 0.3 s
+Microsoft Basic Render Driver (dx12), ray tracing: true
+shots/dx12-05.62.png after 82 s
+shots/dx12-16.45.png after 140 s
+21259885 triangles in the street, shapes made in 0.3 s
+Microsoft Basic Render Driver (dx12), ray tracing: false
+shots/dx12-no-rt-05.62.png after 21 s
+21259885 triangles in the street, shapes made in 0.3 s
+Microsoft Basic Render Driver (dx12), ray tracing: true
+shots/dx12-combined-03.00.png after 98 s
+21259885 triangles in the street, shapes made in 0.3 s
+Microsoft Basic Render Driver (dx12), ray tracing: true
+shots/dx12-menu-03.50.png after 112 s
