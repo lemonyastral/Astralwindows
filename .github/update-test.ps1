@@ -18,7 +18,10 @@ function Running { Get-Process astral-windows-tool -ErrorAction SilentlyContinue
 foreach ($round in 1, 2) {
   $old = 0
   if ($round -eq 1) { $old = (Start-Process $app -PassThru).Id; Start-Sleep 5 }
-  else { Running | Stop-Process -Force; Start-Sleep 2; Set-Content $app "broken" }
+  else { Running | Stop-Process -Force; 
+    # Windows, or its antivirus, can hold the file for a moment after the program has closed.
+    for ($i = 1; ; $i++) { Start-Sleep 1; try { Set-Content $app "broken"; break } catch { if ($i -ge 30) { throw } } }
+  }
   & "$root\target\debug\examples\apply_update.exe" $setup $sum $app
   if ($LASTEXITCODE) { throw "Round ${round}: the update did not start" }
   $new = $null
