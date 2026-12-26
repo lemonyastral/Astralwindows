@@ -25,6 +25,13 @@ pub struct PowerSaved {
     pub activated: String,
     /// True when Astral created `activated` and should delete it again.
     pub created: bool,
+    /// Which of Astral's plans it is.
+    #[serde(default = "ultimate")]
+    pub plan: String,
+}
+
+fn ultimate() -> String {
+    "ultimate".into()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

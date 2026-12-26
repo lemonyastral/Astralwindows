@@ -166,7 +166,7 @@ pub fn wild(pattern: &str, name: &str) -> bool {
     pi == p.len()
 }
 
-fn is_reparse(meta: &fs::Metadata) -> bool {
+pub(crate) fn is_reparse(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

@@ -15,6 +15,7 @@ import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
 import Cleaner from "./pages/Cleaner";
 import Debloat from "./pages/Debloat";
+import Nvidia from "./pages/Nvidia";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/SettingsPage";
 import Startup from "./pages/Startup";
@@ -406,7 +407,7 @@ export default function App() {
     { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
     { id: "update", label: update ? `Update to version ${update.version}` : "Check for updates", hint: "Action", icon: "download", run: () => (update ? setUpdateOpen(true) : void checkForUpdate()) },
     { id: "console", label: settings.consoleOpen ? "Close the console" : "Open the console", hint: "Ctrl J", icon: "chevron", run: () => toggleConsole.current() },
-    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Remove apps", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
+    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["nvidia", "NVIDIA", "monitor"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Remove apps", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
       ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
     ),
     ...tweaks.filter((t) => settings.showAdvanced || !t.advanced).map((t) => ({ id: `t-${t.id}`, label: t.title, hint: `Tweak in ${t.category}`, icon: "sliders" as const, run: () => { setJump((j) => ({ query: t.title, n: j.n + 1 })); setPage("tweaks"); } })),
@@ -429,6 +430,7 @@ export default function App() {
                 )}
                 {page === "tweaks" && <Tweaks findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
+                {page === "nvidia" && <Nvidia say={say} log={log} />}
                 {page === "debloat" && <Debloat say={say} log={log} />}
                 {page === "startup" && <Startup say={say} log={log} />}
                 {page === "network" && <Network say={say} log={log} />}

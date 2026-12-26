@@ -570,3 +570,95 @@ fn updates_come_from_github() {
         Err(e) => assert!(e.contains("too many questions"), "{e}"),
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn installed_programs_are_listed_and_readable() {
+    use astral_core::{programs, real::WinRegistry};
+    let var = |n: &str| std::env::var(n).ok();
+    let list = programs::scan(&WinRegistry, &var).unwrap();
+    let locked: Vec<_> = list.iter().filter(|p| p.locked.is_some()).map(|p| (&p.name, &p.locked)).collect();
+    println!("{} programs, cannot be uninstalled here: {locked:?}", list.len());
+    assert!(list.len() > 5 && locked.len() * 4 < list.len());
+    assert!(list.iter().all(|p| programs::is_installed(&WinRegistry, &p.id)));
+}
+
+/// Installs a small program for real, uninstalls it the way Astral does, and moves its leftovers to the recycle bin.
+#[cfg(windows)]
+#[test]
+fn a_program_and_its_leftovers_go_away() {
+    use astral_core::real::{WinRegistry, WinShell};
+    use astral_core::{programs, Hive, RawVal, Registry};
+    let root = std::env::temp_dir().join("astral-uninstall");
+    let dir = root.join("Astral Test Program");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("left.txt"), b"left").unwrap();
+    // reg.exe plays the uninstaller: it removes the entry from Windows' list.
+    let tool = dir.join("uninstall me.exe");
+    std::fs::copy(native::system_program("reg").unwrap(), &tool).unwrap();
+    let key = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AstralTest";
+    let mut reg = WinRegistry;
+    for (n, v) in [
+        ("DisplayName", "Astral Test Program 1.2".to_string()),
+        ("InstallLocation", dir.display().to_string()),
+        // Without quotes on purpose, as many programs do.
+        ("UninstallString", format!("{} delete \"HKLM\\{key}\" /f", tool.display())),
+    ] {
+        reg.write(Hive::Hklm, key, n, &RawVal::Str(v)).unwrap();
+    }
+    let var = |n: &str| std::env::var(n).ok();
+    let all = programs::scan(&reg, &var).unwrap();
+    let p = all.iter().find(|p| p.name == "Astral Test Program 1.2").unwrap().clone();
+    programs::start(&p, &WinShell).unwrap();
+    for _ in 0..40 {
+        if !programs::is_installed(&reg, &p.id) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    assert!(!programs::is_installed(&reg, &p.id), "the uninstaller ran");
+    let left = programs::leftovers(&p, &all, &[(root.clone(), false)]);
+    println!("left: {left:?}");
+    assert_eq!(left.len(), 1);
+    native::recycle(std::path::Path::new(&left[0].path)).unwrap();
+    assert!(!dir.exists());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[cfg(windows)]
+#[test]
+fn without_an_nvidia_card_the_reason_is_told() {
+    match astral_core::nvidia::Driver::open() {
+        Ok(_) => println!("this machine has an NVIDIA driver"),
+        Err(e) => {
+            println!("{e}");
+            assert!(!e.is_empty());
+        }
+    }
+}
+
+/// Uninstalls Edge for real. Only on a machine that is thrown away afterwards.
+#[cfg(windows)]
+#[test]
+fn edge_goes_and_webview2_stays() {
+    use astral_core::edge::{self, Places};
+    use astral_core::real::{WinRegistry, WinShell};
+    use astral_core::{Hive, Registry};
+    if std::env::var("ASTRAL_REMOVE_EDGE").as_deref() != Ok("1") {
+        return println!("skipped, ASTRAL_REMOVE_EDGE is not 1");
+    }
+    let p = Places::from_env(&|n| std::env::var(n).ok()).unwrap();
+    let before = p.status(vec![]);
+    println!("before: {before:?}");
+    assert!(before.installed);
+    let webview = p.program.with_file_name("EdgeWebView").join("Application");
+    let had_webview = webview.is_dir();
+    let left = edge::remove(&p, &mut WinRegistry, &WinShell, true).unwrap();
+    println!("could not delete: {left:?}, webview2 there: {had_webview}");
+    assert!(!p.browser().exists() && !p.program.exists() && !p.data.exists());
+    assert!(p.shortcuts.iter().all(|s| !s.exists()));
+    assert_eq!(webview.is_dir(), had_webview);
+    assert!(p.program.with_file_name("EdgeUpdate").is_dir());
+    assert!(WinRegistry.read(Hive::Hklm, "SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdateDev", "AllowUninstall").unwrap().is_none());
+    edge::allow_again(&mut WinRegistry).unwrap();
+}

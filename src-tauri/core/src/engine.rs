@@ -10,6 +10,27 @@ use std::time::{Duration, Instant};
 const ULTIMATE_TEMPLATE: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
 const HIGH_PERFORMANCE: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 const BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
+/// The option for "whatever plan the user had".
+const OWN_PLAN: &str = "own";
+
+/// A power plan made by someone else, as the values it sets on top of High performance while plugged in.
+#[derive(serde::Deserialize)]
+struct PlanDef {
+    id: String,
+    title: String,
+    name: String,
+    settings: Vec<(String, String, u32)>,
+}
+
+fn power_plans() -> &'static [PlanDef] {
+    #[derive(serde::Deserialize)]
+    struct File {
+        plans: Vec<PlanDef>,
+    }
+    static PLANS: std::sync::OnceLock<Vec<PlanDef>> = std::sync::OnceLock::new();
+    PLANS.get_or_init(|| serde_json::from_str::<File>(include_str!("../catalogue/power_plans.json")).expect("the shipped power plans are valid").plans)
+}
+
 const BALANCED_CPU_NOTE: &str = "Not for your processor. Only half of its cores have the extra game cache, and AMD needs the Balanced plan, Windows Game Mode and Xbox Game Bar to keep games on them.";
 
 #[derive(Clone, Debug, Serialize)]
@@ -326,11 +347,15 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             }
             Action::Command(c) => info.applied = self.command_on(c),
             Action::PowerPlan => {
-                info.applied = match (&j.power, active) {
-                    (Some(p), Some(a)) => p.activated == a,
-                    (None, Some(a)) => a == ULTIMATE_TEMPLATE,
-                    _ => false,
-                };
+                info.kind = "choice".into();
+                info.options = [(OWN_PLAN, "Your own"), ("ultimate", "Ultimate Performance")]
+                    .into_iter()
+                    .map(|(id, label)| OptionInfo { id: id.into(), label: label.into() })
+                    .chain(power_plans().iter().map(|p| OptionInfo { id: p.id.clone(), label: p.title.clone() }))
+                    .collect();
+                info.baseline = Some(OWN_PLAN.into());
+                info.selected = active.map(|a| self.plan_in_use(j, a));
+                info.applied = info.selected.is_some() && info.selected != info.baseline;
                 if self.needs_balanced_plan() {
                     // Still free to choose, but never suggested. Kept in sight while it is on, so that it can be turned off.
                     info.advanced = !info.applied;
@@ -406,6 +431,16 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let t = self.def(id)?;
         if let Some(why) = self.unsupported(&t, None) {
             return Err(format!("\"{}\" is not available on this PC. {why}", t.title));
+        }
+        if matches!(t.action, Action::PowerPlan) {
+            return match option {
+                OWN_PLAN => self.revert_power(),
+                "ultimate" => self.apply_power(),
+                other => match power_plans().iter().find(|p| p.id == other) {
+                    Some(p) => self.apply_plan(Some(p)),
+                    None => Err(format!("\"{}\" has no option \"{option}\".", t.title)),
+                },
+            };
         }
         let Action::Choice(options) = &t.action else {
             return Err(format!("\"{}\" is not a choice.", t.title));
@@ -818,28 +853,55 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         matches!(name, Ok(Some(RawVal::Str(n))) if crate::sensors::is_two_die_x3d(&n))
     }
 
-    fn apply_power(&mut self) -> Result<(), String> {
-        let mut j = self.load()?;
+    /// Which option is on: one of Astral's own, the same plan from somewhere else, or something the user has.
+    fn plan_in_use(&self, j: &Journal, active: &str) -> String {
         if let Some(p) = &j.power {
-            // Astral's plan exists, but someone may have picked another one since.
-            if self.active_scheme()? == p.activated || self.sh.run("powercfg", &["/setactive", &p.activated])?.ok {
+            return if p.activated == active { p.plan.clone() } else { OWN_PLAN.into() };
+        }
+        if active == ULTIMATE_TEMPLATE {
+            return "ultimate".into();
+        }
+        // Imported from a file, the plan has its maker's name.
+        let name = self.sh.run("powercfg", &["/getactivescheme"]).map(|o| o.stdout.to_lowercase()).unwrap_or_default();
+        power_plans().iter().find(|p| name.contains(&p.id)).map(|p| p.id.clone()).unwrap_or_else(|| OWN_PLAN.into())
+    }
+
+    fn apply_power(&mut self) -> Result<(), String> {
+        self.apply_plan(None)
+    }
+
+    /// `None` is Windows' own Ultimate Performance.
+    fn apply_plan(&mut self, plan: Option<&PlanDef>) -> Result<(), String> {
+        let id = plan.map_or("ultimate", |p| p.id.as_str());
+        let mut j = self.load()?;
+        if let Some(p) = j.power.clone() {
+            if p.plan != id {
+                // From one of Astral's plans to another: back to the user's own first, so that one is what is remembered.
+                self.revert_power()?;
+                j = self.load()?;
+            } else if self.active_scheme()? == p.activated || self.sh.run("powercfg", &["/setactive", &p.activated])?.ok {
+                // Astral's plan exists, but someone may have picked another one since.
                 return Ok(());
+            } else {
+                // The plan itself is gone: forget it and make a new one.
+                j.power = None;
             }
-            // The plan itself is gone: forget it and make a new one.
-            j.power = None;
         }
         let previous = self.active_scheme()?;
-        let (activated, created) = {
-            let dup = self.sh.run("powercfg", &["-duplicatescheme", ULTIMATE_TEMPLATE])?;
-            match (dup.ok, find_guid(&dup.stdout)) {
-                (true, Some(g)) => (g, true),
-                _ => (HIGH_PERFORMANCE.to_string(), false),
-            }
+        let copy = |from: &str| self.sh.run("powercfg", &["-duplicatescheme", from]).ok().filter(|o| o.ok).and_then(|o| find_guid(&o.stdout));
+        let (activated, created) = match plan {
+            None => copy(ULTIMATE_TEMPLATE).map_or((HIGH_PERFORMANCE.to_string(), false), |g| (g, true)),
+            Some(_) => (copy(HIGH_PERFORMANCE).or_else(|| copy(BALANCED)).ok_or("Windows would not make a new power plan on this PC.")?, true),
         };
-        j.power = Some(PowerSaved { previous, activated: activated.clone(), created });
+        j.power = Some(PowerSaved { previous, activated: activated.clone(), created, plan: id.into() });
         self.save(&j)?;
-        let set = self.sh.run("powercfg", &["/setactive", &activated])?;
-        if !set.ok {
+        let mut kept = 1;
+        if let Some(p) = plan {
+            let _ = self.sh.run("powercfg", &["/changename", &activated, &p.name]);
+            // A setting that this PC does not have is refused and does not matter.
+            kept = p.settings.iter().filter(|(group, setting, v)| self.sh.run("powercfg", &["/setacvalueindex", &activated, group, setting, &v.to_string()]).is_ok_and(|o| o.ok)).count();
+        }
+        if kept == 0 || !self.sh.run("powercfg", &["/setactive", &activated])?.ok {
             if created {
                 let _ = self.sh.run("powercfg", &["/delete", &activated]);
             }
@@ -854,7 +916,8 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let mut j = self.load()?;
         let Some(p) = j.power.clone() else {
             // The plan was on before Astral came: turning it off means Windows' normal plan.
-            if self.active_scheme()? == ULTIMATE_TEMPLATE {
+            let active = self.active_scheme()?;
+            if self.plan_in_use(&j, &active) != OWN_PLAN {
                 self.sh.run("powercfg", &["/setactive", BALANCED])?;
             }
             return Ok(());
@@ -890,7 +953,8 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if j.game_mode.is_some() {
             return Ok(());
         }
-        let power_by_game = power && j.power.is_none() && !self.needs_balanced_plan();
+        // A plan the user has picked for games stays.
+        let power_by_game = power && j.power.is_none() && !self.needs_balanced_plan() && self.active_scheme().map(|a| self.plan_in_use(&j, &a) == OWN_PLAN).unwrap_or(true);
         if power_by_game {
             self.apply_power()?;
         }
@@ -1125,6 +1189,7 @@ mod tests {
                     *self.active.borrow_mut() = args[1].to_string();
                     ok(String::new())
                 }
+                "/changename" | "/setacvalueindex" if self.schemes.borrow().iter().any(|s| s == args[1]) => ok(String::new()),
                 "/delete" => {
                     self.schemes.borrow_mut().retain(|s| s != args[1]);
                     ok(String::new())
@@ -1246,6 +1311,44 @@ mod tests {
         r.eng.set("ultimate-power-plan", true).unwrap();
         let i = info(&r, "ultimate-power-plan");
         assert!(i.applied && !i.advanced);
+    }
+
+    #[test]
+    fn the_shipped_power_plans_are_clean() {
+        for p in power_plans() {
+            assert!(!p.title.is_empty() && !p.name.is_empty() && p.id != OWN_PLAN && p.id != "ultimate" && p.id == p.id.to_lowercase());
+            let mut seen = std::collections::BTreeSet::new();
+            for (g, s, _) in &p.settings {
+                assert!(find_guid(g).as_ref() == Some(g) && find_guid(s).as_ref() == Some(s), "{g} {s}");
+                assert!(seen.insert((g, s)), "the same setting twice in {}: {s}", p.id);
+            }
+        }
+    }
+
+    #[test]
+    fn plans_can_be_switched_and_the_users_own_always_comes_back() {
+        let mut r = rig("plans", true, None);
+        let on = |r: &Rig| info(r, "ultimate-power-plan").selected.unwrap();
+        assert_eq!(on(&r), "own");
+        *r.active.borrow_mut() = "99999999-2222-3333-4444-555555555555".into();
+        r.eng.set_choice("ultimate-power-plan", "khorvie").unwrap();
+        assert_eq!(on(&r), "khorvie");
+        assert!(info(&r, "ultimate-power-plan").applied);
+        // Game Mode does not replace it.
+        r.eng.game_mode_start().unwrap();
+        assert_eq!(on(&r), "khorvie");
+        r.eng.game_mode_stop().unwrap();
+        assert_eq!(on(&r), "khorvie");
+        r.eng.set_choice("ultimate-power-plan", "ultimate").unwrap();
+        assert_eq!(on(&r), "ultimate");
+        assert_eq!(r.schemes.borrow().len(), 1, "the plan that is not used any more must be gone");
+        r.eng.set_choice("ultimate-power-plan", "own").unwrap();
+        assert_eq!(*r.active.borrow(), "99999999-2222-3333-4444-555555555555");
+        assert!(r.schemes.borrow().is_empty());
+        assert!(r.eng.set_choice("ultimate-power-plan", "nonsense").is_err());
+        r.eng.set_choice("ultimate-power-plan", "khorvie").unwrap();
+        r.eng.revert_all().unwrap();
+        assert_eq!(on(&r), "own");
     }
 
     #[test]

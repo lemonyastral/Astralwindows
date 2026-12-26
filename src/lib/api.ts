@@ -1,6 +1,8 @@
-import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update } from "./types";
+import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program } from "./types";
 import { version } from "../../package.json";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
+import nvidiaProfiles from "../../src-tauri/core/catalogue/nvidia_profiles.json";
+import powerPlans from "../../src-tauri/core/catalogue/power_plans.json";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -46,11 +48,12 @@ const demoUpdate: Update | null = typeof location !== "undefined" && new URLSear
 let demoBytes = 0;
 // The real catalogue, so the preview always shows what the app really has.
 const demoTweaks: TweakInfo[] = (catalogue.tweaks as unknown as CatalogueEntry[]).map((t) => {
-  const baseline = t.options?.find((o) => o.ops.every((op) => JSON.stringify(op.value) === JSON.stringify(op.default)))?.id ?? null;
+  const baseline = t.options?.find((o) => o.ops.every((op) => JSON.stringify(op.value) === JSON.stringify(op.default)))?.id ?? (t.kind === "power" ? "own" : null);
+  const options = t.kind === "power" ? [{ id: "own", label: "Your own" }, { id: "ultimate", label: "Ultimate Performance" }, ...powerPlans.plans.map((p) => ({ id: p.id, label: p.title }))] : t.options ?? [];
   return {
     id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: !!t.advanced, requires: (t.requires ?? "none") as Requires, note: t.note ?? null, tags: t.tags ?? [],
-    kind: t.kind === "choice" || t.kind === "planned" ? t.kind : "toggle",
-    options: (t.options ?? []).map(({ id, label }): OptionInfo => ({ id, label })), selected: baseline, baseline,
+    kind: t.kind === "choice" || t.kind === "planned" ? t.kind : t.kind === "power" ? "choice" : "toggle",
+    options: options.map(({ id, label }): OptionInfo => ({ id, label })), selected: baseline, baseline,
     implemented: t.kind !== "planned", unsupported_reason: null,
     // A few were on before Astral came, so the preview shows how that looks.
     applied: ALREADY.includes(t.id), origin: ALREADY.includes(t.id) ? "already" as const : null, reset: false,
@@ -94,6 +97,15 @@ const demoApps: AppItem[] = [
 ];
 let demoBench: BenchResult[] = [];
 let demoAppsLeft = [...demoApps];
+let demoPrograms: Program[] = [
+  { id: "m:7zip", name: "7-Zip 24.08 (x64)", publisher: "Igor Pavlov", version: "24.08", bytes: 5_900_000, locked: null },
+  { id: "u:discord", name: "Discord", publisher: "Discord Inc.", version: "1.0.9175", bytes: 0, locked: null },
+  { id: "w:webview", name: "Microsoft Edge WebView2 Runtime", publisher: "Microsoft Corporation", version: "143.0", bytes: 0, locked: "Astral and many other programs draw their windows with this." },
+  { id: "m:obs", name: "OBS Studio", publisher: "OBS Project", version: "31.0", bytes: 412_000_000, locked: null },
+];
+let demoGone = "";
+let demoEdge = true;
+let demoNvidia = false;
 let demoTick = 0;
 let demoGame = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -257,6 +269,55 @@ export const api = {
     await wait(900);
     demoAppsLeft = demoAppsLeft.filter((a) => !ids.includes(a.id));
     return { removed: ids, failed: [] };
+  },
+  async listPrograms(): Promise<Program[]> {
+    if (inTauri) return call("list_programs");
+    return demoPrograms.map((p) => ({ ...p }));
+  },
+  async uninstallProgram(id: string): Promise<void> {
+    if (inTauri) return call("uninstall_program", { id });
+    demoGone = demoPrograms.find((p) => p.id === id)?.name ?? "";
+    setTimeout(() => (demoPrograms = demoPrograms.filter((p) => p.id !== id)), 2500);
+  },
+  async programInstalled(id: string): Promise<boolean> {
+    if (inTauri) return call("program_installed", { id });
+    return demoPrograms.some((p) => p.id === id);
+  },
+  async programLeftovers(): Promise<Leftover[]> {
+    if (inTauri) return call("program_leftovers");
+    return demoGone === "OBS Studio" ? [{ path: "C:\\Program Files\\OBS Studio", bytes: 1_200_000, personal: false }, { path: "C:\\Users\\you\\AppData\\Roaming\\OBS Studio", bytes: 48_000_000, personal: true }] : [];
+  },
+  async deleteLeftovers(paths: string[]): Promise<string[]> {
+    if (inTauri) return call("delete_leftovers", { paths });
+    return [];
+  },
+  async edgeStatus(): Promise<EdgeStatus> {
+    if (inTauri) return call("edge_status");
+    return { installed: demoEdge, version: demoEdge ? "143.0.3650.80" : "", bytes: demoEdge ? 1_640_000_000 : 0, other_browsers: ["Firefox"] };
+  },
+  async edgeRemove(withData: boolean): Promise<string[]> {
+    if (inTauri) return call("edge_remove", { withData });
+    await wait(2500);
+    demoEdge = false;
+    return [];
+  },
+  async edgeBack(): Promise<void> {
+    if (inTauri) return call("edge_back");
+    demoEdge = true;
+  },
+  async nvidiaPage(): Promise<NvidiaPage> {
+    if (inTauri) return call("nvidia_page");
+    return { problem: null, items: nvidiaProfiles.profiles.map((p) => ({ id: p.id, title: p.title, by: p.by, on: demoNvidia, settings: (p.settings as [number, number, string][]).map(([id, v, name]) => ({ name: name || `Setting 0x${id.toString(16).toUpperCase().padStart(8, "0")}`, value: v > 0xffff ? `0x${v.toString(16).toUpperCase().padStart(8, "0")}` : String(v) })) })) };
+  },
+  /** Gives how many settings the driver did not take. */
+  async nvidiaSet(id: string, on: boolean): Promise<number> {
+    if (inTauri) return call("nvidia_set", { id, on });
+    demoNvidia = on;
+    return 0;
+  },
+  async nvidiaImport(bytes: number[]): Promise<[string[], number]> {
+    if (inTauri) return call("nvidia_import", { bytes });
+    throw new Error("The preview cannot read profile files.");
   },
   async appStoreUrl(id: string): Promise<string> {
     if (inTauri) return call("app_store_url", { id });

@@ -212,3 +212,33 @@ export interface BenchResult {
   disk_read_mbs: number;
   latency_ms: number | null;
 }
+
+export interface Program {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  bytes: number;
+  /** Why it cannot be uninstalled here. */
+  locked: string | null;
+}
+
+export interface Leftover {
+  path: string;
+  bytes: number;
+  /** Can hold saves or settings. */
+  personal: boolean;
+}
+
+export interface EdgeStatus {
+  installed: boolean;
+  version: string;
+  bytes: number;
+  other_browsers: string[];
+}
+
+export interface NvidiaPage {
+  /** Why profiles cannot be used on this PC. */
+  problem: string | null;
+  items: { id: string; title: string; by: string; on: boolean; settings: { name: string; value: string }[] }[];
+}

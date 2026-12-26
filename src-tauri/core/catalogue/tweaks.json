@@ -313,12 +313,12 @@
     },
     {
       "id": "ultimate-power-plan",
-      "title": "Ultimate Performance power plan",
-      "sub": "Keeps the CPU at full speed",
+      "title": "Power plan",
+      "sub": "Ultimate Performance keeps the CPU at full speed. Khorvie made a plan for games",
       "category": "Performance",
       "kind": "power",
-      "note": "Uses more power. Best for desktops.",
-      "tags": ["power", "cpu", "battery"]
+      "note": "Both use more power and are best for desktops. Khorvie's values are used with credit to him, and also stop the screen and USB from sleeping.",
+      "tags": ["power", "cpu", "battery", "ultimate performance", "khorvie", "high performance"]
     },
     {
       "id": "pause-services",

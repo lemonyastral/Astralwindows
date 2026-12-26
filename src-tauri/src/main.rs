@@ -1,6 +1,8 @@
 // Hides the console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod apps;
+
 use astral_core::bench::{self, BenchResult, Plan};
 use astral_core::debloat::{self, AppItem, Apps, RemoveReport};
 use astral_core::log::{self, Level, Line, LoggedRegistry, LoggedShell};
@@ -214,7 +216,10 @@ async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, servic
 
 #[tauri::command]
 async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    with_engine(&state, |e| log::scope("Undo everything", || e.revert_all()))
+    let mut undone = with_engine(&state, |e| log::scope("Undo everything", || e.revert_all()))?;
+    let n = tauri::async_runtime::spawn_blocking(apps::undo_nvidia).await.map_err(|e| e.to_string())??;
+    undone.extend((0..n).map(|i| format!("nvidia-{i}")));
+    Ok(undone)
 }
 
 #[tauri::command]
@@ -593,6 +598,17 @@ fn main() {
             scan_apps,
             remove_apps,
             app_store_url,
+            apps::list_programs,
+            apps::uninstall_program,
+            apps::program_installed,
+            apps::program_leftovers,
+            apps::delete_leftovers,
+            apps::edge_status,
+            apps::edge_remove,
+            apps::edge_back,
+            apps::nvidia_page,
+            apps::nvidia_set,
+            apps::nvidia_import,
             run_benchmark,
             benchmark_history,
             clear_benchmarks,

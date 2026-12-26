@@ -5,11 +5,14 @@
 
 pub mod bench;
 pub mod debloat;
+pub mod edge;
 pub mod engine;
 pub mod journal;
 pub mod junk;
 pub mod log;
 pub mod network;
+pub mod nvidia;
+pub mod programs;
 pub mod regclean;
 pub mod repair;
 pub mod startup;

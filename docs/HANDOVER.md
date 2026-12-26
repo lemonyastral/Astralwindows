@@ -219,3 +219,9 @@ Every registry value in ReviOS (CC BY-SA 4.0, read only, never copy from), Atlas
 - Left out on purpose: anything on updates, SmartScreen, Defender, firewall rules or BitLocker; the pack's GPU class values (made up or for one card); forced closing of hung programs (loses work); compatibility engine off; `Debugger=taskkill` on Windows files; crash dumps off; OOBE and branding values (only for a new installation).
 - Reserved storage (DISM, about 7 GB) and the indexer's `RespectPowerModes` were considered. The first needs its own state check and room for updates, the second is no longer in Windows' Settings and Game Mode already pauses indexing.
 - PowerToys has tools (windows, keys, colours), no speed settings.
+
+### NVIDIA profiles, power plans, uninstaller and Edge (2026-12-26)
+- **Power plan** (`ultimate-power-plan`) is a choice: own, Ultimate, Khorvie. `core/catalogue/power_plans.json` holds Khorvie's values, written in by us with credit. The old rule "no power plan from the pack" still means: never ship his files.
+- **NVIDIA** (`nvidia.rs`, `Nvidia.tsx`): driver profiles through `nvapi64.dll`. The CS2 values are FPSHEAVEN's public ones (TinyBoost uses the same). One text setting that names the graphics card is left out. Old values are kept in `nvidia.json` next to the journal, and "Undo all" puts them back. Never tested on a real NVIDIA card: CI has none.
+- **Programs** (`programs.rs`): the page only sends an id, the command is read again from the registry. Programs from HKCU start without administrator rights, because any program can write there. Leftover folders are never ticked beforehand and go to the recycle bin.
+- **Edge** (`edge.rs`): Edge's own installer, then its folder, data (optional), shortcuts and autostart. WebView2, EdgeCore and EdgeUpdate must stay. CI removes Edge for real with `ASTRAL_REMOVE_EDGE=1`. No undo, but "Get Edge back".

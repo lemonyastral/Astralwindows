@@ -312,3 +312,43 @@ pub fn reset_display(id: &str) {
     // SAFETY: a null mode means "what is saved".
     unsafe { ChangeDisplaySettingsExW(name.as_ptr(), std::ptr::null(), 0, 0, std::ptr::null()) };
 }
+
+// ---------- recycle bin ----------
+
+#[repr(C)]
+struct FileOperation {
+    window: Handle,
+    what: u32,
+    from: *const u16,
+    to: *const u16,
+    flags: u16,
+    aborted: i32,
+    names: *mut c_void,
+    title: *const u16,
+}
+#[link(name = "shell32")]
+extern "system" {
+    fn SHFileOperationW(op: *mut FileOperation) -> i32;
+}
+
+/// Moves a file or folder to the recycle bin, where the user can get it back.
+pub fn recycle(path: &std::path::Path) -> Result<(), String> {
+    const DELETE: u32 = 3;
+    const SILENT: u16 = 0x4;
+    const NO_CONFIRMATION: u16 = 0x10;
+    const ALLOW_UNDO: u16 = 0x40;
+    const NO_ERROR_UI: u16 = 0x400;
+    if !path.is_absolute() {
+        return Err("Only a full path can be moved to the recycle bin.".into());
+    }
+    // A list of names, ended by an empty one.
+    let mut from = wide(&path.display().to_string());
+    from.push(0);
+    let mut op = FileOperation { window: 0, what: DELETE, from: from.as_ptr(), to: std::ptr::null(), flags: SILENT | NO_CONFIRMATION | ALLOW_UNDO | NO_ERROR_UI, aborted: 0, names: std::ptr::null_mut(), title: std::ptr::null() };
+    // SAFETY: the list lives until the call returns, and the structure is the 64-bit SHFILEOPSTRUCTW.
+    let r = unsafe { SHFileOperationW(&mut op) };
+    if r != 0 || op.aborted != 0 || path.exists() {
+        return Err(format!("{} is in use or protected.", path.display()));
+    }
+    Ok(())
+}
