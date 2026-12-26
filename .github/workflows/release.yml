@@ -1,0 +1,65 @@
+name: Release
+
+# A new version number on main becomes a public release, after every test has passed.
+# The website and the updater inside Astral both read the newest release, so nothing else has to be done.
+# How to: raise the version (tauri.conf.json, Cargo.toml, package.json), write what is new in CHANGELOG.md, merge.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: release
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Is this a new version?
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/release-notes.py > /dev/null
+          tag="v$(jq -r .version src-tauri/tauri.conf.json)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "new=false"; else echo "new=true"; fi >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Build and test
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: write
+
+  publish:
+    name: Publish
+    needs: [version, test]
+    if: needs.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: astral-windows-tool
+          path: app
+      - name: Publish on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          mkdir out
+          # Always the same name: the website links to releases/latest/download/<this name>.
+          cp app/bundle/nsis/*-setup.exe out/Astral-Windows-Tool-Setup.exe
+          (cd out && sha256sum *.exe > SHA256SUMS.txt)
+          python3 .github/release-notes.py > notes.md
+          # Hidden until every file is there, so nobody is offered half a release.
+          gh release create "$TAG" out/* --draft --target "$GITHUB_SHA" --title "Astral Windows Tool ${TAG#v}" --notes-file notes.md
+          gh release edit "$TAG" --draft=false --latest

@@ -549,3 +549,24 @@ fn native_calls_answer_sensibly() {
     println!("screens: {screens:?}");
     assert!(screens.iter().all(|d| d.max_hz >= d.hz && d.width > 0));
 }
+
+/// Asks GitHub for real. When a release exists, it is downloaded and checked, but not started.
+#[cfg(windows)]
+#[test]
+fn updates_come_from_github() {
+    use astral_core::update;
+    match update::check("0.0.1") {
+        Ok(None) => println!("no public release yet"),
+        Ok(Some(u)) => {
+            let dir = std::env::temp_dir().join("astral-update-real");
+            let mut seen = 0;
+            update::download(&u, &dir, |n| seen = n).expect("download and checksum");
+            assert_eq!(seen, u.bytes);
+            println!("version {} downloaded and checked, {} bytes", u.version, u.bytes);
+            assert_eq!(update::check("999.0.0"), Ok(None));
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        // Build machines share an address, and GitHub limits questions per address.
+        Err(e) => assert!(e.contains("too many questions"), "{e}"),
+    }
+}

@@ -11,10 +11,11 @@ use astral_core::startup::StartupItem;
 use astral_core::regclean::{BackupInfo, RegCleanReport, RegCleaner, RegIssue};
 use astral_core::sensors::{self, GpuReading, HardwareInfo};
 use astral_core::tweaks::Catalogue;
+use astral_core::update::{self, Update};
 use astral_core::{Engine, Listing, RestoreOutcome};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use sysinfo::{CpuRefreshKind, System};
@@ -463,6 +464,56 @@ mod screen {
     pub async fn display_reset(_id: String) {}
 }
 
+/// Bytes downloaded so far, and whether a download is running.
+static UPDATE_BYTES: AtomicU64 = AtomicU64::new(0);
+static UPDATING: AtomicBool = AtomicBool::new(false);
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Is there a newer Astral on GitHub?
+#[tauri::command]
+async fn update_check() -> Result<Option<Update>, String> {
+    tauri::async_runtime::spawn_blocking(|| update::check(VERSION)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn update_progress() -> u64 {
+    UPDATE_BYTES.load(Ordering::Relaxed)
+}
+
+/// Downloads the newest Astral, checks it, starts its installer and closes. The installer starts Astral again.
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
+    if UPDATING.swap(true, Ordering::SeqCst) {
+        return Err("The update is already on its way.".into());
+    }
+    UPDATE_BYTES.store(0, Ordering::Relaxed);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        log::scope("Update Astral", || {
+            let u = update::check(VERSION)?.ok_or("This is already the newest version.")?;
+            log::line(Level::Info, format!("Downloading version {} from GitHub", u.version));
+            let dir = std::env::temp_dir().join("AstralWindowsTool");
+            let installer = update::download(&u, &dir, |n| UPDATE_BYTES.store(n, Ordering::Relaxed))?;
+            log::line(Level::Info, "The file matches the checksum on GitHub. Starting the installer.");
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let next = update::app_after_update(&exe, std::env::var_os("ProgramFiles").map(PathBuf::from));
+            // Wait for a change that is being written, and let no new one start.
+            let state = app.state::<AppState>();
+            let _engine = state.engine.lock().map_err(busy)?;
+            update::start(&installer, &next)?;
+            // The installer needs a moment to open its own file before Astral lets go of it.
+            std::thread::sleep(Duration::from_millis(1200));
+            app.exit(0);
+            std::thread::sleep(Duration::from_secs(5));
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string());
+    UPDATING.store(false, Ordering::SeqCst);
+    result?
+}
+
 fn make_engine() -> Result<Eng, Vec<String>> {
     let catalogue = Catalogue::embedded()?;
     #[cfg(windows)]
@@ -545,6 +596,9 @@ fn main() {
             run_benchmark,
             benchmark_history,
             clear_benchmarks,
+            update_check,
+            update_progress,
+            update_install,
             console_lines,
             console_clear,
             repair_scan,

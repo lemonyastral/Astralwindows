@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import Icon, { type IconName } from "./Icon";
 import Logo from "./Logo";
@@ -24,9 +24,12 @@ interface Props {
   onSearch: () => void;
   /** How many things Astral has changed right now, not counting what was on before. */
   changed: number;
+  /** Version number of a newer Astral, when there is one. */
+  update: string | null;
+  onUpdate: () => void;
 }
 
-export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch, changed }: Props) {
+export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch, changed, update, onUpdate }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -76,6 +79,25 @@ export default function Sidebar({ page, onNavigate, onUndoAll, version, onSearch
       </nav>
 
       <div className="flex-1" />
+
+      <AnimatePresence>
+        {update && (
+          <motion.button
+            key="update"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            onClick={onUpdate}
+            className="update-glow relative flex shrink-0 items-center gap-3 overflow-hidden rounded-xl border border-accent/50 bg-accent/15 px-3 py-2.5 text-left"
+          >
+            <Icon name="download" color="var(--color-accent)" />
+            <span className="text-[.8125rem] font-semibold">
+              New update
+              <span className="block text-[.75rem] font-normal text-mute">Version {update} is ready</span>
+            </span>
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       {confirming ? (
         <div className="flex flex-col gap-2.5 rounded-xl border border-accent/40 p-3 text-[.8125rem]">

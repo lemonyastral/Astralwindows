@@ -7,9 +7,10 @@ import CommandPalette, { type Command } from "./components/CommandPalette";
 import Icon from "./components/Icon";
 import Sidebar, { type Page } from "./components/Sidebar";
 import Splash from "./components/Splash";
+import UpdatePanel from "./components/UpdatePanel";
 import { api } from "./lib/api";
 import { loadSettings, saveSettings } from "./lib/settings";
-import type { Finding, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats } from "./lib/types";
+import type { Finding, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, Update } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
 import Cleaner from "./pages/Cleaner";
@@ -55,6 +56,8 @@ export default function App() {
   const [findings, setFindings] = useState<Finding[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [palette, setPalette] = useState(false);
+  const [update, setUpdate] = useState<Update | null>(null);
+  const [updateOpen, setUpdateOpen] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
   const [launch, setLaunch] = useState<Sequence>(null);
   const scroller = useRef<HTMLElement>(null);
@@ -149,7 +152,7 @@ export default function App() {
         setSplashMsg("Ready");
       } catch (e) {
         if (!alive) return;
-        setInfo({ version: "0.1.0", is_admin: false, os: "Windows", journal_path: "", other_user: null });
+        setInfo({ version: "", is_admin: false, os: "Windows", journal_path: "", other_user: null });
         say({ kind: "error", text: (e as Error).message });
       }
       await minimum;
@@ -161,6 +164,30 @@ export default function App() {
       alive = false;
     };
   }, [say]);
+
+  // A newer Astral? Asked quietly: no internet is no reason for an error message.
+  useEffect(() => {
+    if (!ready || !settings.lookForUpdates) return;
+    const look = () => api.updateCheck().then((u) => u && setUpdate(u)).catch(() => {});
+    void look();
+    const id = window.setInterval(look, 6 * 3600 * 1000);
+    return () => window.clearInterval(id);
+  }, [ready, settings.lookForUpdates]);
+
+  // The first start after an update says so.
+  useEffect(() => {
+    if (!ready || !info) return;
+    try {
+      const before = localStorage.getItem("astral.version");
+      localStorage.setItem("astral.version", info.version);
+      if (before && before !== info.version) {
+        log(`Updated to version ${info.version}`);
+        say({ kind: "ok", text: `Astral is now version ${info.version}. Your settings and undo history are still here.` });
+      }
+    } catch {
+      /* storage can be unavailable; then there is just no message */
+    }
+  }, [ready, info, log, say]);
 
   // Live numbers every 2 seconds.
   useEffect(() => {
@@ -322,6 +349,23 @@ export default function App() {
     }
   }
 
+  async function checkForUpdate() {
+    try {
+      const u = await api.updateCheck();
+      setUpdate(u);
+      if (u) setUpdateOpen(true);
+      else say({ kind: "ok", text: "You have the newest version of Astral." });
+    } catch (e) {
+      say({ kind: "error", text: (e as Error).message });
+    }
+  }
+
+  /** Waits for changes that are being made first. Astral closes when the installer starts, so this only comes back with an error. */
+  async function installUpdate() {
+    await queue.current;
+    await api.updateInstall();
+  }
+
   async function setGameMode(active: boolean) {
     await withSequence(active ? "start" : "stop", async () => {
       await queue.current;
@@ -360,6 +404,7 @@ export default function App() {
   const commands: Command[] = [
     { id: "game", label: game ? "Stop Game Mode" : "Start Game Mode", hint: "Action", icon: "bolt", run: () => void setGameMode(!game) },
     { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
+    { id: "update", label: update ? `Update to version ${update.version}` : "Check for updates", hint: "Action", icon: "download", run: () => (update ? setUpdateOpen(true) : void checkForUpdate()) },
     { id: "console", label: settings.consoleOpen ? "Close the console" : "Open the console", hint: "Ctrl J", icon: "chevron", run: () => toggleConsole.current() },
     ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["debloat", "Remove apps", "trash"], ["startup", "Startup apps", "power"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
       ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
@@ -373,7 +418,7 @@ export default function App() {
 
       {info && (
         <div className="relative flex h-full w-full">
-          <Sidebar changed={tweaks.filter((t) => t.origin === "astral").length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} />
+          <Sidebar changed={tweaks.filter((t) => t.origin === "astral").length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} update={update?.version ?? null} onUpdate={() => setUpdateOpen(true)} />
           <div className="relative flex min-w-0 flex-1" data-console={settings.consoleOpen ? "open" : "closed"}>
           <Space load={stats?.cpu ?? null} temp={live?.cpu_temp_c ?? live?.gpus[0]?.temp_c ?? null} game={game} still={settings.reduceMotion} sequence={launch} steps={launchSteps}>
           <main ref={scroller} className="h-full overflow-x-hidden overflow-y-auto">
@@ -387,7 +432,7 @@ export default function App() {
                 {page === "debloat" && <Debloat say={say} log={log} />}
                 {page === "startup" && <Startup say={say} log={log} />}
                 {page === "network" && <Network say={say} log={log} />}
-                {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} />}
+                {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} update={update} onCheck={checkForUpdate} onUpdate={() => setUpdateOpen(true)} />}
                 {page === "benchmark" && <Benchmark say={say} log={log} />}
               </motion.div>
             </AnimatePresence>
@@ -397,6 +442,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <UpdatePanel open={updateOpen} update={update} current={info?.version ?? ""} onInstall={installUpdate} onClose={() => setUpdateOpen(false)} />
 
       <AnimatePresence>
         {notice && (

@@ -1,4 +1,5 @@
-import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo } from "./types";
+import type { Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update } from "./types";
+import { version } from "../../package.json";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 
 /** True inside the real Astral window. In a plain browser we serve demo data so the UI can be developed anywhere. */
@@ -38,6 +39,11 @@ let demoTrial = false;
 let demoFindings: Finding[] = [
   { id: "input-buffer", title: "Mouse and keyboard buffer is too small", why: "It can drop mouse movement and key presses, and gives no lower delay.", details: ["MouseDataQueueSize is 30, normally 100"] },
 ];
+// Opening the preview with ?update shows how an update looks. The text is an example.
+const demoUpdate: Update | null = typeof location !== "undefined" && new URLSearchParams(location.search).has("update")
+  ? { version: "9.9.9", notes: "Example of what an update looks like.\n\n- First thing that is new\n- Second thing that is new\n- A bug that is fixed", bytes: 5_400_000, published: "2026-12-26T10:00:00Z" }
+  : null;
+let demoBytes = 0;
 // The real catalogue, so the preview always shows what the app really has.
 const demoTweaks: TweakInfo[] = (catalogue.tweaks as unknown as CatalogueEntry[]).map((t) => {
   const baseline = t.options?.find((o) => o.ops.every((op) => JSON.stringify(op.value) === JSON.stringify(op.default)))?.id ?? null;
@@ -100,7 +106,7 @@ export const api = {
   },
   async appInfo(): Promise<AppInfo> {
     if (inTauri) return call("app_info");
-    return { version: "0.1.0", is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json", other_user: null };
+    return { version, is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json", other_user: null };
   },
   async listTweaks(): Promise<Listing> {
     if (inTauri) return call("list_tweaks");
@@ -301,6 +307,25 @@ export const api = {
     say("ok", "Done");
     demoFindings = demoFindings.filter((f) => !ids.includes(f.id));
     return demoFindings;
+  },
+  /** A newer Astral on GitHub, or null when this is the newest. */
+  async updateCheck(): Promise<Update | null> {
+    if (inTauri) return call("update_check");
+    await wait(500);
+    return demoUpdate;
+  },
+  /** Bytes downloaded so far. */
+  async updateProgress(): Promise<number> {
+    if (inTauri) return call("update_progress");
+    return demoBytes;
+  },
+  /** Downloads and starts the installer. Astral then closes, so this normally never answers. */
+  async updateInstall(): Promise<void> {
+    if (inTauri) return call("update_install");
+    for (demoBytes = 0; demoBytes < demoUpdate!.bytes; demoBytes += 90_000) await wait(50);
+    demoBytes = demoUpdate!.bytes;
+    await wait(1500);
+    throw new Error("This is a preview in a browser. Nothing was installed.");
   },
   async clearBenchmarks(): Promise<void> {
     if (inTauri) return call("clear_benchmarks");

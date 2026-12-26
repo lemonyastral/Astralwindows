@@ -18,6 +18,7 @@ pub(crate) mod testutil;
 pub mod sensors;
 pub mod tweaks;
 pub mod types;
+pub mod update;
 
 #[cfg(windows)]
 pub mod native;

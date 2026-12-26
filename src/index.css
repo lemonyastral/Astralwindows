@@ -140,3 +140,8 @@ button:disabled { animation: none; }
 }
 /* The console: plain text in columns, so changes line up. */
 .console-text { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.75rem; line-height: 1.55; }
+
+/* "New update" in the sidebar: a soft light passes by now and then. */
+.update-glow::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%); transform: translateX(-110%); animation: updateGlow 5s ease-in-out infinite; pointer-events: none; }
+@keyframes updateGlow { 0%, 60% { transform: translateX(-110%) } 85%, 100% { transform: translateX(110%) } }
+[data-motion="reduced"] .update-glow::after { animation: none; }

@@ -82,6 +82,15 @@ export interface Settings {
   gamePowerPlan: boolean;
   gamePauseServices: boolean;
   consoleOpen: boolean;
+  /** Ask GitHub for a newer Astral at start and every six hours. */
+  lookForUpdates: boolean;
+}
+
+export interface Update {
+  version: string;
+  notes: string;
+  bytes: number;
+  published: string;
 }
 
 /** One change the user queued on the Tweaks page. */
