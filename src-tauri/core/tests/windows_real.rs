@@ -815,10 +815,12 @@ fn windows_files_are_repaired() {
 #[cfg(windows)]
 #[test]
 fn a_background_program_gives_way_and_comes_back() {
-    let mut p = std::process::Command::new(native::system_program("ping").unwrap()).args(["-n", "20", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+    use std::os::windows::process::CommandExt;
+    // Normal priority on purpose: a program inherits a lower one from who starts it.
+    let mut p = std::process::Command::new(native::system_program("ping").unwrap()).creation_flags(0x20).args(["-n", "20", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
     assert!(native::give_way(p.id(), true) && !native::give_way(p.id(), true), "changed once");
     assert!(native::give_way(p.id(), false) && !native::give_way(p.id(), false));
     let _ = p.kill();
     let _ = p.wait();
-    assert!(!native::give_way(4, true), "never Windows itself");
+    assert!(!native::give_way(p.id(), true), "it is gone");
 }
