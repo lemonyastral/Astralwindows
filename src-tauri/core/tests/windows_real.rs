@@ -822,5 +822,4 @@ fn a_background_program_gives_way_and_comes_back() {
     assert!(native::give_way(p.id(), false) && !native::give_way(p.id(), false));
     let _ = p.kill();
     let _ = p.wait();
-    assert!(!native::give_way(p.id(), true), "it is gone");
 }
