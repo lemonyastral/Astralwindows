@@ -20,7 +20,12 @@ foreach ($round in 1, 2) {
   if ($round -eq 1) { $old = (Start-Process $app -PassThru).Id; Start-Sleep 5 }
   else { Running | Stop-Process -Force; 
     # Windows, or its antivirus, can hold the file for a moment after the program has closed.
-    for ($i = 1; ; $i++) { Start-Sleep 1; try { Set-Content $app "broken"; break } catch { if ($i -ge 30) { throw } } }
+    for ($i = 1; ; $i++) { Start-Sleep 1; try { Set-Content $app "broken"; break } catch {
+        $still = Get-Process astral-windows-tool -ErrorAction SilentlyContinue
+        if ($still) { Write-Host "Still running after ${i} s: $($still.Id -join ', ')"; $still | Stop-Process -Force -ErrorAction SilentlyContinue }
+        if ($i -ge 120) { throw }
+      } }
+    Write-Host "The file was free after ${i} s"
   }
   & "$root\target\debug\examples\apply_update.exe" $setup $sum $app
   if ($LASTEXITCODE) { throw "Round ${round}: the update did not start" }
