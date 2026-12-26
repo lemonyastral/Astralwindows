@@ -3,7 +3,6 @@
 $ErrorActionPreference = "Stop"
 $root = Join-Path $env:GITHUB_WORKSPACE "src-tauri"
 $setup = (Get-ChildItem "$root\target\release\bundle\nsis\*.exe" | Select-Object -First 1).FullName
-$built = (Get-FileHash "$root\target\release\astral-windows-tool.exe").Hash
 $sum = (Get-FileHash $setup).Hash.ToLower()
 $app = "$env:ProgramFiles\Astral Windows Tool\astral-windows-tool.exe"
 
@@ -13,6 +12,7 @@ if ($LASTEXITCODE) { throw "The test helper did not build" }
 Pop-Location
 Start-Process $setup -ArgumentList "/S" -Wait
 if (-not (Test-Path $app)) { throw "Astral was not installed at $app" }
+$built = (Get-FileHash $app).Hash # the installer marks its copy a little, so compare with an installed one
 
 function Running { Get-Process astral-windows-tool -ErrorAction SilentlyContinue | Where-Object Path -eq $app }
 foreach ($round in 1, 2) {

@@ -23,6 +23,8 @@ jobs:
       - name: Run unit tests
         working-directory: src-tauri
         run: cargo test -p astral-core
+      - name: The website lists exactly what the app has
+        run: python3 site/build.py --check
 
   windows-real-tests:
     name: Windows real tests

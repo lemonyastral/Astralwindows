@@ -182,7 +182,7 @@ pub fn helper_line(installer: &Path, app: &Path) -> Result<String, String> {
     if [&i, &a].iter().any(|p| p.contains(['"', '%', '\r', '\n'])) {
         return Err("Astral is in a folder with a name the updater cannot use. Download the new version from the website.".into());
     }
-    Ok(format!("/D /V:OFF /S /C \"\"{i}\" /P /UPDATE & start \"\" \"{a}\"\""))
+    Ok(format!("/D /V:OFF /S /C \"start \"\" /wait \"{i}\" /P /UPDATE & start \"\" \"{a}\"\""))
 }
 
 /// Starts the installer. Astral must close right after, so that its own file can be replaced.
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn the_helper_installs_and_then_starts_astral() {
         let line = helper_line(Path::new(r"C:\Users\A & B\Temp\Astral-0.3.0-Setup.exe"), Path::new(r"C:\Program Files\Astral Windows Tool\astral-windows-tool.exe")).unwrap();
-        assert_eq!(line, r#"/D /V:OFF /S /C ""C:\Users\A & B\Temp\Astral-0.3.0-Setup.exe" /P /UPDATE & start "" "C:\Program Files\Astral Windows Tool\astral-windows-tool.exe"""#);
+        assert_eq!(line, r#"/D /V:OFF /S /C "start "" /wait "C:\Users\A & B\Temp\Astral-0.3.0-Setup.exe" /P /UPDATE & start "" "C:\Program Files\Astral Windows Tool\astral-windows-tool.exe"""#);
         assert!(helper_line(Path::new("C:\\a%PATH%\\x.exe"), Path::new("b")).is_err());
         assert!(helper_line(Path::new("x"), Path::new("a\" & calc \"")).is_err());
     }
