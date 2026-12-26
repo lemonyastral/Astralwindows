@@ -313,6 +313,34 @@ pub fn reset_display(id: &str) {
     unsafe { ChangeDisplaySettingsExW(name.as_ptr(), std::ptr::null(), 0, 0, std::ptr::null()) };
 }
 
+// ---------- priority ----------
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+    fn GetPriorityClass(process: Handle) -> u32;
+    fn SetPriorityClass(process: Handle, class: u32) -> i32;
+}
+
+/// Lets a background program give way to the game, or puts it back. Only moves between normal and just below normal,
+/// so a program that chose its own priority keeps it. Tells whether it was changed.
+pub fn give_way(pid: u32, yes: bool) -> bool {
+    const NORMAL: u32 = 0x20;
+    const BELOW_NORMAL: u32 = 0x4000;
+    const SET_AND_ASK: u32 = 0x0200 | 0x1000;
+    let (from, to) = if yes { (NORMAL, BELOW_NORMAL) } else { (BELOW_NORMAL, NORMAL) };
+    // SAFETY: the handle is checked before use and closed once.
+    unsafe {
+        let p = OpenProcess(SET_AND_ASK, 0, pid);
+        if p == 0 {
+            return false;
+        }
+        let done = GetPriorityClass(p) == from && SetPriorityClass(p, to) != 0;
+        CloseHandle(p);
+        done
+    }
+}
+
 // ---------- recycle bin ----------
 
 #[repr(C)]

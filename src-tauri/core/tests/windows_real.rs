@@ -30,7 +30,7 @@ fn all_ops(cat: &Catalogue) -> Vec<RegOp> {
             _ => {}
         }
     }
-    v
+    astral_core::tweaks::on_this_pc(&WinRegistry, &v)
 }
 
 fn snapshot(ops: &[RegOp]) -> Vec<(Hive, String, String, Option<RawVal>)> {
@@ -47,6 +47,15 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
     for t in &cat.tweaks {
         match &t.action {
             Action::Registry(ops) => {
+                let ops = &astral_core::tweaks::on_this_pc(&WinRegistry, ops);
+                if ops.is_empty() {
+                    println!("{}: this network card does not have it", t.id);
+                    assert!(eng.set(&t.id, true).is_err());
+                    continue;
+                }
+                if t.id.starts_with("network-") {
+                    println!("{}: {:?}", t.id, ops.iter().map(|o| (&o.key[o.key.len() - 4..], &o.name)).collect::<Vec<_>>());
+                }
                 eng.set(&t.id, true).unwrap_or_else(|e| panic!("{}: apply failed: {e}", t.id));
                 // Values that are one part of a list are checked through the listing below.
                 for o in ops.iter().filter(|o| o.part.is_none()) {
@@ -801,4 +810,15 @@ fn windows_files_are_repaired() {
     let r = astral_core::restore::windows_files();
     println!("repair: {r:?}");
     assert!(r.is_ok());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_background_program_gives_way_and_comes_back() {
+    let mut p = std::process::Command::new(native::system_program("ping").unwrap()).args(["-n", "20", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+    assert!(native::give_way(p.id(), true) && !native::give_way(p.id(), true), "changed once");
+    assert!(native::give_way(p.id(), false) && !native::give_way(p.id(), false));
+    let _ = p.kill();
+    let _ = p.wait();
+    assert!(!native::give_way(4, true), "never Windows itself");
 }

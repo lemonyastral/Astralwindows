@@ -1,10 +1,10 @@
 # What each tweak really does
 
-Reviewed 2026-12-26. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-26, 103 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
-## Can help games (7)
+## Can help games (13)
 
 | Tweak | Verdict |
 |---|---|
@@ -15,16 +15,23 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Windows Game Mode | On from the start. Only helps when something else is busy. |
 | Turn off Xbox Game Bar capture | Only when background recording was on. It is off from the start on most PCs. |
 | Turn off Memory Integrity | Independent tests differ: from nothing up to a few percent, most on older processors. Lowers security. |
+| Variable refresh rate in more games | A Windows setting for windowed DirectX 11 games. Smoother on a screen with variable refresh rate, not more FPS. |
+| Turn off Auto HDR | Only on an HDR screen where it was on. The cost is small. |
+| Real full screen in older games | Fixes stutter in some older games. No difference or worse in others. |
+| Keep ping steady during Windows downloads | Steadier ping while Windows downloads in the background. Documented by Microsoft. |
+| Do not slow down games that crashed | Only for a game Windows has put on its slower memory after crashes. Microsoft documents it for Windows 7, and the setting is still there. |
+| Keep the network card awake | Against short drops from power saving. No lower ping otherwise. |
 
-## No proven gain (3)
+## No proven gain (4)
 
 | Tweak | Verdict |
 |---|---|
 | Turn off power throttling | Games are not throttled while you play them. Can help a game or server in the background. |
 | Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
 | Turn off multiplane overlay | A fix for flicker, not a gain. Forum reports say the old value alone stopped working on 24H2, so the newer value is written too since 2026-12-26. |
+| Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
 
-## Works, not FPS (26)
+## Works, not FPS (36)
 
 | Tweak | Verdict |
 |---|---|
@@ -45,12 +52,22 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Stop suggested apps from installing | Does what it says. No FPS gain is claimed. |
 | Open startup apps without delay | Startup apps start sooner. The start itself can feel busier. |
 | Keep Windows Update away from drivers | Does what it says. No FPS gain is claimed. |
+| Fewer background processes | Fewer processes and less memory used. No FPS gain unless memory is short. |
+| Do not note when files are read | Fewer writes. Too small to feel on an SSD. |
+| No old short file names | Only noticed in folders with very many files. |
+| Stop Chrome in the background | Does what it says. No FPS gain is claimed. |
+| Stay offline while asleep | Does what it says. No FPS gain is claimed. |
+| Do not reopen programs by themselves | Does what it says. No FPS gain is claimed. |
 | Turn off Sticky Keys shortcuts | Stops an interruption. No FPS gain. |
 | Stop Alt+Shift from switching keyboard language | Stops an interruption. No FPS gain. |
 | Let your RGB program control the lights | Stops an interruption. No FPS gain. |
 | Stop the controller from opening Game Bar | Stops an interruption. No FPS gain. |
 | Keep game volume during calls | Works. Nothing to do with FPS. |
 | Turn off pop-up notifications | Stops an interruption. No FPS gain. |
+| No update restarts while you play | No restart in the middle of a game. Updates are still installed. |
+| Turn off the Windows key | Stops slips. No FPS gain. |
+| Shortest key repeat delay | Works where Windows key repeat is used. Not in most shooters. |
+| No Game Bar tips | Removes a pop-up. |
 | Do not share updates with other PCs | Does what it says. No lower ping. |
 | Encrypt website lookups | Does what it says. No lower ping. |
 | Stop asking the local network for names | Does what it says. No lower ping. |
@@ -121,5 +138,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 - Apps: three entries for Xbox Game Bar became one.
 - "Disable Recall and Copilot" is now "Disable Recall". The Copilot app is removed under Apps, in one place.
 - OneDrive and Edge have their own tabs and are not in the list of programs too.
+
+Looked at for the 17 tweaks added in the evening and left out: process priority through Image File Execution Options (anti-cheat can react, so Game Mode lowers background programs instead), USB selective suspend (Microsoft strongly recommends to keep it), automatic maintenance off (stops TRIM), Xbox services off (they only start when needed), global timer resolution and memory compression (no proof).
 
 Guards against new ones: `tweaks.rs` (registry values, services, tasks, commands, titles), `debloat.rs` (packages, titles), `winget.rs` (ids, titles), `features.rs`.

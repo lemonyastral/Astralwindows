@@ -566,6 +566,87 @@
       ]
     },
     {
+      "id": "group-services",
+      "title": "Fewer background processes",
+      "sub": "Windows' services share processes again, which saves memory",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "If one service crashes it can take others with it. Leave it off if you have plenty of memory.",
+      "tags": ["svchost", "ram", "memory", "processes"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control", "name": "SvcHostSplitThresholdInKB", "value": {"dword": 2147483647}, "default": {"dword": 3670016} }
+      ]
+    },
+    {
+      "id": "last-access",
+      "title": "Do not note when files are read",
+      "sub": "Fewer small writes to the disk",
+      "category": "Performance",
+      "kind": "registry",
+      "requires": "restart",
+      "note": "A few backup programs use that time.",
+      "tags": ["ntfs", "ssd", "disk"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "name": "NtfsDisableLastAccessUpdate", "value": {"dword": 2147483649}, "default": {"dword": 2147483650} }
+      ]
+    },
+    {
+      "id": "short-names",
+      "title": "No old short file names",
+      "sub": "Folders with very many files get quicker to write to",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only new files are affected. Some very old installers need the short names.",
+      "tags": ["ntfs", "8.3", "disk"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "name": "NtfsDisable8dot3NameCreation", "value": {"dword": 1}, "default": {"dword": 2} }
+      ]
+    },
+    {
+      "id": "chrome-background",
+      "title": "Stop Chrome in the background",
+      "sub": "Chrome no longer keeps running after you close it",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Chrome will say that it is managed by your organisation. That is only this setting.",
+      "tags": ["browser", "memory", "google"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Google\\Chrome", "name": "BackgroundModeEnabled", "value": {"dword": 0} }
+      ]
+    },
+    {
+      "id": "sleep-offline",
+      "title": "Stay offline while asleep",
+      "sub": "A sleeping laptop no longer wakes up to fetch mail and updates",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Only for PCs with modern standby. Messages arrive when you open the PC.",
+      "tags": ["modern standby", "battery", "laptop", "sleep"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\f15576e8-98b7-4186-b944-eafa664402d9", "name": "ACSettingIndex", "value": {"dword": 0} },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\f15576e8-98b7-4186-b944-eafa664402d9", "name": "DCSettingIndex", "value": {"dword": 0} }
+      ]
+    },
+    {
+      "id": "reopen-programs",
+      "title": "Do not reopen programs by themselves",
+      "sub": "After an update or restart Windows starts empty",
+      "category": "Performance",
+      "kind": "registry",
+      "note": "Windows also stops signing you in by itself to finish updates.",
+      "tags": ["startup", "sign in", "restart"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon", "name": "RestartApps", "value": {"dword": 0}, "default": {"dword": 0} },
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "DisableAutomaticRestartSignOn", "value": {"dword": 1} }
+      ]
+    },
+    {
       "id": "mouse-acceleration",
       "title": "Disable mouse acceleration",
       "sub": "Raw, consistent aim",
@@ -577,14 +658,6 @@
         { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseThreshold1", "value": { "sz": "0" }, "default": { "sz": "6" } },
         { "hive": "HKCU", "key": "Control Panel\\Mouse", "name": "MouseThreshold2", "value": { "sz": "0" }, "default": { "sz": "10" } }
       ]
-    },
-    {
-      "id": "game-priority",
-      "title": "Prioritise game processes",
-      "sub": "Gives your game more CPU time",
-      "category": "Gaming",
-      "kind": "planned",
-      "tags": ["cpu", "priority"]
     },
     {
       "id": "windowed-games",
@@ -759,6 +832,158 @@
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "value": { "dword": 5 } },
         { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "DisableOverlays", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "windowed-vrr",
+      "title": "Variable refresh rate in more games",
+      "sub": "Smoother borderless and windowed DirectX 11 games on G-SYNC and FreeSync screens",
+      "category": "Gaming",
+      "kind": "registry",
+      "note": "Needs a screen with variable refresh rate. Restart the game to use it.",
+      "tags": ["gsync", "freesync", "vrr", "tearing"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\DirectX\\UserGpuPreferences", "name": "DirectXUserGlobalSettings", "part": "VRROptimizeEnable", "value": {"sz": "1"} }
+      ]
+    },
+    {
+      "id": "auto-hdr",
+      "title": "Turn off Auto HDR",
+      "sub": "Windows no longer converts older games to HDR, which takes a little graphics power",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Only matters on an HDR screen. Colours in games without HDR look flatter.",
+      "tags": ["hdr", "fps", "gpu"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\DirectX\\UserGpuPreferences", "name": "DirectXUserGlobalSettings", "part": "AutoHDREnable", "value": {"sz": "0"} }
+      ]
+    },
+    {
+      "id": "fullscreen-optimizations",
+      "title": "Real full screen in older games",
+      "sub": "Turns off full screen optimizations, so DirectX 9 to 11 games own the screen",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Try it only if a game stutters in full screen. In many games it makes no difference, and Alt+Tab becomes slower.",
+      "tags": ["fso", "exclusive", "stutter", "latency"],
+      "ops": [
+        { "hive": "HKCU", "key": "System\\GameConfigStore", "name": "GameDVR_FSEBehaviorMode", "value": {"dword": 2}, "default": {"dword": 0} },
+        { "hive": "HKCU", "key": "System\\GameConfigStore", "name": "GameDVR_HonorUserFSEBehaviorMode", "value": {"dword": 1}, "default": {"dword": 0} },
+        { "hive": "HKCU", "key": "System\\GameConfigStore", "name": "GameDVR_DXGIHonorFSEWindowsCompatible", "value": {"dword": 1}, "default": {"dword": 0} }
+      ]
+    },
+    {
+      "id": "update-hours",
+      "title": "No update restarts while you play",
+      "sub": "Windows Update only restarts the PC between 2 and 8 in the morning",
+      "category": "Gaming",
+      "kind": "registry",
+      "note": "Updates are still installed. 18 hours is the longest time Windows allows.",
+      "tags": ["windows update", "restart", "active hours"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "SetActiveHours", "value": {"dword": 1} },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ActiveHoursStart", "value": {"dword": 8} },
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate", "name": "ActiveHoursEnd", "value": {"dword": 2} }
+      ]
+    },
+    {
+      "id": "download-limit",
+      "title": "Keep ping steady during Windows downloads",
+      "sub": "Updates in the background use at most a tenth of your connection",
+      "category": "Gaming",
+      "kind": "registry",
+      "note": "Updates take longer to arrive. Your own downloads, Steam and games are not slowed down.",
+      "tags": ["ping", "lag", "bandwidth", "windows update", "store"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "name": "DOPercentageMaxBackgroundBandwidth", "value": {"dword": 10} }
+      ]
+    },
+    {
+      "id": "windows-key",
+      "title": "Turn off the Windows key",
+      "sub": "A slip no longer throws you out of the game",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Every Windows key shortcut stops, also outside games. Start still opens with the mouse or Ctrl+Esc.",
+      "tags": ["keyboard", "minimize", "alt tab"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Keyboard Layout", "name": "Scancode Map", "value": {"binary": "00 00 00 00 00 00 00 00 03 00 00 00 00 00 5b e0 00 00 5c e0 00 00 00 00"} }
+      ]
+    },
+    {
+      "id": "key-repeat",
+      "title": "Shortest key repeat delay",
+      "sub": "A key you hold down starts repeating sooner",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Matters in menus, chat and games that use Windows' own key repeat. Most shooters do not.",
+      "tags": ["keyboard", "input"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Keyboard", "name": "KeyboardDelay", "value": {"sz": "0"}, "default": {"sz": "1"} }
+      ]
+    },
+    {
+      "id": "crash-slowdown",
+      "title": "Do not slow down games that crashed",
+      "sub": "Windows gives programs that crash often a safer but slower memory",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "A game that crashes may crash more often. Games Windows already slowed down before this stay that way.",
+      "tags": ["fth", "fault tolerant heap", "crash", "stutter"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\FTH", "name": "Enabled", "value": {"dword": 0}, "default": {"dword": 1} }
+      ]
+    },
+    {
+      "id": "game-bar-tips",
+      "title": "No Game Bar tips",
+      "sub": "Game Bar no longer shows its tip when a game starts",
+      "category": "Gaming",
+      "kind": "registry",
+      "tags": ["xbox", "popup"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\GameBar", "name": "ShowStartupPanel", "value": {"dword": 0}, "default": {"dword": 1} }
+      ]
+    },
+    {
+      "id": "network-awake",
+      "title": "Keep the network card awake",
+      "sub": "Turns off power saving in the network card, which can cause short drops",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only changes what your card has. A laptop uses a little more battery.",
+      "tags": ["ethernet", "wifi", "ping", "lag spikes", "energy efficient ethernet"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "PnPCapabilities", "value": {"dword": 24} },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*EEE", "existing": true, "value": {"sz": "0"}, "default": {"sz": "1"} },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "EnableGreenEthernet", "existing": true, "value": {"sz": "0"}, "default": {"sz": "1"} },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*SelectiveSuspend", "existing": true, "value": {"sz": "0"}, "default": {"sz": "1"} },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "PowerSavingMode", "existing": true, "value": {"sz": "0"}, "default": {"sz": "1"} }
+      ]
+    },
+    {
+      "id": "network-interrupts",
+      "title": "Answer every network packet at once",
+      "sub": "The network card no longer waits to collect packets before it tells the processor",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Saves less than a millisecond and costs processor time. On an older processor it can make games worse, so measure before and after.",
+      "tags": ["ping", "latency", "interrupt moderation"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*InterruptModeration", "existing": true, "value": {"sz": "0"}, "default": {"sz": "1"} }
       ]
     },
     {

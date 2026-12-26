@@ -81,6 +81,7 @@ export interface Settings {
   reduceMotion: boolean;
   gamePowerPlan: boolean;
   gamePauseServices: boolean;
+  gameBackground: boolean;
   consoleOpen: boolean;
   /** Ask GitHub for a newer Astral at start and every six hours. */
   lookForUpdates: boolean;

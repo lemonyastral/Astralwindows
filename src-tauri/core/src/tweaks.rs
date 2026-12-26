@@ -23,6 +23,33 @@ pub struct RegOp {
     /// Some values hold a list such as `A=1;B=0;`. With `part` only that entry is read and written, and the rest is left alone.
     #[serde(default)]
     pub part: Option<String>,
+    /// Only change the value where it is already there, as text or number like `value`. For settings some drivers do not have.
+    #[serde(default)]
+    pub existing: bool,
+}
+
+/// Stands for every real network card in a registry key.
+pub const NETWORK: &str = "{network}";
+
+/// The operations on this PC, with one of each for every network card.
+pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegOp> {
+    let mut out = Vec::new();
+    for op in ops {
+        let Some(class) = op.key.strip_suffix(NETWORK) else {
+            out.push(op.clone());
+            continue;
+        };
+        for card in reg.list_subkeys(op.hive, class.trim_end_matches('\\')).unwrap_or_default() {
+            let key = format!("{class}{card}");
+            // 4 means a real card. The others are made by Windows, VPNs and virtual machines.
+            let real = card.bytes().all(|b| b.is_ascii_digit()) && matches!(reg.read(op.hive, &key, "Characteristics"), Ok(Some(RawVal::Dword(c))) if c & 4 != 0);
+            let fits = !op.existing || matches!(reg.read(op.hive, &key, &op.name), Ok(Some(v)) if std::mem::discriminant(&v) == std::mem::discriminant(&op.value));
+            if real && fits {
+                out.push(RegOp { key, ..op.clone() });
+            }
+        }
+    }
+    out
 }
 
 impl RegOp {
@@ -188,7 +215,7 @@ pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
 /// The registry values behind a set of services, so services use the same journal, undo and duplicate rules as any registry tweak.
 pub fn service_ops(defs: &[ServiceDef]) -> Vec<RegOp> {
     defs.iter()
-        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)), part: None })
+        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)), part: None, existing: false })
         .collect()
 }
 
@@ -590,6 +617,28 @@ mod tests {
         for id in ["memory-integrity", "location", "notifications", "sticky-keys", "background-apps", "web-search", "driver-updates", "multiplane-overlay", "online-speech"] {
             assert!(cat.find(id).unwrap_or_else(|| panic!("{id} is missing")).advanced, "{id} must be advanced");
         }
+    }
+
+    #[test]
+    fn only_real_network_cards_with_the_setting_are_changed() {
+        let mut r = crate::testutil::MemReg::default();
+        let cat = Catalogue::embedded().unwrap();
+        let ops = |id: &str| match &cat.find(id).unwrap().action { Action::Registry(o) => o.clone(), _ => panic!() };
+        let class = ops("network-awake")[0].key.replace(NETWORK, "");
+        for (card, kind, eee) in [("0001", 0x84, Some(RawVal::Str("1".into()))), ("0002", 0x9, Some(RawVal::Str("1".into()))), ("0003", 0x84, Some(RawVal::Dword(1))), ("0004", 0x84, None)] {
+            r.put(Hive::Hklm, &format!("{class}{card}"), "Characteristics", RawVal::Dword(kind));
+            if let Some(v) = eee {
+                r.put(Hive::Hklm, &format!("{class}{card}"), "*EEE", v);
+            }
+        }
+        r.put(Hive::Hklm, &format!("{class}Properties"), "Characteristics", RawVal::Dword(4));
+        let got = on_this_pc(&r, &ops("network-awake"));
+        let cards = |n: &str| got.iter().filter(|o| o.name == n).map(|o| o.key[class.len()..].to_string()).collect::<Vec<_>>();
+        assert_eq!(cards("PnPCapabilities"), ["0001", "0003", "0004"]);
+        assert_eq!(cards("*EEE"), ["0001"], "not where it is missing or a number");
+        assert!(on_this_pc(&r, &ops("network-interrupts")).is_empty());
+        // Other tweaks are untouched by this.
+        assert_eq!(on_this_pc(&r, &ops("telemetry")).len(), ops("telemetry").len());
     }
 
     #[test]

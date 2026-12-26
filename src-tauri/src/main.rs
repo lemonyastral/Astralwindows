@@ -202,8 +202,8 @@ async fn game_mode_status(state: State<'_, AppState>) -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, services: bool) -> Result<bool, String> {
-    with_engine(&state, |e| {
+async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, services: bool, background: bool) -> Result<bool, String> {
+    let on = with_engine(&state, |e| {
         log::scope(if active { "Start Game Mode" } else { "Stop Game Mode" }, || {
             if active {
                 e.game_mode_start_with(power, services)
@@ -212,12 +212,17 @@ async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, servic
             }
         })?;
         e.game_mode_active()
-    })
+    })?;
+    if !on || background {
+        let _ = tauri::async_runtime::spawn_blocking(move || system::let_background_wait(on)).await;
+    }
+    Ok(on)
 }
 
 #[tauri::command]
 async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let mut undone = with_engine(&state, |e| log::scope("Undo everything", || e.revert_all()))?;
+    let _ = tauri::async_runtime::spawn_blocking(|| system::let_background_wait(false)).await;
     let n = tauri::async_runtime::spawn_blocking(apps::undo_nvidia).await.map_err(|e| e.to_string())??;
     undone.extend((0..n).map(|i| format!("nvidia-{i}")));
     let n = tauri::async_runtime::spawn_blocking(system::undo_features).await.map_err(|e| e.to_string())??;

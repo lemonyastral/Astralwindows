@@ -389,7 +389,7 @@ export default function App() {
   async function setGameMode(active: boolean) {
     await withSequence(active ? "start" : "stop", async () => {
       await queue.current;
-      const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices);
+      const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices, settings.gameBackground);
       setGame(now);
       setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
@@ -414,7 +414,7 @@ export default function App() {
       ? ["Reading what Astral saved", "Putting every setting back"]
       : launch === "stop"
         ? ["Bringing back your power plan", "Starting paused services again"]
-        : ["Remembering how Windows looks now", ...(settings.gamePowerPlan ? ["Performance power plan"] : []), ...(settings.gamePauseServices ? ["Pausing background services"] : [])];
+        : ["Remembering how Windows looks now", ...(settings.gamePowerPlan ? ["Performance power plan"] : []), ...(settings.gamePauseServices ? ["Pausing background services"] : []), ...(settings.gameBackground ? ["Making room for the game"] : [])];
 
   const recommended = () => {
     setRecommend((n) => n + 1);

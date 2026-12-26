@@ -240,5 +240,6 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
 - `fps.rs`: counts Present events through ETW (DXGI and Direct3D 9). Never open or read a game's process: anti-cheat. Vulkan and OpenGL games may not show.
 - `overlays.rs`: known programs by process name, and Vulkan layers from the registry.
 - `src/lib/choices.ts`: the file with choices. Only turns things on, never off.
+- 17 more tweaks for games and speed (103 in all). The placeholder `game-priority` is gone: `let_background_wait` in `system.rs` lowers background programs in Game Mode instead, because touching the game can upset anti-cheat. The list `CAN_WAIT` must never hold voice chat, recording, drivers or games.
 - `docs/TWEAK_REVIEW.md`: what each tweak really does, and which duplicates were removed. Update it with the catalogue.
 - The clips and pictures on the website still show the old menu.

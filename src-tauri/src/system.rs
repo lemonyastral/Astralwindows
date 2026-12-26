@@ -192,6 +192,52 @@ pub async fn save_choices(app: tauri::AppHandle, text: String) -> Result<String,
     .await
 }
 
+// ---------- background programs ----------
+
+/// Browsers, launchers and sync programs that can wait while a game runs. Never voice chat, recording or drivers.
+const CAN_WAIT: &[&str] = &["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "galaxyclient.exe", "galaxyclient helper.exe", "battle.net.exe", "onedrive.exe", "dropbox.exe", "googledrivefs.exe", "spotify.exe", "ms-teams.exe", "slack.exe", "whatsapp.exe", "wallpaper32.exe", "wallpaper64.exe", "searchindexer.exe"];
+
+/// Process number and when it started, so a number that is used again is not mistaken for the old program.
+static WAITING: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
+
+/// Part of Game Mode. The game itself is never touched.
+pub fn let_background_wait(yes: bool) {
+    let mut list = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+    if !yes && list.is_empty() {
+        return;
+    }
+    let all = processes();
+    let mut names = std::collections::BTreeSet::new();
+    let mut change = |pid: u32, name: &str| {
+        #[cfg(windows)]
+        let done = astral_core::native::give_way(pid, yes);
+        #[cfg(not(windows))]
+        let done = pid == 0;
+        if done {
+            names.insert(name.to_string());
+        }
+        done
+    };
+    if yes {
+        for (pid, p) in all.processes() {
+            let name = p.name().to_string_lossy().to_lowercase();
+            if CAN_WAIT.contains(&name.as_str()) && change(pid.as_u32(), &name) {
+                list.push((pid.as_u32(), p.start_time()));
+            }
+        }
+    } else {
+        for (pid, start) in list.drain(..) {
+            if let Some(p) = all.process(sysinfo::Pid::from_u32(pid)).filter(|p| p.start_time() == start) {
+                change(pid, &p.name().to_string_lossy().to_lowercase());
+            }
+        }
+    }
+    if !names.is_empty() {
+        let names = names.into_iter().collect::<Vec<_>>().join(", ");
+        log::line(Level::Change, if yes { format!("These give way to the game: {names}") } else { format!("Back to normal: {names}") });
+    }
+}
+
 // ---------- frame rate ----------
 
 static MEASURING: AtomicBool = AtomicBool::new(false);

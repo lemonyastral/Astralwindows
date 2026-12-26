@@ -10,7 +10,7 @@ def lines(t):
     if k == "tasks": return [f"task {x.rsplit(chr(92), 1)[1]}: off" for x in t["tasks"]]
     if k == "command": return [" ".join([c["program"], *c["args"]]) for c in t["on"]]
     ops = t["ops"] if k == "registry" else next(o["ops"] for o in reversed(t["options"]) if any(p["value"] != p.get("default") for p in o["ops"]))
-    return [f"{o['hive']}\\{o['key']}\\{o['name'] or '(Default)'}: {val(o.get('default'))} -> {val(o['value'])}" for o in ops]
+    return [f"{o['hive']}\\{o['key'].replace('{network}', 'each network card')}\\{o['name'] or '(Default)'}: {val(o.get('default'))} -> {val(o['value'])}" for o in ops]
 out = [{"t": t["title"], "s": t["sub"], "c": t["category"], "a": int(bool(t.get("advanced"))), "l": lines(t)} for t in cat["tweaks"] if t["kind"] != "planned"]
 text = "// Made by build.py from the app's catalogue. Do not edit.\nwindow.TWEAKS=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
 target = here / "tweaks.js"

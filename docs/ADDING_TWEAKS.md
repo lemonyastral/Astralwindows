@@ -29,3 +29,6 @@ All problems are reported together, so one run shows everything to fix.
 
 ## Lists in one value
 Some values hold several settings, such as `SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;`. Add `"part": "SwapEffectUpgradeEnable"` to the operation, with a text value. Astral then changes only that entry, also when undoing.
+
+## Network cards
+A key that ends with `{network}` means every real network card in the PC. With `"existing": true` the value is only changed where the driver already has it, with the same type.

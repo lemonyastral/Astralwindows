@@ -208,7 +208,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     /// The registry values a tweak changes on THIS PC. Services this PC does not have are left out.
     fn ops_of(&self, t: &TweakDef) -> Vec<RegOp> {
         match &t.action {
-            Action::Registry(ops) => dedupe(ops.clone()),
+            Action::Registry(ops) => dedupe(crate::tweaks::on_this_pc(&self.reg, ops)),
             Action::Service(defs) => {
                 let present: Vec<_> = defs.iter().filter(|d| self.service_exists(&d.name)).cloned().collect();
                 service_ops(&present)
@@ -234,6 +234,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
         match &t.action {
             Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
+            Action::Registry(_) if self.ops_of(t).is_empty() => Some("The network card in this PC does not have this setting.".to_string()),
             Action::Tasks(list) => match tasks {
                 Some(states) if !list.iter().any(|p| states.contains_key(p)) => Some("This PC does not have the scheduled tasks this tweak changes.".to_string()),
                 _ => None,
@@ -340,8 +341,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             info.unsupported_reason = Some(reason);
         }
         match &t.action {
-            Action::Registry(ops) => info.applied = self.ops_match(ops),
-            Action::Service(_) => info.applied = self.ops_match(&self.ops_of(t)),
+            Action::Registry(_) | Action::Service(_) => info.applied = self.ops_match(&self.ops_of(t)),
             Action::Tasks(list) => {
                 info.applied = tasks.map(|states| {
                     let present: Vec<_> = list.iter().filter_map(|p| states.get(p)).collect();
@@ -413,9 +413,8 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             return Err(format!("\"{}\" is not available on this PC. {why}", t.title));
         }
         match (&t.action, enabled) {
-            (Action::Registry(ops), true) => self.apply_ops(&t, ops),
             (Action::Registry(_) | Action::Service(_), false) => self.revert_tweak(&t),
-            (Action::Service(_), true) => {
+            (Action::Registry(_) | Action::Service(_), true) => {
                 let ops = self.ops_of(&t);
                 self.apply_ops(&t, &ops)
             }
@@ -1384,9 +1383,9 @@ mod tests {
     }
 
     #[test]
-    fn planned_tweaks_are_refused() {
-        let mut r = rig("planned", true, None);
-        assert!(r.eng.set("game-priority", true).is_err());
+    fn unknown_tweaks_are_refused() {
+        let mut r = rig("unknown", true, None);
+        assert!(r.eng.set("nonsense", true).is_err());
     }
 
     #[test]
