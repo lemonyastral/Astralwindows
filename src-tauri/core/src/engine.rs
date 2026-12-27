@@ -83,6 +83,8 @@ pub struct RestoreOutcome {
     pub message: String,
 }
 
+const NEW_DISK_DRIVER: &str = "native-nvme";
+
 pub struct Engine<R: Registry, S: Shell> {
     reg: R,
     sh: S,
@@ -222,6 +224,15 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         matches!(self.reg.read(crate::types::Hive::Hklm, &format!("{SERVICES_KEY}\\{name}"), "Type"), Ok(Some(_)))
     }
 
+    /// A new driver for the start disk makes BitLocker ask for its key and stops VeraCrypt from starting Windows.
+    fn locked_disk(&self) -> Option<String> {
+        let read = |key: &str, name: &str| self.reg.read(Hive::Hklm, key, name).ok().flatten();
+        if matches!(read(r"SYSTEM\CurrentControlSet\Control\BitlockerStatus", "BootStatus"), Some(RawVal::Dword(s)) if s != 0) {
+            return Some("BitLocker is on for the Windows disk. Turn it off first, or the PC can lock itself at the next start.".into());
+        }
+        read(r"SYSTEM\CurrentControlSet\Services\veracrypt", "ImagePath").map(|_| "VeraCrypt is installed. With this driver an encrypted Windows no longer starts.".into())
+    }
+
     /// Why this PC cannot use the tweak, or `None` when it can.
     fn unsupported(&self, t: &TweakDef, tasks: Option<&BTreeMap<String, bool>>) -> Option<String> {
         if let Some(cur) = self.build {
@@ -234,6 +245,15 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
         if t.id == crate::cores::TWEAK || t.id == crate::cores::LAUNCHER_TWEAK {
             return crate::cores::problem();
+        }
+        // What Astral has turned on can always be turned off again.
+        if t.needs.is_some() && self.load().is_ok_and(|j| j.tweaks.contains_key(&t.id)) {
+            return None;
+        }
+        if t.id == NEW_DISK_DRIVER {
+            if let Some(why) = self.locked_disk() {
+                return Some(why);
+            }
         }
         if let Some(n) = &t.needs {
             if !matches!(self.reg.read(n.hive, &n.key, &n.name), Ok(Some(_))) {
@@ -1650,6 +1670,31 @@ mod tests {
         assert!(!i.implemented);
         assert!(i.unsupported_reason.unwrap().contains("service"));
         assert!(e.eng.set("svc", true).is_err());
+    }
+
+    #[test]
+    fn the_new_disk_driver_is_refused_on_a_locked_disk_but_can_always_be_undone() {
+        let cat = include_str!("../catalogue/tweaks.json");
+        let mut e = ext("nvme", cat, None, &[]);
+        let id = NEW_DISK_DRIVER;
+        let mut put = |e: &mut Ext, key: &str, name: &str, v: RawVal| e.eng.reg.write(Hive::Hklm, key, name, &v).unwrap();
+        assert!(e.eng.set(id, true).is_err(), "Windows without the driver");
+        put(&mut e, r"SYSTEM\CurrentControlSet\Services\nvmedisk", "ImagePath", RawVal::Str("nvmedisk.sys".into()));
+        put(&mut e, r"SYSTEM\CurrentControlSet\Control\BitlockerStatus", "BootStatus", RawVal::Dword(1));
+        assert!(e.eng.set(id, true).unwrap_err().contains("BitLocker"));
+        put(&mut e, r"SYSTEM\CurrentControlSet\Control\BitlockerStatus", "BootStatus", RawVal::Dword(0));
+        // Windows has its own entry for Safe Mode here. It stays.
+        let safe = r"SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\{75416E63-5912-4DFA-AE8F-3EFACCAFFB14}";
+        put(&mut e, safe, "", RawVal::Str("NvmeDisk".into()));
+        e.eng.set(id, true).unwrap();
+        assert_eq!(e.eng.reg.read(Hive::Hklm, safe, "").unwrap(), Some(RawVal::Str("NvmeDisk".into())));
+        let own = r"SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\nvmedisk";
+        assert_eq!(e.eng.reg.read(Hive::Hklm, own, "").unwrap(), Some(RawVal::Str("Service".into())));
+        // BitLocker was turned on later. Undo must still work.
+        put(&mut e, r"SYSTEM\CurrentControlSet\Control\BitlockerStatus", "BootStatus", RawVal::Dword(1));
+        e.eng.set(id, false).unwrap();
+        assert_eq!(e.eng.reg.read(Hive::Hklm, own, "").unwrap(), None);
+        assert_eq!(e.eng.reg.read(Hive::Hklm, safe, "").unwrap(), Some(RawVal::Str("NvmeDisk".into())));
     }
 
     #[test]

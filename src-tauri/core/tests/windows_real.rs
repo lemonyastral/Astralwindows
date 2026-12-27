@@ -45,7 +45,7 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
     let mut eng = engine("registry");
     // The test machine has no X3D processor, Steam or Radeon card. What shows that they are there is put in for a while.
     let mut stand_ins = Vec::new();
-    for id in ["x3d-games", "steam-graphics"] {
+    for id in ["x3d-games", "steam-graphics", "nvidia-telemetry"] {
         let n = cat.find(id).unwrap().needs.clone().unwrap();
         if WinRegistry.read(n.hive, &n.key, &n.name).unwrap().is_none() {
             assert!(eng.set(id, true).is_err(), "{id}: must be refused without it");

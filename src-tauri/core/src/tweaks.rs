@@ -26,6 +26,9 @@ pub struct RegOp {
     /// Only change the value where it is already there, as text or number like `value`. For settings some drivers do not have.
     #[serde(default)]
     pub existing: bool,
+    /// Leave the value alone when Windows already has another one there.
+    #[serde(default)]
+    pub keep: bool,
 }
 
 /// Stands for every real network card in a registry key.
@@ -63,7 +66,9 @@ pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegO
             (Some(class), _) => (class, "", true),
             (_, Some((class, below))) => (class, below, false),
             _ => {
-                out.push(op.clone());
+                if !op.keep || !matches!(reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if v != op.value) {
+                    out.push(op.clone());
+                }
                 continue;
             }
         };
@@ -243,7 +248,7 @@ pub const SERVICES_KEY: &str = "SYSTEM\\CurrentControlSet\\Services";
 /// The registry values behind a set of services, so services use the same journal, undo and duplicate rules as any registry tweak.
 pub fn service_ops(defs: &[ServiceDef]) -> Vec<RegOp> {
     defs.iter()
-        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)), part: None, existing: false })
+        .map(|d| RegOp { hive: Hive::Hklm, key: format!("{SERVICES_KEY}\\{}", d.name), name: "Start".into(), value: RawVal::Dword(d.start), default: Some(RawVal::Dword(d.default)), part: None, existing: false, keep: false })
         .collect()
 }
 

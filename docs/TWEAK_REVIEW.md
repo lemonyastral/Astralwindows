@@ -1,6 +1,6 @@
 # What each tweak really does
 
-Reviewed 2026-12-27, 117 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-27, 127 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
@@ -29,7 +29,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Do not slow down games that crashed | Only for a game Windows has put on its slower memory after crashes. Microsoft documents it for Windows 7, and the setting is still there. |
 | Keep the network card awake | Against short drops from power saving. No lower ping otherwise. |
 
-## No proven gain (9)
+## No proven gain (11)
 
 | Tweak | Verdict |
 |---|---|
@@ -39,11 +39,13 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Steam leaves the graphics card alone | A Steam setting. Less graphics memory used. No FPS test found. |
 | No Game Bar helper beside your games | Players report fewer stutters. No controlled test found. |
 | Stop searching memory for duplicates | Saves a little processor time. No FPS test found. |
+| High priority for games in the multimedia scheduler | Microsoft: GPU Priority and SFIO Priority are not used. The rest only counts for programs that sign up. Added because the user wants it. |
+| Precise timer for the whole system | Works as described. Most games already ask for a fine timer, so many will see nothing. |
 | Fewer mouse messages to background windows | Documented by Microsoft. No FPS test found. |
 | Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
 
-## Works, not FPS (38)
+## Works, not FPS (45)
 
 | Tweak | Verdict |
 |---|---|
@@ -72,6 +74,13 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Do not reopen programs by themselves | Does what it says. No FPS gain is claimed. |
 | Do not keep File Explorer ready in memory | A setting in File Explorer. About 35 MB less memory used in one published test. |
 | Stop links to your phone and other devices | Two Windows policies. Fewer background processes. No FPS gain unless memory is short. |
+| New NVMe driver from Windows Server | Faster SSD in tests, but testers saw about no difference in games. Blocked by Microsoft on many versions. Added because the user wants it. |
+| No hidden AI model in Chrome and Edge | Documented by Google and Microsoft. Saves about 4 GB of disk. |
+| Stop measuring power use per program | Values Windows reads at boot. Small saving in the background. |
+| Stop performance logging in the disk driver | Values the storage driver reads. Small saving in the background. |
+| Stop three logs nobody reads | Three trace sessions that nothing in Windows was found to read. |
+| Stop checking programs for old problems | Windows policies. Less work in the background. |
+| Do not archive apps by itself | A Windows policy. |
 | Turn off Sticky Keys shortcuts | Stops an interruption. No FPS gain. |
 | Stop Alt+Shift from switching keyboard language | Stops an interruption. No FPS gain. |
 | Let your RGB program control the lights | Stops an interruption. No FPS gain. |
@@ -86,7 +95,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Encrypt website lookups | Does what it says. No lower ping. |
 | Stop asking the local network for names | Does what it says. No lower ping. |
 
-## Privacy (23)
+## Privacy (24)
 
 | Tweak | Verdict |
 |---|---|
@@ -113,6 +122,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Remove ads from File Explorer | Does what it says. |
 | Remove extras from Edge | Does what it says. |
 | Turn off AutoPlay | Does what it says. |
+| Turn off NVIDIA driver telemetry | Two values from NVIDIA's own code. No FPS gain. |
 
 ## Look and habit (27)
 

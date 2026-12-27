@@ -906,6 +906,166 @@
       ]
     },
     {
+      "id": "mmcss-games",
+      "title": "High priority for games in the multimedia scheduler",
+      "sub": "GPU Priority 8, Priority 6, Scheduling Category High and SFIO Priority High",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "The best known FPS values in the registry, but expect no difference. Microsoft writes that GPU Priority and SFIO Priority are not used, and the others only count for programs that sign up as a game with this scheduler.",
+      "tags": ["mmcss", "gpu priority", "sfio", "system profile", "fps", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "GPU Priority", "value": {"dword": 8}, "default": {"dword": 8}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "Priority", "value": {"dword": 6}, "default": {"dword": 2}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "Scheduling Category", "value": {"sz": "High"}, "default": {"sz": "Medium"}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games", "name": "SFIO Priority", "value": {"sz": "High"}, "default": {"sz": "Normal"}}
+      ]
+    },
+    {
+      "id": "native-nvme",
+      "title": "New NVMe driver from Windows Server",
+      "sub": "Faster SSD where it still works. Microsoft has blocked this on many versions of Windows 11",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "min_build": 26100,
+      "requires": "restart",
+      "note": "This can stop Windows from starting. Back up your files first and save your BitLocker key. Do not use it with VeraCrypt, Intel RST, Intel VMD or Storage Spaces. On blocked versions nothing happens. After the restart, look in Device Manager: it works if your SSD is under Storage disks. Samsung Magician and similar programs can lose the SSD, and backup programs may see it as a new one. Expect no more FPS.",
+      "tags": ["ssd", "nvme", "disk", "storage", "nvmedisk"],
+      "needs": {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\nvmedisk", "name": "ImagePath", "missing": "This version of Windows does not have the new NVMe driver."},
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Policies\\Microsoft\\FeatureManagement\\Overrides", "name": "735209102", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Policies\\Microsoft\\FeatureManagement\\Overrides", "name": "1853569164", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Minimal\\{75416E63-5912-4DFA-AE8F-3EFACCAFFB14}", "name": "", "keep": true, "value": {"sz": "Storage disks"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Network\\{75416E63-5912-4DFA-AE8F-3EFACCAFFB14}", "name": "", "keep": true, "value": {"sz": "Storage disks"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Minimal\\nvmedisk", "name": "", "keep": true, "value": {"sz": "Service"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Network\\nvmedisk", "name": "", "keep": true, "value": {"sz": "Service"}}
+      ]
+    },
+    {
+      "id": "timer-requests",
+      "title": "Precise timer for the whole system",
+      "sub": "When one program asks for a finer timer, every program gets it, as in older Windows",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Can give a steadier pace in games that do not ask for a fine timer themselves. Most games already do, and then nothing changes. Uses a little more power.",
+      "tags": ["timer resolution", "frame pacing", "stutter", "1% low", "globaltimerresolutionrequests", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "GlobalTimerResolutionRequests", "value": {"dword": 1}, "default": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "browser-ai-model",
+      "title": "No hidden AI model in Chrome and Edge",
+      "sub": "Stops a download of about 4 GB and removes the model if it is already there",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "AI help that runs inside the browser on this PC stops working. The browsers will say that they are managed by your organization.",
+      "tags": ["chrome", "edge", "ai", "gemini nano", "disk", "memory"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Google\\Chrome", "name": "GenAILocalFoundationalModelSettings", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "GenAILocalFoundationalModelSettings", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "power-logging",
+      "title": "Stop measuring power use per program",
+      "sub": "Windows no longer estimates and logs how much energy each program uses",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Best on a desktop PC. On a laptop, battery use per app and the sleep report stop working. The gain is small.",
+      "tags": ["cpu", "background", "energy estimation", "sleep study"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "EnergyEstimationEnabled", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\EnergyEstimation\\TaggedEnergy", "name": "DisableTaggedEnergyLogging", "value": {"dword": 1}, "default": {"dword": 0}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "name": "SleepStudyDisabled", "value": {"dword": 1}, "default": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "disk-logging",
+      "title": "Stop performance logging in the disk driver",
+      "sub": "The driver for SSDs no longer collects speed and error data for Microsoft",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Warnings about a failing drive are left on. The gain is small.",
+      "tags": ["ssd", "nvme", "disk", "storport", "telemetry"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\StorPort", "name": "TelemetryPerformanceEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\StorPort", "name": "TelemetryErrorDataEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\StorPort", "name": "DeviceTelemetryLiveDumpEnable", "value": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "boot-logging",
+      "title": "Stop three logs nobody reads",
+      "sub": "Network, radio and ReFS logs that Windows starts at every boot",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only the logs stop. Wi-Fi, Bluetooth and disks work as before. The gain is small.",
+      "tags": ["startup", "autologger", "etw", "background"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\NetCore", "name": "Start", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\RadioMgr", "name": "Start", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\ReFSLog", "name": "Start", "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "program-checks",
+      "title": "Stop checking programs for old problems",
+      "sub": "Windows no longer follows installs and program use to look for compatibility trouble",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Very old programs no longer get automatic help to run. You can still choose compatibility mode yourself.",
+      "tags": ["compatibility assistant", "pca", "cpu", "background"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisablePCA", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableInstallTracing", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableAPISampling", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableAPISamping", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat", "name": "DisableApplicationFootprint", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "app-archiving",
+      "title": "Do not archive apps by itself",
+      "sub": "Windows no longer looks for apps you rarely use and removes parts of them",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["store", "apps", "background"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Appx", "name": "AllowAutomaticAppArchiving", "value": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "nvidia-telemetry",
+      "title": "Turn off NVIDIA driver telemetry",
+      "sub": "The graphics driver and its control panel stop sending usage data",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "A new driver can turn it on again.",
+      "tags": ["nvidia", "telemetry", "gpu"],
+      "needs": {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\nvlddmkm", "name": "ImagePath", "missing": "No NVIDIA driver was found."},
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\\Global\\Startup", "name": "SendTelemetryData", "value": {"dword": 0}},
+        {"hive": "HKCU", "key": "Software\\NVIDIA Corporation\\NVControlPanel2\\Client", "name": "OptInOrOutPreference", "value": {"dword": 0}}
+      ]
+    },
+    {
       "id": "memory-integrity",
       "title": "Turn off Memory Integrity",
       "sub": "Can raise FPS and 1% lows, but makes Windows less secure",
