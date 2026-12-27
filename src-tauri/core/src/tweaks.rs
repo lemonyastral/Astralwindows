@@ -31,18 +31,25 @@ pub struct RegOp {
 /// Stands for every real network card in a registry key.
 pub const NETWORK: &str = "{network}";
 
-/// The operations on this PC, with one of each for every network card.
+/// Stands for every graphics card in a registry key. Only for values the driver already has.
+pub const GRAPHICS: &str = "{graphics}";
+
+/// The operations on this PC, with one of each for every network or graphics card.
 pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegOp> {
     let mut out = Vec::new();
     for op in ops {
-        let Some(class) = op.key.strip_suffix(NETWORK) else {
-            out.push(op.clone());
-            continue;
+        let (class, below, network) = match (op.key.strip_suffix(NETWORK), op.key.split_once(GRAPHICS)) {
+            (Some(class), _) => (class, "", true),
+            (_, Some((class, below))) => (class, below, false),
+            _ => {
+                out.push(op.clone());
+                continue;
+            }
         };
         for card in reg.list_subkeys(op.hive, class.trim_end_matches('\\')).unwrap_or_default() {
-            let key = format!("{class}{card}");
+            let key = format!("{class}{card}{below}");
             // 4 means a real card. The others are made by Windows, VPNs and virtual machines.
-            let real = card.bytes().all(|b| b.is_ascii_digit()) && matches!(reg.read(op.hive, &key, "Characteristics"), Ok(Some(RawVal::Dword(c))) if c & 4 != 0);
+            let real = card.bytes().all(|b| b.is_ascii_digit()) && (!network || matches!(reg.read(op.hive, &key, "Characteristics"), Ok(Some(RawVal::Dword(c))) if c & 4 != 0));
             let fits = !op.existing || matches!(reg.read(op.hive, &key, &op.name), Ok(Some(v)) if std::mem::discriminant(&v) == std::mem::discriminant(&op.value));
             if real && fits {
                 out.push(RegOp { key, ..op.clone() });
@@ -234,6 +241,16 @@ pub enum Requires {
     Restart,
 }
 
+/// A registry value that shows that the PC has what the tweak is for. Without it the tweak is shown with the reason.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Needs {
+    pub hive: Hive,
+    pub key: String,
+    pub name: String,
+    pub missing: String,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawTweak {
@@ -269,6 +286,8 @@ struct RawTweak {
     min_build: Option<u32>,
     #[serde(default)]
     max_build: Option<u32>,
+    #[serde(default)]
+    needs: Option<Needs>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -304,6 +323,7 @@ pub struct TweakDef {
     pub tags: Vec<String>,
     pub min_build: Option<u32>,
     pub max_build: Option<u32>,
+    pub needs: Option<Needs>,
     pub action: Action,
 }
 
@@ -374,6 +394,9 @@ impl Catalogue {
             let mut note_op = |op: &RegOp, errors: &mut Vec<String>, own: &mut BTreeSet<String>, allow_repeat: bool| {
                 if op.key.trim().is_empty() || op.key.starts_with('\\') {
                     errors.push(format!("{label}: registry key \"{}\" is empty or starts with a backslash.", op.key));
+                }
+                if op.key.contains(GRAPHICS) && !op.existing {
+                    errors.push(format!("{label}: {} is for graphics cards and needs \"existing\".", op.name));
                 }
                 let mut tg = target(op.hive, &op.key, &op.name);
                 if let Some(p) = &op.part {
@@ -555,7 +578,7 @@ impl Catalogue {
                 }
             }
 
-            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, action });
+            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, action });
         }
 
         if errors.is_empty() {
@@ -639,6 +662,20 @@ mod tests {
         assert!(on_this_pc(&r, &ops("network-interrupts")).is_empty());
         // Other tweaks are untouched by this.
         assert_eq!(on_this_pc(&r, &ops("telemetry")).len(), ops("telemetry").len());
+    }
+
+    #[test]
+    fn only_graphics_cards_with_the_setting_are_changed() {
+        let mut r = crate::testutil::MemReg::default();
+        let cat = Catalogue::embedded().unwrap();
+        let Action::Registry(ops) = &cat.find("amd-shader-cache").unwrap().action else { panic!() };
+        assert!(on_this_pc(&r, ops).is_empty());
+        let class = ops[0].key.split_once(GRAPHICS).unwrap().0;
+        r.put(Hive::Hklm, &format!("{class}0000"), "DriverDesc", RawVal::Str("NVIDIA".into()));
+        r.put(Hive::Hklm, &format!("{class}0001\\UMD"), "ShaderCache", RawVal::Binary(vec![0x31, 0]));
+        let got = on_this_pc(&r, ops);
+        assert_eq!(got.iter().map(|o| o.key[class.len()..].to_string()).collect::<Vec<_>>(), ["0001\\UMD"]);
+        assert_eq!(got[0].value, RawVal::Binary(vec![0x32, 0]));
     }
 
     #[test]

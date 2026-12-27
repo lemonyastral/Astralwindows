@@ -235,7 +235,13 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         if t.id == crate::cores::TWEAK || t.id == crate::cores::LAUNCHER_TWEAK {
             return crate::cores::problem();
         }
+        if let Some(n) = &t.needs {
+            if !matches!(self.reg.read(n.hive, &n.key, &n.name), Ok(Some(_))) {
+                return Some(n.missing.clone());
+            }
+        }
         match &t.action {
+            Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::GRAPHICS)) && self.ops_of(t).is_empty() => Some("No Radeon card with this setting was found.".to_string()),
             Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
             Action::Registry(_) if self.ops_of(t).is_empty() => Some("The network card in this PC does not have this setting.".to_string()),
             Action::Tasks(list) => match tasks {

@@ -741,6 +741,101 @@
       ]
     },
     {
+      "id": "xbox-mode",
+      "title": "Xbox mode for games",
+      "sub": "Play without the desktop loaded behind the game. Open it with Win+F11",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "min_build": 26100,
+      "requires": "signout",
+      "note": "This makes the Xbox app the home of Xbox mode. You then have to enter the mode yourself before you play. Win+F11 does not work while \"Turn off the Windows key\" is on. Needs the Xbox app and a Windows version that has the mode. Tests disagree: one found clearly better 1% lows in processor-heavy games on an NVIDIA card, another found no difference in seven games. Measure both under Benchmark.",
+      "tags": ["fps", "1% low", "ram", "memory", "cpu", "full screen experience", "valorant", "fortnite", "pubg", "marvel rivals", "cs2"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\GamingConfiguration", "name": "GamingHomeApp", "value": {"sz": "Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App"}, "default": {"sz": ""}}
+      ]
+    },
+    {
+      "id": "x3d-games",
+      "title": "Keep games on the 3D V-Cache",
+      "sub": "Tells AMD's driver that esports games belong on the half of the processor with the big cache",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only for Ryzen 9 processors with 3D V-Cache on one half, such as 7900X3D, 7950X3D, 9900X3D and 9950X3D. Normally Game Bar has to recognise the game first. Covers Counter-Strike 2, Valorant, Fortnite, PUBG, Marvel Rivals, Apex, Overwatch, Rainbow Six and Rocket League. The game itself is not touched.",
+      "tags": ["fps", "1% low", "cpu", "ryzen", "x3d", "ccd", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2"],
+      "needs": {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache", "name": "Start", "missing": "Only for Ryzen 9 X3D processors with AMD's 3D V-Cache driver installed."},
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral cs2", "name": "EndsWith", "value": {"sz": "cs2.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral cs2", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral valorant", "name": "EndsWith", "value": {"sz": "VALORANT-Win64-Shipping.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral valorant", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral fortnite", "name": "EndsWith", "value": {"sz": "FortniteClient-Win64-Shipping.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral fortnite", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral pubg", "name": "EndsWith", "value": {"sz": "TslGame.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral pubg", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral rivals", "name": "EndsWith", "value": {"sz": "Marvel-Win64-Shipping.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral rivals", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral apex", "name": "EndsWith", "value": {"sz": "r5apex.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral apex", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral apex12", "name": "EndsWith", "value": {"sz": "r5apex_dx12.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral apex12", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral overwatch", "name": "EndsWith", "value": {"sz": "Overwatch.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral overwatch", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral siege", "name": "EndsWith", "value": {"sz": "RainbowSix.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral siege", "name": "Type", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral rocket", "name": "EndsWith", "value": {"sz": "RocketLeague.exe"}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\amd3dvcache\\Preferences\\App\\Astral rocket", "name": "Type", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "amd-shader-cache",
+      "title": "Always keep Radeon shaders",
+      "sub": "The AMD driver saves finished shaders for every game, so they are not built again",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Against stutter the second time you see an effect. It does not raise average FPS. AMD chooses game by game from the start, and took the switch out of its own program. A new driver sets it back.",
+      "tags": ["gpu", "amd", "radeon", "stutter", "shader", "valorant", "fortnite", "marvel rivals"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{graphics}\\UMD", "name": "ShaderCache", "existing": true, "value": {"binary": "32 00"}, "default": {"binary": "31 00"}}
+      ]
+    },
+    {
+      "id": "steam-graphics",
+      "title": "Steam leaves the graphics card alone",
+      "sub": "Steam's own pages no longer use graphics card power and memory while you play",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Close Steam first and start it again afterwards. Steam's library can scroll less smoothly, because the processor draws it instead. Best when graphics memory is short.",
+      "tags": ["gpu", "vram", "memory", "steam", "cs2", "pubg", "marvel rivals", "apex"],
+      "needs": {"hive": "HKCU", "key": "Software\\Valve\\Steam", "name": "SteamExe", "missing": "Steam is not installed for this user."},
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Valve\\Steam", "name": "GPUAccelWebViewsV3", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Valve\\Steam", "name": "H264HWAccel", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Valve\\Steam", "name": "SmoothScrollWebViews", "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "browser-memory",
+      "title": "Browser tabs give their memory back",
+      "sub": "Tabs you have not used for a while sleep in Edge and are unloaded in Chrome",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Frees RAM and processor time for the game when the browser stays open. An unloaded tab loads again when you click it. Tabs that play sound keep running. The browsers will say that they are managed by your organization. That is only this setting.",
+      "tags": ["ram", "memory", "cpu", "chrome", "edge", "fps", "valorant", "fortnite", "pubg", "marvel rivals", "cs2"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "SleepingTabsEnabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "SleepingTabsTimeout", "value": {"dword": 300}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Google\\Chrome", "name": "HighEfficiencyModeEnabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Google\\Chrome", "name": "MemorySaverModeSavings", "value": {"dword": 2}}
+      ]
+    },
+    {
       "id": "memory-integrity",
       "title": "Turn off Memory Integrity",
       "sub": "Can raise FPS and 1% lows, but makes Windows less secure",

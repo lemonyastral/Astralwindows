@@ -50,6 +50,9 @@ pub trait Drs {
 
 // ---------- the shipped profiles ----------
 
+/// The driver's own name for its settings for all games.
+const BASE: &str = "Base Profile";
+
 #[derive(Deserialize)]
 struct Shipped {
     id: String,
@@ -232,6 +235,10 @@ fn apply_one(d: &mut dyn Drs, path: &Path, p: &Profile, title: &str, by: &str) -
         }
     }
     let found = d.find(&p.name, &p.apps)?;
+    // The profile for all games comes with the driver. A new one with its name would do nothing.
+    if found.is_none() && p.apps.is_empty() && p.name == BASE {
+        return Err("The NVIDIA driver did not show its settings for all games.".into());
+    }
     let name = found.clone().unwrap_or_else(|| p.name.clone());
     let mut b = Before { title: title.into(), by: by.into(), created: found.is_none(), ..Default::default() };
     for s in &p.settings {
@@ -704,7 +711,7 @@ mod tests {
             ids.sort_unstable();
             let n = ids.len();
             ids.dedup();
-            assert!(n > 0 && ids.len() == n && !ids.contains(&PREFERRED_GPU) && !p.by.is_empty() && !p.apps.is_empty());
+            assert!(n > 0 && ids.len() == n && !ids.contains(&PREFERRED_GPU) && !p.by.is_empty() && (!p.apps.is_empty() || p.profile == BASE));
         }
     }
 

@@ -96,5 +96,8 @@
       [1675263, 1, "Shader Cache"],
       [13510289, 20, "Texture filtering - Quality"],
       [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "all-astral", "title": "Astral.nip for all games", "by": "Astral", "profile": "Base Profile", "apps": [], "settings": [
+      [11306135, 4294967295, "Shader Cache - Cache Size: unlimited"]
     ] }
 ] }

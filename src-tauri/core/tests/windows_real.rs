@@ -43,13 +43,29 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
     let ops = all_ops(&cat);
     let before = snapshot(&ops);
     let mut eng = engine("registry");
+    // The test machine has no X3D processor, Steam or Radeon card. What shows that they are there is put in for a while.
+    let mut stand_ins = Vec::new();
+    for id in ["x3d-games", "steam-graphics"] {
+        let n = cat.find(id).unwrap().needs.clone().unwrap();
+        if WinRegistry.read(n.hive, &n.key, &n.name).unwrap().is_none() {
+            assert!(eng.set(id, true).is_err(), "{id}: must be refused without it");
+            WinRegistry.write(n.hive, &n.key, &n.name, &RawVal::Dword(4)).unwrap();
+            stand_ins.push(n);
+        }
+    }
 
     for t in &cat.tweaks {
         match &t.action {
             Action::Registry(ops) => {
                 let ops = &astral_core::tweaks::on_this_pc(&WinRegistry, ops);
+                let lacks = t.needs.as_ref().filter(|n| WinRegistry.read(n.hive, &n.key, &n.name).unwrap().is_none());
+                if let Some(n) = lacks {
+                    println!("{}: {}", t.id, n.missing);
+                    assert!(eng.set(&t.id, true).is_err());
+                    continue;
+                }
                 if ops.is_empty() {
-                    println!("{}: this network card does not have it", t.id);
+                    println!("{}: no card in this PC has it", t.id);
                     assert!(eng.set(&t.id, true).is_err());
                     continue;
                 }
@@ -104,6 +120,9 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
 
     eng.revert_all().expect("revert_all");
     assert_eq!(snapshot(&ops), before, "Windows registry is not back to how it was");
+    for n in stand_ins {
+        WinRegistry.delete(n.hive, &n.key, &n.name).unwrap();
+    }
 }
 
 #[test]

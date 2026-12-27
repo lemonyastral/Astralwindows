@@ -6,10 +6,10 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 First public beta.
 
-- 107 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
+- 112 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
 - Shows what was already on before Astral came, and finds harmful settings that other tools left behind.
 - Choose the power plan: your own, Ultimate Performance or Astral Power Plan.
-- Astral.nip, NVIDIA profiles for nine esports games, and your own .nip files. The old driver settings come back with one click.
+- Astral.nip, NVIDIA profiles for nine esports games and one for all games, and your own .nip files. The old driver settings come back with one click.
 - FPS meter for games: average, 1% low and 0.1% low, before and after. Also lists programs that can draw over games.
 - Install and update programs with winget, Microsoft's own installer.
 - Repair Windows files, reset Windows Update, and turn Windows features on and off.
@@ -18,6 +18,7 @@ First public beta.
 - Uninstall programs and clear the folders they leave behind.
 - Uninstall Microsoft Edge and its files. WebView2 stays, because other programs need it.
 - Give Counter-Strike 2, Valorant, Fortnite, PUBG and Marvel Rivals their own processor cores.
+- New for games: Xbox mode, 3D V-Cache for Ryzen 9 X3D, saved shaders on Radeon, Steam off the graphics card, and browser tabs that give memory back.
 - Games: see what takes processor and memory and close it, and lower the settings in Counter-Strike 2, Valorant, Fortnite, PUBG, Marvel Rivals and other Unreal Engine games with one click.
 - Game Mode also makes browsers and sync programs give way to the game.
 - Game Mode, cleaner, remove apps, startup apps, network tools and a benchmark for before and after.
