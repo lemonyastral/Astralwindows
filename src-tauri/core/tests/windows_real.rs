@@ -911,6 +911,18 @@ fn giving_way_gives_the_game_more_processor() {
     assert!(after > before);
 }
 
+/// The graphics driver stopping is written in Windows' own log. The test machine has no card, so the line is written here.
+#[cfg(windows)]
+#[test]
+fn a_graphics_driver_crash_is_found() {
+    let sh = LoggedShell(WinShell);
+    let before = astral_core::crashes::graphics(&sh).unwrap().len();
+    println!("{}", ps("if(-not [Diagnostics.EventLog]::SourceExists('Display')){ New-EventLog -LogName System -Source Display }; Write-EventLog -LogName System -Source Display -EventId 4101 -EntryType Warning -Message 'Display driver test stopped responding and has successfully recovered.'"));
+    let found = astral_core::crashes::graphics(&sh).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    assert!(found.len() > before && now.abs_diff(*found.last().unwrap()) < 120_000, "{found:?}");
+}
+
 /// Memory a background program holds but does not use, and the files Windows keeps in memory.
 #[cfg(windows)]
 #[test]

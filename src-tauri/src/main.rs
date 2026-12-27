@@ -122,6 +122,22 @@ struct AppInfo {
     journal_path: String,
     /// Who is signed in, when Astral runs as another account.
     other_user: Option<String>,
+    /// Something the user has to know at the start.
+    notice: Option<String>,
+}
+
+/// Set once at the start, when a harmful value from an older Astral was put back.
+static NOTICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn take_back(engine: &mut Result<Eng, Vec<String>>) {
+    let Ok(e) = engine else { return };
+    match e.take_back() {
+        Ok(t) if !t.is_empty() => {
+            let _ = NOTICE.set(format!("An older Astral set a value in \"{}\" that can make full screen games flicker and the graphics driver crash. It is gone now. Restart the PC before you play.", t.join(", ")));
+        }
+        Ok(_) => {}
+        Err(e) => log::line(Level::Warn, e),
+    }
 }
 
 #[derive(Serialize)]
@@ -153,6 +169,7 @@ fn latency_ms() -> Option<u32> {
 #[tauri::command]
 async fn app_info() -> Result<AppInfo, String> {
     Ok(AppInfo {
+        notice: NOTICE.get().cloned(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         is_admin: is_admin(),
         os: System::long_os_version().unwrap_or_else(|| "Windows".to_string()),
@@ -567,6 +584,9 @@ fn main() {
     log::to_file(journal_path().with_file_name("console.log"));
     log::line(Level::Info, format!("Astral {} started. Administrator: {}.", env!("CARGO_PKG_VERSION"), if is_admin() { "yes" } else { "no" }));
 
+    let mut engine = make_engine();
+    take_back(&mut engine);
+
     tauri::Builder::default()
         // Must be first. Two Astrals at once would overwrite each other's undo history, so a second start shows the first window.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -585,7 +605,7 @@ fn main() {
             system::keep_power();
             Ok(())
         })
-        .manage(AppState { engine: Mutex::new(make_engine()), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })
+        .manage(AppState { engine: Mutex::new(engine), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })
         .invoke_handler(tauri::generate_handler![
             toggle_fullscreen,
             app_info,
@@ -617,6 +637,7 @@ fn main() {
             system::close_program,
             system::games_list,
             system::game_lower,
+            system::graphics_crashes,
             system::gpu_power,
             system::gpu_power_set,
             system::free_memory,

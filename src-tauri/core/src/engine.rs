@@ -596,6 +596,30 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
     }
 
+    // ---------- values Astral no longer sets ----------
+
+    /// Puts back values an older Astral set and that turned out to be harmful. Gives the titles of the tweaks.
+    pub fn take_back(&mut self) -> Result<Vec<String>, String> {
+        /// Full screen games flickered and the graphics driver crashed with it.
+        const HARMFUL: [(&str, &str); 1] = [("multiplane-overlay", "DisableOverlays")];
+        let mut titles = Vec::new();
+        for (id, name) in HARMFUL {
+            let mut j = self.load()?;
+            let Some(all) = j.tweaks.get_mut(id) else { continue };
+            let (bad, good): (Vec<Saved>, Vec<Saved>) = std::mem::take(all).into_iter().partition(|s| s.name == name);
+            if bad.is_empty() {
+                continue;
+            }
+            *all = good;
+            for s in &bad {
+                self.restore_one(s)?;
+            }
+            self.save(&j)?;
+            titles.push(self.title(id));
+        }
+        Ok(titles)
+    }
+
     // ---------- repair ----------
 
     pub fn repair_scan(&self) -> Vec<crate::repair::Finding> {
@@ -1925,6 +1949,27 @@ mod tests {
         r.eng.revert_all().unwrap();
         assert_eq!(r.store.borrow().get(&mouse), Some(&RawVal::Dword(30)));
         assert_eq!(r.store.borrow().get(&end), Some(&RawVal::Str("1000".into())));
+    }
+
+    #[test]
+    fn a_harmful_value_from_an_older_astral_is_taken_back() {
+        let mut r = rig("take-back", true, None);
+        let key = "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
+        let bad = k(Hive::Hklm, key, "DisableOverlays");
+        r.eng.set("multiplane-overlay", true).unwrap();
+        assert!(r.eng.take_back().unwrap().is_empty(), "today's tweak does not set it");
+        // As version 0.2.0 left it.
+        let mut j = r.eng.load().unwrap();
+        j.tweaks.get_mut("multiplane-overlay").unwrap().push(Saved { hive: Hive::Hklm, key: key.into(), name: "DisableOverlays".into(), prev: None, part: None });
+        r.eng.save(&j).unwrap();
+        r.store.borrow_mut().insert(bad.clone(), RawVal::Dword(1));
+        assert_eq!(r.eng.repair_scan()[0].id, "overlays-off");
+        assert_eq!(r.eng.take_back().unwrap().len(), 1);
+        assert!(!r.store.borrow().contains_key(&bad) && r.eng.repair_scan().is_empty());
+        assert!(info(&r, "multiplane-overlay").applied, "the rest of the tweak stays");
+        assert!(r.eng.take_back().unwrap().is_empty());
+        r.eng.revert_all().unwrap();
+        assert!(r.store.borrow().is_empty());
     }
 
     #[test]

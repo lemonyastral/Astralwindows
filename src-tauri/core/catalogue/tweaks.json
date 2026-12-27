@@ -688,7 +688,7 @@
       "category": "Gaming",
       "kind": "registry",
       "requires": "restart",
-      "note": "Needs a supported graphics card and driver. The effect differs between games.",
+      "note": "Needs a supported graphics card and driver. The effect differs between games. With an RTX 40 or 50 card, leave it on: the makers of Marvel Rivals say that turning it off made the graphics card crash with NVIDIA drivers older than 576.80.",
       "tags": ["gpu", "fps", "latency", "hags"],
       "ops": [
         { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "HwSchMode", "value": { "dword": 2 }, "default": { "dword": 1 } }
@@ -1323,7 +1323,6 @@
       "id": "multiplane-overlay",
       "title": "Turn off multiplane overlay",
       "sub": "A fix for stutter with two screens at different refresh rates, or flicker",
-      "helps": "gpu",
       "category": "Gaming",
       "kind": "registry",
       "advanced": true,
@@ -1332,8 +1331,7 @@
       "tags": ["mpo", "flicker", "stutter", "multi-monitor"],
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayTestMode", "value": { "dword": 5 } },
-        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayMinFPS", "value": { "dword": 0 } },
-        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "name": "DisableOverlays", "value": { "dword": 1 } }
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\Dwm", "name": "OverlayMinFPS", "value": { "dword": 0 } }
       ]
     },
     {
@@ -1367,12 +1365,11 @@
       "id": "fullscreen-optimizations",
       "title": "Real full screen in older games",
       "sub": "Turns off full screen optimizations, so DirectX 9 to 11 games own the screen",
-      "helps": "gpu",
       "category": "Gaming",
       "kind": "registry",
       "advanced": true,
       "requires": "signout",
-      "note": "Try it only if a game stutters in full screen. In many games it makes no difference, and Alt+Tab becomes slower.",
+      "note": "Try it only if a game stutters in full screen. In many games it makes no difference. The screen can go black for a moment when a game starts or you press Alt+Tab, because the game then changes the screen itself. Turn it off if a game flickers or will not start.",
       "tags": ["fso", "exclusive", "stutter", "latency"],
       "ops": [
         { "hive": "HKCU", "key": "System\\GameConfigStore", "name": "GameDVR_FSEBehaviorMode", "value": {"dword": 2}, "default": {"dword": 0} },

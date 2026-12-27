@@ -10,6 +10,7 @@ pub mod edge;
 pub mod engine;
 pub mod features;
 pub mod fps;
+pub mod crashes;
 pub mod games;
 pub mod gpu_power;
 pub mod job;

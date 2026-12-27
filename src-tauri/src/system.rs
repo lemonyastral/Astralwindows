@@ -447,13 +447,27 @@ pub fn undo_power() -> Result<bool, String> {
     gpu_power::undo(&new_sh(), &power_file())
 }
 
+/// When the graphics driver has crashed lately, in milliseconds since 1970.
+#[tauri::command]
+pub async fn graphics_crashes() -> Result<Vec<u64>, String> {
+    work(|| astral_core::crashes::graphics(&new_sh())).await
+}
+
 /// The driver forgets the limit at a restart. Nothing happens for those who never turned it on.
 pub fn keep_power() {
     if gpu_power::is_on(&power_file()) {
-        std::thread::spawn(|| match gpu_power::raise(&new_sh(), &power_file()) {
-            Ok(c) if !c.is_empty() => log::line(Level::Change, "The graphics card has its higher power limit again."),
-            Ok(_) => {}
-            Err(e) => log::line(Level::Warn, e),
+        std::thread::spawn(|| {
+            // Never again on a card whose driver has crashed with it.
+            let since = std::fs::metadata(power_file()).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+            if astral_core::crashes::graphics(&new_sh()).is_ok_and(|all| all.iter().any(|t| *t > since)) {
+                let _ = undo_power();
+                return log::line(Level::Warn, "The graphics driver has crashed since the power limit was raised, so the normal limit is back.");
+            }
+            match gpu_power::raise(&new_sh(), &power_file()) {
+                Ok(c) if !c.is_empty() => log::line(Level::Change, "The graphics card has its higher power limit again."),
+                Ok(_) => {}
+                Err(e) => log::line(Level::Warn, e),
+            }
         });
     }
 }

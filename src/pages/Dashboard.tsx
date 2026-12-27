@@ -4,6 +4,7 @@ import Icon from "../components/Icon";
 import type { Page } from "../components/Sidebar";
 import Toggle from "../components/Toggle";
 import Stage from "../components/Stage";
+import CrashCard from "../components/CrashCard";
 import FpsChecks from "../components/FpsChecks";
 import HardwareCards from "../components/HardwareCards";
 import type { AppInfo, HardwareInfo, LiveHardware, Stats, TweakInfo } from "../lib/types";
@@ -26,6 +27,8 @@ interface Props {
   activity: Activity[];
   onNavigate: (p: Page) => void;
   onRecommended: () => void;
+  onUndoGraphics: (ids: string[]) => Promise<void>;
+  onDone: (text: string) => void;
   onToggle: (id: string, enabled: boolean) => Promise<void>;
   onShowTweak: (title: string) => void;
   onError: (text: string) => void;
@@ -40,7 +43,7 @@ function timeLabel(t: number) {
   return d.toDateString() === today.toDateString() ? `Today, ${hm}` : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${hm}`;
 }
 
-export default function Dashboard({ info, tweaks, game, onGame, stats, history, live, hw, onRestorePoint, activity, onNavigate, onRecommended, onToggle, onShowTweak, onError }: Props) {
+export default function Dashboard({ info, tweaks, game, onGame, stats, history, live, hw, onRestorePoint, activity, onNavigate, onRecommended, onUndoGraphics, onDone, onToggle, onShowTweak, onError }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const impl = tweaks.filter((t) => t.implemented);
   const on = impl.filter((t) => t.applied).length;
@@ -70,6 +73,8 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
         {!info.is_admin && <span className="text-[.8125rem] text-amber">Run as administrator to make changes</span>}
         {info.other_user && <span className="max-w-[24rem] text-[.8125rem] text-amber">Astral runs as another account than {info.other_user}. Personal settings would end up on the wrong one. Sign in as an administrator instead.</span>}
       </Stage>
+
+      <CrashCard tweaks={tweaks} onUndo={onUndoGraphics} onDone={onDone} onError={onError} />
 
       <HardwareCards latency={stats?.latency_ms ?? null} stats={stats} live={live} hw={hw} history={history} />
 

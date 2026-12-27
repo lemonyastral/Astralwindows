@@ -70,6 +70,8 @@ export interface AppInfo {
   journal_path: string;
   /** Who is signed in, when Astral runs as another account. */
   other_user: string | null;
+  /** Something the user has to know at the start. */
+  notice: string | null;
 }
 
 export interface Stats {

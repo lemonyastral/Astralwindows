@@ -4,6 +4,11 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 ## 0.2.1
 
+- **Fixed: flickering and graphics driver crashes in full screen.** "Turn off multiplane overlay" also set `DisableOverlays`, which can crash full screen games. The value is gone, Astral puts it back by itself on PCs that have it, and Tweaks finds it if another tool set it. Restart the PC afterwards.
+- Astral tells you on Home when the graphics driver has crashed while its graphics changes are on, and undoes them with one click.
+- The higher power limit is taken back by itself if the graphics driver has crashed with it.
+- Astral finds and repairs `TdrLevel`, which stops Windows from restarting a graphics driver that has crashed.
+- "Most FPS" no longer lists multiplane overlay and full screen optimizations. They are fixes for a problem, not more FPS.
 - The grey Windows title bar is gone. Astral has its own window buttons, and the background goes all the way up.
 - Tweaks with several choices, such as Windows Game Mode, no longer say "Already on" when they are set to Off.
 - Rings no longer stay on the screen after each click when animations are turned off in Windows.
@@ -24,7 +29,7 @@ First public beta.
 - Uninstall programs and clear the folders they leave behind.
 - Uninstall Microsoft Edge and its files. WebView2 stays, because other programs need it.
 - Give Counter-Strike 2, Valorant, Fortnite, PUBG and Marvel Rivals their own processor cores.
-- Most FPS: 35 tweaks sorted by processor, memory and graphics card, those with test results first, and a button in Games that also draws the game at 70% and removes its FPS limit.
+- Most FPS: 33 tweaks sorted by processor, memory and graphics card, those with test results first, and a button in Games that also draws the game at 70% and removes its FPS limit.
 - Highest power limit for NVIDIA cards, as far as the maker allows. Back to what it was with one click.
 - Free memory: takes back what background programs hold but do not use. Game Mode does it by itself when memory is short.
 - Programs to tune the processor and the graphics card, installed by Astral.

@@ -223,6 +223,8 @@ pub const HARMFUL_TARGETS: &[(&str, &str)] = &[
     ("hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcp1323opts", "makes downloads much slower"),
     ("hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcpmaxconnectretransmissions", "connections give up too early"),
     ("hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\prefetchparameters\\", "programs and games load slower"),
+    ("hklm\\system\\currentcontrolset\\control\\graphicsdrivers\\disableoverlays", "makes full screen games flicker and crash"),
+    ("hklm\\system\\currentcontrolset\\control\\graphicsdrivers\\tdr", "Windows can no longer restart a graphics driver that has stopped"),
     ("hklm\\system\\currentcontrolset\\control\\waittokillservicetimeout", "cuts services off while they save"),
     ("hkcu\\control panel\\desktop\\autoendtasks", "closes programs with unsaved work"),
     ("hkcu\\control panel\\desktop\\waittokillapptimeout", "closes programs with unsaved work"),

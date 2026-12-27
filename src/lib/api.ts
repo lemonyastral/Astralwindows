@@ -156,7 +156,7 @@ export const api = {
   },
   async appInfo(): Promise<AppInfo> {
     if (inTauri) return call("app_info");
-    return { version, is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json", other_user: null };
+    return { version, is_admin: true, os: "Windows 11 (demo data)", journal_path: "%APPDATA%\\AstralWindowsTool\\journal.json", other_user: null, notice: null };
   },
   async listTweaks(): Promise<Listing> {
     if (inTauri) return call("list_tweaks");
@@ -326,6 +326,11 @@ export const api = {
   async gameLower(id: string, on: boolean, most = false): Promise<void> {
     if (inTauri) return call("game_lower", { id, on, most });
     demoGames = demoGames.map((g) => (g.id === id ? { ...g, on, most: on && !most ? g.most : [] } : g));
+  },
+  /** When the graphics driver has crashed during the last three days, oldest first. */
+  async graphicsCrashes(): Promise<number[]> {
+    if (inTauri) return call("graphics_crashes");
+    return new URLSearchParams(location.search).has("crash") ? [Date.now() - 3_600_000] : [];
   },
   async gpuPower(): Promise<CardPower> {
     if (inTauri) return call("gpu_power");

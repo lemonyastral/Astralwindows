@@ -97,6 +97,18 @@ pub fn all() -> Vec<Repair> {
             checks: vec![check(Hklm, "SYSTEM\\CurrentControlSet\\Services\\GameInputSvc", "Start", Is(4), num(3))],
         },
         Repair {
+            id: "overlays-off",
+            title: "Overlays are blocked in the graphics driver",
+            why: "Full screen games can flicker and crash. Restart the PC after the repair.",
+            checks: vec![check(Hklm, "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "DisableOverlays", Is(1), None)],
+        },
+        Repair {
+            id: "driver-recovery",
+            title: "Windows cannot restart the graphics driver",
+            why: "When the driver stops, the screen stays frozen until you restart the PC.",
+            checks: vec![check(Hklm, "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "TdrLevel", Not(&[3]), None)],
+        },
+        Repair {
             id: "forced-close",
             title: "Programs are closed without a chance to save",
             why: "Unsaved work can be lost when you shut down.",

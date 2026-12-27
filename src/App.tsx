@@ -153,12 +153,13 @@ export default function App() {
         setInfo(i);
         setListing(t);
         setGame(g);
+        if (i.notice) say({ kind: "info", text: i.notice });
         // Not worth holding the start back for: the Tweaks page shows it when it is there.
         api.repairScan().then((f) => alive && setFindings(f)).catch(() => {});
         setSplashMsg("Ready");
       } catch (e) {
         if (!alive) return;
-        setInfo({ version: "", is_admin: false, os: "Windows", journal_path: "", other_user: null });
+        setInfo({ version: "", is_admin: false, os: "Windows", journal_path: "", other_user: null, notice: null });
         say({ kind: "error", text: (e as Error).message });
       }
       await minimum;
@@ -449,7 +450,7 @@ export default function App() {
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="page min-h-full">
                 {page === "dashboard" && (
-                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
+                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onUndoGraphics={(ids) => applyChanges(ids.map((id) => ({ id, enabled: false })))} onDone={(text) => say({ kind: "ok", text })} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
                 )}
                 {page === "tweaks" && <Tweaks hw={hw} onGames={() => setPage("games")} onPrograms={() => setPage("apps")} onDone={(text) => say({ kind: "ok", text })} onError={(text) => say({ kind: "error", text })} findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
