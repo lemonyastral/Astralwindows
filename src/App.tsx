@@ -123,13 +123,14 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as Element).closest?.("button:not(:disabled)") || document.querySelector('[data-motion="reduced"]')) return;
+      if (!(e.target as Element).closest?.("button:not(:disabled)") || document.querySelector('[data-motion="reduced"]') || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const ring = document.createElement("span");
       ring.className = "ripple";
       ring.style.left = `${e.clientX}px`;
       ring.style.top = `${e.clientY}px`;
-      ring.onanimationend = () => ring.remove();
       document.body.appendChild(ring);
+      // Not on "animationend": with animations off in Windows it never comes, and the rings stayed on the screen.
+      window.setTimeout(() => ring.remove(), 550);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerdown", onDown);
