@@ -54,6 +54,21 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
         }
     }
 
+    // Two games that Windows has noticed. One already has a choice of its own that must stay.
+    let noticed = ["System\\GameConfigStore\\Children\\astral-test-1", "System\\GameConfigStore\\Children\\astral-test-2"];
+    let chosen = "Software\\Microsoft\\DirectX\\UserGpuPreferences";
+    for (key, path) in noticed.iter().zip(["C:\\Astral test\\one.exe", "C:\\Astral test\\two.exe"]) {
+        WinRegistry.write(Hive::Hkcu, key, "MatchedExeFullPath", &RawVal::Str(path.into())).unwrap();
+    }
+    WinRegistry.write(Hive::Hkcu, chosen, "C:\\Astral test\\two.exe", &RawVal::Str("AutoHDREnable=0;GpuPreference=1;".into())).unwrap();
+    eng.set("game-graphics-card", true).unwrap();
+    let value = |n: &str| WinRegistry.read(Hive::Hkcu, chosen, &format!("C:\\Astral test\\{n}.exe")).unwrap();
+    assert_eq!(value("one"), Some(RawVal::Str("GpuPreference=2;".into())));
+    assert_eq!(value("two"), Some(RawVal::Str("AutoHDREnable=0;GpuPreference=2;".into())));
+    eng.set("game-graphics-card", false).unwrap();
+    assert_eq!(value("one"), None);
+    assert_eq!(value("two"), Some(RawVal::Str("AutoHDREnable=0;GpuPreference=1;".into())));
+
     for t in &cat.tweaks {
         match &t.action {
             Action::Registry(ops) => {
@@ -120,6 +135,10 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
 
     eng.revert_all().expect("revert_all");
     assert_eq!(snapshot(&ops), before, "Windows registry is not back to how it was");
+    WinRegistry.delete(Hive::Hkcu, chosen, "C:\\Astral test\\two.exe").unwrap();
+    for key in noticed {
+        WinRegistry.delete_key(Hive::Hkcu, key).unwrap();
+    }
     for n in stand_ins {
         WinRegistry.delete(n.hive, &n.key, &n.name).unwrap();
     }

@@ -241,6 +241,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             }
         }
         match &t.action {
+            Action::Registry(ops) if ops.iter().any(|o| o.name == crate::tweaks::GAMES) && self.ops_of(t).is_empty() => Some("Windows has not noticed any game on this PC yet. Start a game once and come back.".to_string()),
             Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::GRAPHICS)) && self.ops_of(t).is_empty() => Some("No Radeon card with this setting was found.".to_string()),
             Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
             Action::Registry(_) if self.ops_of(t).is_empty() => Some("The network card in this PC does not have this setting.".to_string()),

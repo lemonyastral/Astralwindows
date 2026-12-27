@@ -34,10 +34,31 @@ pub const NETWORK: &str = "{network}";
 /// Stands for every graphics card in a registry key. Only for values the driver already has.
 pub const GRAPHICS: &str = "{graphics}";
 
-/// The operations on this PC, with one of each for every network or graphics card.
+/// Stands for the program of every game Windows has noticed, where a value is named after a program.
+pub const GAMES: &str = "{games}";
+/// Windows' own list of games that have run on the PC.
+const NOTICED: &str = "System\\GameConfigStore\\Children";
+
+fn noticed_games<R: crate::types::Registry>(reg: &R) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let ids = reg.list_subkeys(Hive::Hkcu, NOTICED).unwrap_or_default();
+    ids.iter()
+        .filter_map(|id| match reg.read(Hive::Hkcu, &format!("{NOTICED}\\{id}"), "MatchedExeFullPath") {
+            Ok(Some(RawVal::Str(p))) if p.get(1..3) == Some(":\\") && p.to_lowercase().ends_with(".exe") => Some(p),
+            _ => None,
+        })
+        .filter(|p| seen.insert(p.to_lowercase()))
+        .collect()
+}
+
+/// The operations on this PC, with one of each for every game, network card or graphics card.
 pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegOp> {
     let mut out = Vec::new();
     for op in ops {
+        if op.name == GAMES {
+            out.extend(noticed_games(reg).into_iter().map(|name| RegOp { name, ..op.clone() }));
+            continue;
+        }
         let (class, below, network) = match (op.key.strip_suffix(NETWORK), op.key.split_once(GRAPHICS)) {
             (Some(class), _) => (class, "", true),
             (_, Some((class, below))) => (class, below, false),
@@ -662,6 +683,19 @@ mod tests {
         assert!(on_this_pc(&r, &ops("network-interrupts")).is_empty());
         // Other tweaks are untouched by this.
         assert_eq!(on_this_pc(&r, &ops("telemetry")).len(), ops("telemetry").len());
+    }
+
+    #[test]
+    fn every_game_windows_noticed_gets_the_fast_graphics_card() {
+        let mut r = crate::testutil::MemReg::default();
+        let cat = Catalogue::embedded().unwrap();
+        let Action::Registry(ops) = &cat.find("game-graphics-card").unwrap().action else { panic!() };
+        assert!(on_this_pc(&r, ops).is_empty());
+        for (id, path) in [("a", "D:\\Riot\\VALORANT-Win64-Shipping.exe"), ("b", "d:\\riot\\valorant-win64-shipping.exe"), ("c", "Store.App_1234"), ("d", "C:\\Games\\cs2.exe")] {
+            r.put(Hive::Hkcu, &format!("{NOTICED}\\{id}"), "MatchedExeFullPath", RawVal::Str(path.into()));
+        }
+        let names: Vec<_> = on_this_pc(&r, ops).into_iter().map(|o| o.name).collect();
+        assert_eq!(names, ["D:\\Riot\\VALORANT-Win64-Shipping.exe", "C:\\Games\\cs2.exe"]);
     }
 
     #[test]

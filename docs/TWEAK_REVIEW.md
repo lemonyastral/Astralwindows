@@ -1,10 +1,10 @@
 # What each tweak really does
 
-Reviewed 2026-12-27, 112 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-27, 117 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
-## Can help games (19)
+## Can help games (20)
 
 | Tweak | Verdict |
 |---|---|
@@ -18,6 +18,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Xbox mode for games | Tests disagree. AncientGameplays (11 games, RTX 4070 Ti Super): 1% low 15% better at 1080p, only about 2% on an RX 9070. Linus Tech Tips: no difference in seven games, up to 1.2 GB less memory used. |
 | Keep games on the 3D V-Cache | AMD's own list. Matters when Game Bar does not recognise the game or is removed. We found no FPS test of the list itself. |
 | Browser tabs give their memory back | Documented by Microsoft and Google to save memory. Helps only when a browser with many tabs is open and memory is short. |
+| Games always get the fast graphics card | Large difference if a game has ended up on the built-in graphics, none otherwise. A Windows setting, documented by Microsoft. |
 | Turn off Memory Integrity | CS2 on a Ryzen 7 7800X3D: 875 to 900 FPS and 274 to 288 in 1% low (9Erza). Other tests: from nothing to a few percent. Lowers security. |
 | Turn off virtualization-based security | Tom's Hardware and others measured a few percent when the processor is the limit. Lowers security. |
 | Turn off multiplane overlay | Fixed hard stutter in CS2 with two screens at different refresh rates in one public report (Danil1ch). No gain with one screen. |
@@ -28,7 +29,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Do not slow down games that crashed | Only for a game Windows has put on its slower memory after crashes. Microsoft documents it for Windows 7, and the setting is still there. |
 | Keep the network card awake | Against short drops from power saving. No lower ping otherwise. |
 
-## No proven gain (7)
+## No proven gain (9)
 
 | Tweak | Verdict |
 |---|---|
@@ -36,11 +37,13 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Give Valorant, Fortnite, PUBG and Marvel Rivals their own cores | The same idea as for Counter-Strike 2, but no test of these games was found. Set on the launcher and inherited, the way Bitsum recommends for games with anti-cheat. Bitsum does not recommend it for Valorant. |
 | Always keep Radeon shaders | A known driver value. Only reports from players, no measurement found. |
 | Steam leaves the graphics card alone | A Steam setting. Less graphics memory used. No FPS test found. |
+| No Game Bar helper beside your games | Players report fewer stutters. No controlled test found. |
+| Stop searching memory for duplicates | Saves a little processor time. No FPS test found. |
 | Fewer mouse messages to background windows | Documented by Microsoft. No FPS test found. |
 | Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
 
-## Works, not FPS (36)
+## Works, not FPS (38)
 
 | Tweak | Verdict |
 |---|---|
@@ -67,6 +70,8 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Stop Chrome in the background | Does what it says. No FPS gain is claimed. |
 | Stay offline while asleep | Does what it says. No FPS gain is claimed. |
 | Do not reopen programs by themselves | Does what it says. No FPS gain is claimed. |
+| Do not keep File Explorer ready in memory | A setting in File Explorer. About 35 MB less memory used in one published test. |
+| Stop links to your phone and other devices | Two Windows policies. Fewer background processes. No FPS gain unless memory is short. |
 | Turn off Sticky Keys shortcuts | Stops an interruption. No FPS gain. |
 | Stop Alt+Shift from switching keyboard language | Stops an interruption. No FPS gain. |
 | Let your RGB program control the lights | Stops an interruption. No FPS gain. |

@@ -836,6 +836,76 @@
       ]
     },
     {
+      "id": "game-graphics-card",
+      "title": "Games always get the fast graphics card",
+      "sub": "For PCs with two graphics chips, such as laptops and processors with built-in graphics",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Covers every game Windows has noticed on this PC, so start a new game once and then turn this on again. It is the same choice as High performance under Graphics in Windows Settings. No difference with only one graphics chip. Laptops use more battery in games.",
+      "tags": ["gpu", "fps", "laptop", "integrated graphics", "igpu", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\DirectX\\UserGpuPreferences", "name": "{games}", "part": "GpuPreference", "value": {"sz": "2"}, "default": {"sz": "0"}}
+      ]
+    },
+    {
+      "id": "game-bar-helper",
+      "title": "No Game Bar helper beside your games",
+      "sub": "Windows no longer starts an extra program each time a game starts",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Some players report that short stutters went away. We found no controlled test. Xbox friends may no longer see what you play. With a Ryzen 9 X3D, turn on \"Keep games on the 3D V-Cache\" as well, because AMD relies on Game Bar to notice games.",
+      "tags": ["cpu", "stutter", "1% low", "xbox", "presence writer", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\WindowsRuntime\\ActivatableClassId\\Windows.Gaming.GameBar.PresenceServer.Internal.PresenceWriter", "name": "ActivationType", "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "page-combining",
+      "title": "Stop searching memory for duplicates",
+      "sub": "Windows no longer goes through the memory now and then to merge equal parts",
+      "category": "Gaming",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Saves a little processor time and uses a little more memory. Only for 16 GB or more. We found no FPS test, so expect a small difference or none.",
+      "tags": ["ram", "memory", "cpu", "page combining", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management", "name": "DisablePageCombining", "value": {"dword": 1}, "default": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "explorer-preload",
+      "title": "Do not keep File Explorer ready in memory",
+      "sub": "Frees some memory. The first folder can open a little slower",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Only newer versions of Windows 11 load File Explorer ahead of time. On the others this changes nothing.",
+      "tags": ["ram", "memory", "explorer", "preload"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShouldPrelaunchFileExplorer", "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "device-links",
+      "title": "Stop links to your phone and other devices",
+      "sub": "Phone Link and sharing between devices no longer run in the background",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Phone Link, nearby sharing and picking up where you left off on another device stop working.",
+      "tags": ["ram", "memory", "phone link", "background", "cross device"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableMmx", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableCdp", "value": {"dword": 0}}
+      ]
+    },
+    {
       "id": "memory-integrity",
       "title": "Turn off Memory Integrity",
       "sub": "Can raise FPS and 1% lows, but makes Windows less secure",
