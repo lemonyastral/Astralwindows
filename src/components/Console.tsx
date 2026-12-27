@@ -74,7 +74,7 @@ export default function Console({ open, onToggle }: Props) {
 
   if (!open) {
     return (
-      <button aria-label="Open the console" aria-expanded={false} title="Console (Ctrl J)" onClick={onToggle} className="console-rail flex shrink-0 flex-col items-center gap-3 border-l border-white/[.09] bg-[#0a0612] py-4 text-mute hover:text-white">
+      <button aria-label="Open the console" aria-expanded={false} title="Console (Ctrl J)" onClick={onToggle} className="console-rail flex shrink-0 flex-col items-center gap-3 border-l border-white/[.09] bg-[#0a0612] pt-[calc(var(--bar)+.75rem)] pb-4 text-mute hover:text-white">
         <Icon name="chevron" size={15} className="rotate-180" />
         <span className="text-[0.7812rem] font-semibold [writing-mode:vertical-rl]">Console</span>
         {newest && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: LOOK[newest.level].color }} />}
@@ -83,7 +83,7 @@ export default function Console({ open, onToggle }: Props) {
   }
 
   return (
-    <section aria-label="Console" className="console flex shrink-0 flex-col border-l border-white/[.09] bg-[#0a0612]">
+    <section aria-label="Console" className="console flex shrink-0 flex-col border-l border-white/[.09] bg-[#0a0612] pt-[var(--bar)]">
       <div className="flex items-center gap-1 border-b border-white/[.07] py-3 pr-2 pl-4">
         <h2 className="flex-1 text-[0.875rem] font-semibold">Console</h2>
         <button aria-pressed={problems} onClick={() => setProblems((v) => !v)} className="rounded-lg px-2 py-1 text-[0.75rem]" style={{ color: problems ? "var(--color-amber)" : "var(--color-mute)", background: problems ? "rgba(255,194,122,.12)" : "transparent" }}>Problems</button>

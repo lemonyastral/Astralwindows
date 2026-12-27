@@ -2,6 +2,11 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.2.1
+
+- The grey Windows title bar is gone. Astral has its own window buttons, and the background goes all the way up.
+- Tweaks with several choices, such as Windows Game Mode, no longer say "Already on" when they are set to Off.
+
 ## 0.2.0
 
 First public beta.

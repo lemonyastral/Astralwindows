@@ -347,7 +347,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
           )}
           {t.origin && !soon && (
             <span className="rounded-full border px-[0.5625rem] py-[0.1875rem] text-[0.75rem]" style={{ borderColor: t.origin === "astral" ? "rgba(217,128,245,.5)" : "rgba(143,227,176,.4)", color: t.origin === "astral" ? "#e6b3f8" : "#8fe3b0" }}>
-              {t.origin === "astral" ? "On by Astral" : "Already on"}
+              {t.kind === "choice" ? (t.origin === "astral" ? "Set by Astral" : "Set before Astral") : t.origin === "astral" ? "On by Astral" : "Already on"}
             </span>
           )}
           {t.reset && <span className="rounded-full border border-amber/50 px-[0.5625rem] py-[0.1875rem] text-[0.75rem] text-amber">Changed back</span>}

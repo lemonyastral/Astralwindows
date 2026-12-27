@@ -22,6 +22,7 @@ import Nvidia from "./pages/Nvidia";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/SettingsPage";
 import Startup from "./pages/Startup";
+import WindowBar from "./components/WindowBar";
 import Tweaks from "./pages/Tweaks";
 
 interface Notice {
@@ -435,6 +436,7 @@ export default function App() {
 
   return (
     <div className="relative flex h-full overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
+      <WindowBar />
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
 
       {info && (
@@ -442,7 +444,7 @@ export default function App() {
           <Sidebar changed={tweaks.filter((t) => t.origin === "astral").length + (game ? 1 : 0)} onSearch={() => setPalette(true)} page={page} onNavigate={setPage} onUndoAll={undoAll} version={info.version} update={update?.version ?? null} onUpdate={() => setUpdateOpen(true)} />
           <div className="relative flex min-w-0 flex-1" data-console={settings.consoleOpen ? "open" : "closed"}>
           <Space load={stats?.cpu ?? null} temp={live?.cpu_temp_c ?? live?.gpus[0]?.temp_c ?? null} game={game} still={settings.reduceMotion} sequence={launch} steps={launchSteps}>
-          <main ref={scroller} className="h-full overflow-x-hidden overflow-y-auto">
+          <main ref={scroller} className="under-bar overflow-x-hidden overflow-y-auto">
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="page min-h-full">
                 {page === "dashboard" && (

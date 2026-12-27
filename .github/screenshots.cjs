@@ -104,7 +104,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.getByRole("log").waitFor({ timeout: 5000 });
     await sleep(1500);
     await shot("13-Console");
+    // Astral's own title bar, on the real desktop: Windows' grey one must be gone and the buttons must work.
+    const ask = (what) => page.evaluate((w) => window.__TAURI_INTERNALS__.invoke(`plugin:window|${w}`, { label: "main" }), what);
+    const desktop = (file) => execFileSync("powershell", ["-NoProfile", "-Command",
+      `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.resolve(out, file)}.png')`]);
+    const must = (ok, what) => { if (!ok) throw new Error(`Title bar: ${what}`); console.log("title bar:", what); };
+    must(!(await ask("is_decorated")), "Windows' own bar is gone");
+    if (!(await ask("is_maximized"))) await button("Maximize").click();
+    await sleep(1500);
+    must(await ask("is_maximized"), "fills the screen");
+    desktop("14-Desktop-maximized");
+    await button("Restore").click();
+    await sleep(1500);
+    must(!(await ask("is_maximized")), "goes back to a window");
+    desktop("15-Desktop-window");
+    await button("Minimize").click();
+    await sleep(1500);
+    must(await ask("is_minimized"), "minimizes");
     fs.writeFileSync(path.join(out, "errors.txt"), errors.join("\n") || "none\n");
+    const gone = new Promise((r) => app.on("exit", r));
+    await page.evaluate(() => { setTimeout(() => document.querySelector('[aria-label="Close window"]').click(), 200); });
+    must(await Promise.race([gone.then(() => true), sleep(15000)]), "closes Astral");
   } finally {
     app.kill();
   }
