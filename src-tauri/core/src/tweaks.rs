@@ -267,6 +267,15 @@ pub enum Requires {
     Restart,
 }
 
+/// The part of the PC a tweak takes load off.
+#[derive(Clone, Copy, Debug, Deserialize, serde::Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Helps {
+    Cpu,
+    Ram,
+    Gpu,
+}
+
 /// A registry value that shows that the PC has what the tweak is for. Without it the tweak is shown with the reason.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -317,6 +326,9 @@ struct RawTweak {
     /// What tests found in games. Only for tweaks where a player can notice the difference.
     #[serde(default)]
     gain: Option<String>,
+    /// What it takes load off in games.
+    #[serde(default)]
+    helps: Option<Helps>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -354,6 +366,7 @@ pub struct TweakDef {
     pub max_build: Option<u32>,
     pub needs: Option<Needs>,
     pub gain: Option<String>,
+    pub helps: Option<Helps>,
     pub action: Action,
 }
 
@@ -610,7 +623,7 @@ impl Catalogue {
                 }
             }
 
-            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, gain: t.gain, action });
+            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, gain: t.gain, helps: t.helps, action });
         }
 
         if errors.is_empty() {
@@ -694,6 +707,13 @@ mod tests {
         assert!(on_this_pc(&r, &ops("network-interrupts")).is_empty());
         // Other tweaks are untouched by this.
         assert_eq!(on_this_pc(&r, &ops("telemetry")).len(), ops("telemetry").len());
+    }
+
+    #[test]
+    fn a_measured_gain_is_listed_under_most_fps() {
+        for t in &Catalogue::embedded().unwrap().tweaks {
+            assert!(t.gain.is_none() || t.helps.is_some(), "{}", t.id);
+        }
     }
 
     #[test]

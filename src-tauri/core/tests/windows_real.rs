@@ -911,6 +911,38 @@ fn giving_way_gives_the_game_more_processor() {
     assert!(after > before);
 }
 
+/// Memory a background program holds but does not use, and the files Windows keeps in memory.
+#[cfg(windows)]
+#[test]
+fn unused_memory_can_be_taken_back() {
+    use std::os::windows::process::CommandExt;
+    let shell = native::system_program("powershell").unwrap();
+    let ask = |script: &str| -> f64 {
+        let o = std::process::Command::new(&shell).args(["-NoProfile", "-Command", script]).creation_flags(0x0800_0000).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).trim().parse().unwrap()
+    };
+    let mut hog = std::process::Command::new(&shell).args(["-NoProfile", "-Command", "$a = New-Object byte[] 400MB; for($i=0;$i -lt $a.Length;$i+=4096){$a[$i]=1}; Start-Sleep 120"]).creation_flags(0x0800_0000).spawn().unwrap();
+    let held = format!("[int]((Get-Process -Id {}).WorkingSet64 / 1MB)", hog.id());
+    let mut before = 0.0;
+    for _ in 0..40 {
+        before = ask(&held);
+        if before > 400.0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    let done = native::trim(hog.id());
+    let after = ask(&held);
+    let _ = hog.kill();
+    let _ = hog.wait();
+    println!("background program: {before} MB -> {after} MB");
+    assert!(done && before > 400.0 && after < before / 4.0, "{before} -> {after}");
+    let files = "$m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; [int](($m.StandbyCacheNormalPriorityBytes + $m.StandbyCacheReserveBytes + $m.StandbyCacheCoreBytes) / 1MB)";
+    let had = ask(files);
+    assert!(native::drop_file_cache());
+    println!("files kept in memory: {had} MB -> {} MB", ask(files));
+}
+
 #[cfg(windows)]
 #[test]
 fn a_program_can_be_given_its_own_cores() {

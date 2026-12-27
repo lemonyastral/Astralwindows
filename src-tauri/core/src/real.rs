@@ -131,6 +131,8 @@ impl Registry for WinRegistry {
 /// The catalogue guard still decides what may be changed at all.
 pub struct ForcedRegistry;
 
+pub(crate) use restore_right::switch_right;
+
 mod restore_right {
     use std::ffi::c_void;
     use winreg::{RegKey, HKEY};
@@ -165,8 +167,9 @@ mod restore_right {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    fn switch(on: bool) -> bool {
-        let name = wide("SeRestorePrivilege");
+    /// Turns a right the administrator has on or off for this program.
+    pub fn switch_right(right: &str, on: bool) -> bool {
+        let name = wide(right);
         // SAFETY: every pointer is to a local that outlives the call, and the token is closed below.
         unsafe {
             let mut token = 0isize;
@@ -185,7 +188,7 @@ mod restore_right {
 
     /// Opens `key` for writing with the restore right, runs `work`, and gives the right back.
     pub fn with_key(root: HKEY, key: &str, work: impl FnOnce(&RegKey) -> Result<(), String>) -> Result<(), String> {
-        if !switch(true) {
+        if !switch_right("SeRestorePrivilege", true) {
             return Err("Astral needs to run as administrator for this change.".into());
         }
         let name = wide(key);
@@ -200,7 +203,7 @@ mod restore_right {
         } else {
             Err(format!("Windows protects {key}: {}", std::io::Error::from_raw_os_error(code)))
         };
-        switch(false);
+        switch_right("SeRestorePrivilege", false);
         result
     }
 }

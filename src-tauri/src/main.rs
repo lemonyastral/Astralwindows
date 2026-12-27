@@ -227,6 +227,9 @@ async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     undone.extend((0..n).map(|i| format!("nvidia-{i}")));
     let n = tauri::async_runtime::spawn_blocking(system::undo_games).await.map_err(|e| e.to_string())??;
     undone.extend((0..n).map(|i| format!("game-{i}")));
+    if tauri::async_runtime::spawn_blocking(system::undo_power).await.map_err(|e| e.to_string())?? {
+        undone.push("gpu-power".into());
+    }
     let n = tauri::async_runtime::spawn_blocking(system::undo_features).await.map_err(|e| e.to_string())??;
     undone.extend((0..n).map(|i| format!("feature-{i}")));
     Ok(undone)
@@ -579,6 +582,7 @@ fn main() {
                 fit_to_screen(&window);
             }
             system::watch_cores();
+            system::keep_power();
             Ok(())
         })
         .manage(AppState { engine: Mutex::new(make_engine()), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })
@@ -613,6 +617,9 @@ fn main() {
             system::close_program,
             system::games_list,
             system::game_lower,
+            system::gpu_power,
+            system::gpu_power_set,
+            system::free_memory,
             system::job_status,
             system::job_stop,
             system::winget_list,

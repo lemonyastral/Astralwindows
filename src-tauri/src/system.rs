@@ -4,6 +4,7 @@ use crate::{busy, env_var, journal_path, new_reg, new_sh, now_secs};
 use astral_core::features::{self, Feature};
 use astral_core::fps::{self, Run};
 use astral_core::games::{self, Game};
+use astral_core::gpu_power::{self, Card};
 use astral_core::job::{self, Status};
 use astral_core::log::{self, Level};
 use astral_core::overlays::{self, Overlay};
@@ -205,6 +206,10 @@ static WAITING: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
 
 /// Part of Game Mode. The game itself is never touched.
 pub fn let_background_wait(yes: bool) {
+    // Only when memory is short. Otherwise the programs would just have to fetch it again.
+    if yes && matches!(memory_left(), (left, all) if left < all / 4) {
+        free_up(false);
+    }
     let mut list = WAITING.lock().unwrap_or_else(|e| e.into_inner());
     if !yes && list.is_empty() {
         return;
@@ -402,6 +407,102 @@ pub async fn game_lower(id: String, on: bool, most: bool) -> Result<(), String> 
 /// Part of "Undo all changes".
 pub fn undo_games() -> Result<usize, String> {
     games::undo_all(&games_file())
+}
+
+// ---------- graphics card power ----------
+
+fn power_file() -> PathBuf {
+    journal_path().with_file_name("gpu-power")
+}
+
+#[derive(Serialize)]
+pub struct CardPower {
+    on: bool,
+    cards: Vec<Card>,
+}
+
+#[tauri::command]
+pub async fn gpu_power() -> Result<CardPower, String> {
+    work(|| Ok(CardPower { on: gpu_power::is_on(&power_file()), cards: gpu_power::cards(&new_sh()) })).await
+}
+
+#[tauri::command]
+pub async fn gpu_power_set(on: bool) -> Result<(), String> {
+    work(move || {
+        log::scope(if on { "Raise the graphics card's power limit" } else { "Normal power limit for the graphics card" }, || {
+            if !on {
+                return undo_power().map(|_| ());
+            }
+            for c in gpu_power::raise(&new_sh(), &power_file())? {
+                log::line(Level::Change, format!("{}: {:.0} W -> {:.0} W", c.name, c.now, c.max));
+            }
+            Ok(())
+        })
+    })
+    .await
+}
+
+/// Part of "Undo all changes".
+pub fn undo_power() -> Result<bool, String> {
+    gpu_power::undo(&new_sh(), &power_file())
+}
+
+/// The driver forgets the limit at a restart. Nothing happens for those who never turned it on.
+pub fn keep_power() {
+    if gpu_power::is_on(&power_file()) {
+        std::thread::spawn(|| match gpu_power::raise(&new_sh(), &power_file()) {
+            Ok(c) if !c.is_empty() => log::line(Level::Change, "The graphics card has its higher power limit again."),
+            Ok(_) => {}
+            Err(e) => log::line(Level::Warn, e),
+        });
+    }
+}
+
+// ---------- memory ----------
+
+#[derive(Serialize)]
+pub struct Freed {
+    /// Memory programs can take, in bytes.
+    before: u64,
+    after: u64,
+    programs: usize,
+}
+
+fn memory_left() -> (u64, u64) {
+    let mut s = System::new();
+    s.refresh_memory();
+    (s.available_memory(), s.total_memory())
+}
+
+/// Takes unused memory from programs that can wait. `files` also empties Windows' store of files it has read.
+fn free_up(files: bool) -> Freed {
+    let before = memory_left().0;
+    let mut names = std::collections::BTreeSet::new();
+    for (pid, p) in processes().processes() {
+        let name = p.name().to_string_lossy().to_lowercase();
+        #[cfg(windows)]
+        let done = CAN_WAIT.contains(&name.as_str()) && astral_core::native::trim(pid.as_u32());
+        #[cfg(not(windows))]
+        let done = CAN_WAIT.contains(&name.as_str()) && pid.as_u32() == 0;
+        if done {
+            names.insert(name);
+        }
+    }
+    #[cfg(windows)]
+    if files && !astral_core::native::drop_file_cache() {
+        log::line(Level::Warn, "Windows would not empty its store of read files.");
+    }
+    #[cfg(not(windows))]
+    let _ = files;
+    let after = memory_left().0;
+    let gb = |b: u64| b as f64 / 1_073_741_824.0;
+    log::line(Level::Change, format!("Free memory: {:.1} GB -> {:.1} GB{}", gb(before), gb(after), if names.is_empty() { String::new() } else { format!(", taken from {}", names.iter().cloned().collect::<Vec<_>>().join(", ")) }));
+    Freed { before, after, programs: names.len() }
+}
+
+#[tauri::command]
+pub async fn free_memory() -> Result<Freed, String> {
+    work(|| log::scope("Free memory", || Ok(free_up(true)))).await
 }
 
 // ---------- frame rate ----------

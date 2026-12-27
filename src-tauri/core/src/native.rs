@@ -360,6 +360,46 @@ pub fn give_way(pid: u32, yes: bool) -> bool {
     }
 }
 
+// ---------- memory ----------
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn K32EmptyWorkingSet(process: Handle) -> i32;
+}
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtSetSystemInformation(what: i32, data: *const c_void, size: u32) -> i32;
+}
+
+/// Takes the memory a background program is not using right now. It gets back what it needs when it needs it.
+pub fn trim(pid: u32) -> bool {
+    const QUOTA_AND_ASK: u32 = 0x0100 | 0x1000;
+    // SAFETY: the handle is checked before use and closed once.
+    unsafe {
+        let p = OpenProcess(QUOTA_AND_ASK, 0, pid);
+        if p == 0 {
+            return false;
+        }
+        let ok = K32EmptyWorkingSet(p) != 0;
+        CloseHandle(p);
+        ok
+    }
+}
+
+/// Empties the part of the memory where Windows keeps files it has read before.
+pub fn drop_file_cache() -> bool {
+    const MEMORY_LIST: i32 = 80;
+    const PURGE_STANDBY: u32 = 4;
+    const RIGHT: &str = "SeProfileSingleProcessPrivilege";
+    if !crate::real::switch_right(RIGHT, true) {
+        return false;
+    }
+    // SAFETY: the command is one 32-bit number that outlives the call.
+    let code = unsafe { NtSetSystemInformation(MEMORY_LIST, (&PURGE_STANDBY as *const u32).cast(), 4) };
+    crate::real::switch_right(RIGHT, false);
+    code >= 0
+}
+
 // ---------- recycle bin ----------
 
 #[repr(C)]

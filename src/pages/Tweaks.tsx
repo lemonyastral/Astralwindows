@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon, { FALLBACK_TWEAK_ICON, TWEAK_ICON } from "../components/Icon";
 import FpsChecks from "../components/FpsChecks";
+import { CardPowerCard, MemoryCard } from "../components/FpsActions";
 import Stage from "../components/Stage";
 import Toggle from "../components/Toggle";
 import type { Change, Finding, HardwareInfo, Listing, TweakInfo } from "../lib/types";
@@ -20,11 +21,15 @@ interface Props {
   onApply: (changes: Change[]) => Promise<void>;
   hw: HardwareInfo | null;
   onGames: () => void;
+  /** Opens the list of programs to install. */
+  onPrograms: () => void;
+  onDone: (text: string) => void;
   onError: (text: string) => void;
 }
 
-/** The few tweaks a player can notice, with what tests found. Not a category of its own: each one also stays where it belongs. */
+/** What helps games, sorted by the part of the PC. Not a category of its own: each tweak also stays where it belongs. */
 const MOST = "Most FPS";
+const PARTS = [["cpu", "Processor"], ["ram", "Memory"], ["gpu", "Graphics card"]] as const;
 
 type StateFilter = "all" | "on" | "already" | "off";
 const FILTER_LABEL: Record<StateFilter, string> = { all: "All", on: "On", already: "Already on", off: "Off" };
@@ -32,7 +37,7 @@ const FILTER_LABEL: Record<StateFilter, string> = { all: "All", on: "On", alread
 /** What the user wants this tweak to be: a boolean for toggles, an option id for choices. */
 type Want = boolean | string;
 
-export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped, findings, onRepair, hw, onGames, onError }: Props) {
+export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped, findings, onRepair, hw, onGames, onPrograms, onDone, onError }: Props) {
   const { tweaks, categories } = listing;
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
@@ -95,7 +100,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
     const q = query.trim().toLowerCase();
     return tweaks.filter((t) => {
       if (t.advanced && !showAdvanced) return false;
-      if (cat === MOST ? !t.gain : cat !== "All" && t.category !== cat) return false;
+      if (cat === MOST ? !t.helps : cat !== "All" && t.category !== cat) return false;
       if (state === "on" && !isOn(t)) return false;
       if (state === "already" && t.origin !== "already") return false;
       if (state === "off" && isOn(t)) return false;
@@ -105,8 +110,12 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tweaks, query, cat, state, showAdvanced, pending]);
 
-  const groups = cat === MOST ? (visible.length > 0 ? [{ name: MOST, items: visible }] : []) : categories.map((c) => ({ name: c, items: visible.filter((t) => t.category === c) })).filter((g) => g.items.length > 0);
-  const inCat = (c: string) => tweaks.filter((t) => (showAdvanced || !t.advanced) && (c === MOST ? !!t.gain : c === "All" || t.category === c)).length;
+  const groups = (cat === MOST
+    // Those with a measured result first.
+    ? PARTS.map(([id, name]) => ({ name: name as string, items: visible.filter((t) => t.helps === id).sort((a, b) => Number(!!b.gain) - Number(!!a.gain)) }))
+    : categories.map((c) => ({ name: c, items: visible.filter((t) => t.category === c) }))
+  ).filter((g) => g.items.length > 0);
+  const inCat = (c: string) => tweaks.filter((t) => (showAdvanced || !t.advanced) && (c === MOST ? !!t.helps : c === "All" || t.category === c)).length;
   const searching = query.trim() !== "";
 
   async function apply() {
@@ -242,6 +251,8 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
                   ))}
                 </div>
               )}
+              {open && cat === MOST && g.name === "Memory" && <MemoryCard onDone={onDone} onError={onError} />}
+              {open && cat === MOST && g.name === "Graphics card" && <CardPowerCard onError={onError} />}
             </section>
           );
         })
@@ -250,12 +261,19 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
       {cat === MOST && (
         <>
           <FpsChecks hw={hw} tweaks={tweaks} onShow={(title) => { setCat("All"); setQuery(title); }} onError={onError} />
-          <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 !border-accent/35 px-5 py-4">
+          <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+            <div className="min-w-[18rem] flex-1">
+              <h2 className="text-[0.9375rem] font-semibold">Programs for more FPS</h2>
+              <p className="mt-1 text-[0.8125rem] text-mute">Tune the processor and the graphics card further than Windows can, and check that the PC stays stable. Astral installs them for you.</p>
+            </div>
+            <button className="btn px-5 py-2.5 text-[0.8125rem]" onClick={onPrograms}>Show programs</button>
+          </section>
+          <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
             <div className="min-w-[18rem] flex-1">
               <h2 className="text-[0.9375rem] font-semibold">Settings in your games</h2>
               <p className="mt-1 text-[0.8125rem] text-mute">These give more FPS than anything in Windows can. Only if you want to change them. In one test Marvel Rivals went from 98 to 172 FPS. Astral lowers them for you and can put them back.</p>
             </div>
-            <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" onClick={onGames}>Open Games</button>
+            <button className="btn px-5 py-2.5 text-[0.8125rem]" onClick={onGames}>Open Games</button>
           </section>
         </>
       )}

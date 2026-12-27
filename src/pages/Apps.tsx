@@ -36,7 +36,7 @@ export default function Apps(props: Props & { job: Job | null }) {
   );
 }
 
-const box = "h-[1.125rem] w-[1.125rem] accent-[#b99cf8]";
+const box = "h-[1.125rem] w-[1.125rem] shrink-0 accent-[#b99cf8]";
 
 function Install({ say, job }: Props & { job: Job | null }) {
   const [list, setList] = useState(PACKAGES);
@@ -58,7 +58,10 @@ function Install({ say, job }: Props & { job: Job | null }) {
     <>
       {[...new Set(list.map((p) => p.group))].map((g) => (
         <section key={g} className="flex flex-col gap-3">
-          <h2 className="font-display text-[1.0625rem] font-semibold">{g}</h2>
+          <div>
+            <h2 className="font-display text-[1.0625rem] font-semibold">{g}</h2>
+            {g === "Tune for FPS" && <p className="mt-1 text-[0.8125rem] text-mute">You set these yourself after installing. Raising clocks makes the PC warmer and can make it unstable, so change a little at a time and test.</p>}
+          </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(15rem, 1fr))" }}>
             {list.filter((p) => p.group === g).map((p) => (
               <label key={p.id} className="card flex cursor-pointer items-center gap-3 !rounded-[1rem] px-4 py-3" style={{ opacity: p.installed ? 0.6 : 1 }}>

@@ -11,6 +11,7 @@ pub mod engine;
 pub mod features;
 pub mod fps;
 pub mod games;
+pub mod gpu_power;
 pub mod job;
 pub mod journal;
 pub mod junk;

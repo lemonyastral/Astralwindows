@@ -15,6 +15,8 @@ export interface TweakInfo {
   note: string | null;
   /** What tests found in games. Only on the few tweaks a player can notice. */
   gain: string | null;
+  /** What it takes load off in games. */
+  helps: "cpu" | "ram" | "gpu" | null;
   tags: string[];
   kind: "toggle" | "choice" | "planned";
   options: OptionInfo[];
@@ -308,6 +310,11 @@ export interface Busy {
   cpu: number;
   bytes: number;
   waits: boolean;
+}
+
+export interface CardPower {
+  on: boolean;
+  cards: { index: number; name: string; now: number; normal: number; max: number }[];
 }
 
 export interface Game {
