@@ -19,7 +19,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Keep games on the 3D V-Cache | AMD's own list. Matters when Game Bar does not recognise the game or is removed. We found no FPS test of the list itself. |
 | Browser tabs give their memory back | Documented by Microsoft and Google to save memory. Helps only when a browser with many tabs is open and memory is short. |
 | Games always get the fast graphics card | Large difference if a game has ended up on the built-in graphics, none otherwise. A Windows setting, documented by Microsoft. |
-| Processor priority for esports games | Measured on our own test machine, see HANDOVER. Only when other programs keep the processor busy. Windows Game Mode sets the priority back to normal (nohuto/win-config). |
+| Processor priority for esports games | Our CI test: 54% of the processor work with four busy programs, 104% with above normal, 103% with high, no difference on a quiet PC. Only when other programs keep the processor busy. Windows Game Mode sets the priority back to normal (nohuto/win-config). |
 | Turn off Memory Integrity | CS2 on a Ryzen 7 7800X3D: 875 to 900 FPS and 274 to 288 in 1% low (9Erza). Other tests: from nothing to a few percent. Lowers security. |
 | Turn off virtualization-based security | Tom's Hardware and others measured a few percent when the processor is the limit. Lowers security. |
 | Turn off multiplane overlay | Fixed hard stutter in CS2 with two screens at different refresh rates in one public report (Danil1ch). No gain with one screen. |

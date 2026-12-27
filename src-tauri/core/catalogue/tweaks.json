@@ -1073,10 +1073,11 @@
       "id": "game-priority",
       "title": "Processor priority for esports games",
       "sub": "Windows starts Counter-Strike 2, Valorant, Fortnite, PUBG, Marvel Rivals and four more games ahead of other programs",
+      "gain": "Our own test on Windows, not in a game: with other programs keeping every core busy, the program got as much done as on a quiet PC. Without it, only 54%. On a quiet PC nothing.",
       "category": "Gaming",
       "kind": "choice",
       "advanced": true,
-      "note": "Counts with Windows Game Mode off. When it is on, Windows sets a game it knows back to normal priority. Helps when other programs keep the processor busy, and does next to nothing on a quiet PC. High can disturb sound and voice chat on processors with few cores. If a game does not start, pick Off. Also covers Apex, Overwatch, Rainbow Six and Rocket League.",
+      "note": "Counts with Windows Game Mode off. When it is on, Windows sets a game it knows back to normal priority. Helps when other programs keep the processor busy, and does next to nothing on a quiet PC. Above normal did as well as High in our test. High can disturb sound and voice chat on processors with few cores. If a game does not start, pick Off. Also covers Apex, Overwatch, Rainbow Six and Rocket League.",
       "tags": ["cpu", "priority", "fps", "1% low", "valorant", "fortnite", "pubg", "marvel rivals", "apex", "cs2", "overwatch", "rainbow six", "rocket league", "ifeo", "perfoptions"],
       "options": [
         { "id": "off", "label": "Off", "ops": [
