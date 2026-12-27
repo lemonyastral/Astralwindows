@@ -925,7 +925,7 @@
     {
       "id": "native-nvme",
       "title": "New NVMe driver from Windows Server",
-      "sub": "Faster SSD where it still works. Microsoft has blocked this on many versions of Windows 11",
+      "sub": "Risky: can stop Windows from starting. Blocked by Microsoft on many versions. Open for details",
       "category": "Performance",
       "kind": "registry",
       "advanced": true,
