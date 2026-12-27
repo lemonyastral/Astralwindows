@@ -956,3 +956,66 @@ fn a_launcher_hands_its_cores_down_to_the_game() {
     let _ = launcher.kill();
     let _ = launcher.wait();
 }
+
+/// Stands for a game in the test below: works for four seconds on every core and says how much it got done.
+#[cfg(windows)]
+#[test]
+#[ignore = "started by another test"]
+fn game_like_work() {
+    use std::time::{Duration, Instant};
+    let cores = std::thread::available_parallelism().unwrap().get();
+    let threads: Vec<_> = (0..cores)
+        .map(|_| {
+            std::thread::spawn(|| {
+                let (t, mut n, mut x) = (Instant::now(), 0u64, 1u64);
+                while t.elapsed() < Duration::from_secs(4) {
+                    for _ in 0..10_000 {
+                        x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+                    }
+                    n += 1;
+                }
+                n
+            })
+        })
+        .collect();
+    println!("WORK {} END", threads.into_iter().map(|t| t.join().unwrap()).sum::<u64>());
+}
+
+/// The registry value alone, read by Windows when the program starts.
+#[cfg(windows)]
+#[test]
+fn the_priority_in_the_registry_gives_a_game_more_processor() {
+    use std::os::windows::process::CommandExt;
+    let game = std::env::temp_dir().join("astral-test-game.exe");
+    std::fs::copy(std::env::current_exe().unwrap(), &game).unwrap();
+    let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\astral-test-game.exe";
+    let perf = format!(r"{key}\PerfOptions");
+    let play = || -> f64 {
+        let out = std::process::Command::new(&game).args(["--exact", "game_like_work", "--ignored", "--nocapture"]).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        text.split("WORK ").nth(1).and_then(|t| t.split(' ').next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("{text}"))
+    };
+    // CI starts tests below normal, and a program inherits that.
+    native::give_way(std::process::id(), false);
+    let alone = play();
+    let cores = std::thread::available_parallelism().unwrap().get();
+    let shell = native::system_program("powershell").unwrap();
+    let mut others: Vec<_> = (0..cores).map(|_| std::process::Command::new(&shell).args(["-NoProfile", "-Command", "while($true){}"]).creation_flags(0x0800_0020).spawn().unwrap()).collect();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let normal = play();
+    let with = |class: u32| {
+        WinRegistry.write(Hive::Hklm, &perf, "CpuPriorityClass", &RawVal::Dword(class)).unwrap();
+        play()
+    };
+    let (above, high) = (with(6), with(3));
+    for o in &mut others {
+        let _ = o.kill();
+        let _ = o.wait();
+    }
+    let quiet = play();
+    WinRegistry.delete_key(Hive::Hklm, &perf).unwrap();
+    WinRegistry.delete_key(Hive::Hklm, key).unwrap();
+    let _ = std::fs::remove_file(&game);
+    println!("PRIORITY busy PC: normal {:.0}%, above normal {:.0}%, high {:.0}%. Quiet PC with high: {:.0}%", normal / alone * 100.0, above / alone * 100.0, high / alone * 100.0, quiet / alone * 100.0);
+    assert!(high > normal);
+}

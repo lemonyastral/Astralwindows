@@ -435,7 +435,9 @@ impl Catalogue {
                         errors.push(format!("{label}: \"part\" needs a plain name and a plain text value."));
                     }
                 }
-                if let Some((_, why)) = HARMFUL_TARGETS.iter().find(|(p, _)| tg.starts_with(p)) {
+                // Windows' own way to choose a program's priority. Nothing touches the game itself.
+                let priority = tg.ends_with("\\perfoptions\\cpupriorityclass") || tg.ends_with("\\perfoptions\\iopriority");
+                if let Some((_, why)) = HARMFUL_TARGETS.iter().find(|(p, _)| tg.starts_with(p) && !(priority && p.ends_with("image file execution options\\"))) {
                     errors.push(format!("{label}: {tg} is not allowed: {why}."));
                 }
                 if own.contains(&tg) {

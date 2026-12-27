@@ -208,18 +208,6 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
 
       </div>
 
-      {cat === MOST && (
-        <>
-          <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 !border-accent/35 px-5 py-4">
-            <div className="min-w-[18rem] flex-1">
-              <h2 className="text-[0.9375rem] font-semibold">Start with the settings in your games</h2>
-              <p className="mt-1 text-[0.8125rem] text-mute">They give far more FPS than anything in Windows. In one test Marvel Rivals went from 98 to 172 FPS. Astral lowers them for you and can put them back.</p>
-            </div>
-            <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" onClick={onGames}>Open Games</button>
-          </section>
-          <FpsChecks hw={hw} tweaks={tweaks} onShow={(title) => { setCat("All"); setQuery(title); }} onError={onError} />
-        </>
-      )}
 
       {groups.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 !rounded-[1.125rem] px-6 py-14 text-center">
@@ -257,6 +245,19 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
             </section>
           );
         })
+      )}
+
+      {cat === MOST && (
+        <>
+          <FpsChecks hw={hw} tweaks={tweaks} onShow={(title) => { setCat("All"); setQuery(title); }} onError={onError} />
+          <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 !border-accent/35 px-5 py-4">
+            <div className="min-w-[18rem] flex-1">
+              <h2 className="text-[0.9375rem] font-semibold">Settings in your games</h2>
+              <p className="mt-1 text-[0.8125rem] text-mute">These give more FPS than anything in Windows can. Only if you want to change them. In one test Marvel Rivals went from 98 to 172 FPS. Astral lowers them for you and can put them back.</p>
+            </div>
+            <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" onClick={onGames}>Open Games</button>
+          </section>
+        </>
       )}
 
       <div className="flex-1" />

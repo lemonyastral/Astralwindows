@@ -6,7 +6,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 First public beta.
 
-- 127 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
+- 128 tweaks for games, a quicker Windows, a cleaner look and more privacy. Each one can be undone.
 - Shows what was already on before Astral came, and finds harmful settings that other tools left behind.
 - Choose the power plan: your own, Ultimate Performance or Astral Power Plan.
 - Astral.nip, NVIDIA profiles for nine esports games and one for all games, and your own .nip files. The old driver settings come back with one click.
