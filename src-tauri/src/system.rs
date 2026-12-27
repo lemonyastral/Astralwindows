@@ -196,8 +196,9 @@ pub async fn save_choices(app: tauri::AppHandle, text: String) -> Result<String,
 
 // ---------- background programs ----------
 
-/// Browsers, launchers and sync programs that can wait while a game runs. Never voice chat, recording or drivers.
-const CAN_WAIT: &[&str] = &["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "galaxyclient.exe", "galaxyclient helper.exe", "battle.net.exe", "onedrive.exe", "dropbox.exe", "googledrivefs.exe", "spotify.exe", "ms-teams.exe", "slack.exe", "whatsapp.exe", "wallpaper32.exe", "wallpaper64.exe", "searchindexer.exe"];
+/// Browsers and sync programs that can wait while a game runs. Never voice chat, recording or drivers, and never a
+/// launcher that starts games: Windows hands its low priority down to the game.
+const CAN_WAIT: &[&str] = &["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "steamwebhelper.exe", "epicwebhelper.exe", "galaxyclient helper.exe", "onedrive.exe", "dropbox.exe", "googledrivefs.exe", "spotify.exe", "ms-teams.exe", "slack.exe", "whatsapp.exe", "wallpaper32.exe", "wallpaper64.exe", "searchindexer.exe"];
 
 /// Process number and when it started, so a number that is used again is not mistaken for the old program.
 static WAITING: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
@@ -242,38 +243,48 @@ pub fn let_background_wait(yes: bool) {
 
 // ---------- the game's own cores ----------
 
-/// Looks every few seconds for the game the tweak is for, and gives it the cores the user chose.
+/// Looks every few seconds for Counter-Strike 2 and the launchers, and gives them the cores the user chose.
 pub fn watch_cores() {
     #[cfg(windows)]
     std::thread::spawn(|| {
         use astral_core::cores;
-        // Which game was given what, so it is done once.
-        let mut done: Option<(u32, u32)> = None;
+        let mode = |value: &str| match new_reg().read(Hive::Hkcu, cores::KEY, value) {
+            Ok(Some(RawVal::Dword(m @ 1..=2))) => m,
+            _ => 0,
+        };
+        // Who was given what, so it is done once.
+        let mut done: std::collections::BTreeMap<u32, u32> = Default::default();
         loop {
             std::thread::sleep(std::time::Duration::from_secs(4));
-            let mode = match new_reg().read(Hive::Hkcu, cores::KEY, cores::VALUE) {
-                Ok(Some(RawVal::Dword(m @ 1..=2))) => m,
-                _ => 0,
-            };
+            let (game, launcher) = (mode(cores::VALUE), mode(cores::LAUNCHER_VALUE));
             // Nothing to do for almost everybody, so nothing is looked up.
-            if mode == 0 && done.is_none() {
+            if game == 0 && launcher == 0 && done.is_empty() {
                 continue;
             }
-            let Some(pid) = processes().processes().iter().find(|(_, p)| p.name().eq_ignore_ascii_case(cores::GAME)).map(|(pid, _)| pid.as_u32()) else {
-                done = None;
-                continue;
-            };
-            if done == Some((pid, mode)) {
-                continue;
+            let mut seen = std::collections::BTreeSet::new();
+            for (pid, p) in processes().processes() {
+                let (pid, name) = (pid.as_u32(), p.name().to_string_lossy().into_owned());
+                let is_game = name.eq_ignore_ascii_case(cores::GAME);
+                if !is_game && !cores::LAUNCHERS.iter().any(|l| name.eq_ignore_ascii_case(l)) {
+                    continue;
+                }
+                seen.insert(pid);
+                let want = if is_game { game } else { launcher };
+                if done.get(&pid).copied().unwrap_or(0) == want {
+                    continue;
+                }
+                let all = cores::cpus();
+                let ids = if want == 0 { Vec::new() } else { cores::choose(&all, want).unwrap_or_default() };
+                let ok = if is_game { cores::give(pid, &ids) } else { cores::allow(pid, cores::mask(&all, &ids)) };
+                let who = if is_game { "Counter-Strike 2".to_string() } else { format!("{name} and the games it starts") };
+                log::line(if ok { Level::Change } else { Level::Warn }, match (ok, want) {
+                    (false, _) => format!("The cores of {who} could not be chosen"),
+                    (true, 0) => format!("{who}: every core again"),
+                    (true, _) => format!("{who}: {} chosen processors", ids.len()),
+                });
+                done.insert(pid, want);
             }
-            let ids = if mode == 0 { Vec::new() } else { cores::choose(&cores::cpus(), mode).unwrap_or_default() };
-            let ok = cores::give(pid, &ids);
-            log::line(if ok { Level::Change } else { Level::Warn }, match (ok, mode) {
-                (false, _) => "Counter-Strike 2 did not let its cores be chosen".to_string(),
-                (true, 0) => "Counter-Strike 2 uses every core again".to_string(),
-                (true, _) => format!("Counter-Strike 2 runs on {} chosen processors", ids.len()),
-            });
-            done = if mode == 0 { None } else { Some((pid, mode)) };
+            done.retain(|pid, want| seen.contains(pid) && *want != 0);
         }
     });
 }

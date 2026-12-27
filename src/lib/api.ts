@@ -141,7 +141,7 @@ const demoRun = (title: string, step: string, done: string, then?: () => void) =
   }, 400);
 };
 let demoEdge = true;
-let demoNvidia = false;
+let demoNvidia: string[] = [];
 let demoTick = 0;
 let demoGame = false;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -433,12 +433,12 @@ export const api = {
   },
   async nvidiaPage(): Promise<NvidiaPage> {
     if (inTauri) return call("nvidia_page");
-    return { problem: null, items: nvidiaProfiles.profiles.map((p) => ({ id: p.id, title: p.title, by: p.by, on: demoNvidia, settings: (p.settings as [number, number, string][]).map(([id, v, name]) => ({ name: name || `Setting 0x${id.toString(16).toUpperCase().padStart(8, "0")}`, value: v > 0xffff ? `0x${v.toString(16).toUpperCase().padStart(8, "0")}` : String(v) })) })) };
+    return { problem: null, items: nvidiaProfiles.profiles.map((p) => ({ id: p.id, title: p.title, by: p.by, on: demoNvidia.includes(p.id), settings: (p.settings as [number, number, string][]).map(([id, v, name]) => ({ name: name || `Setting 0x${id.toString(16).toUpperCase().padStart(8, "0")}`, value: v > 0xffff ? `0x${v.toString(16).toUpperCase().padStart(8, "0")}` : String(v) })) })) };
   },
   /** Gives how many settings the driver did not take. */
   async nvidiaSet(id: string, on: boolean): Promise<number> {
     if (inTauri) return call("nvidia_set", { id, on });
-    demoNvidia = on;
+    demoNvidia = on ? [...demoNvidia, id] : demoNvidia.filter((x) => x !== id);
     return 0;
   },
   async nvidiaImport(bytes: number[]): Promise<[string[], number]> {

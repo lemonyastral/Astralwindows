@@ -29,9 +29,20 @@ const UNREAL: &[Rule] = &[
     ("sg.GlobalIlluminationQuality", "Indirect light", AtMost(0), false),
     ("sg.ReflectionQuality", "Reflections", AtMost(0), false),
     ("sg.ShadingQuality", "Surfaces", AtMost(0), false),
+    // Only Fortnite has this one. Its Performance mode is made for high frame rates.
+    ("PreferredFeatureLevel", "Rendering mode: Performance", Exactly("es31"), true),
     ("bShowGrass", "Grass", Exactly("False"), true),
     ("bMotionBlur", "Motion blur", Exactly("False"), false),
     ("bUseVSync", "V-Sync", Exactly("False"), false),
+];
+/// Riot's own file, one for each account that has played on the PC.
+const VALORANT: &[Rule] = &[
+    ("EAresIntSettingName::MaterialQuality", "Material quality", AtMost(0), false),
+    ("EAresIntSettingName::TextureQuality", "Texture quality", AtMost(0), false),
+    ("EAresIntSettingName::DetailQuality", "Detail quality", AtMost(0), true),
+    ("EAresIntSettingName::UIQuality", "UI quality", AtMost(0), true),
+    ("EAresIntSettingName::BloomQuality", "Bloom", AtMost(0), false),
+    ("EAresBoolSettingName::DisableDistortion", "Distortion off", Exactly("True"), false),
 ];
 /// Dynamic shadows stay: they show enemies around corners.
 const CS2: &[Rule] = &[
@@ -50,16 +61,21 @@ const CS2: &[Rule] = &[
 pub enum Kind {
     Unreal,
     Cs2,
+    Valorant,
 }
 impl Kind {
     fn rules(self) -> &'static [Rule] {
-        if self == Kind::Unreal { UNREAL } else { CS2 }
+        match self {
+            Kind::Unreal => UNREAL,
+            Kind::Cs2 => CS2,
+            Kind::Valorant => VALORANT,
+        }
     }
     /// The place of a value in a line, when the line sets `key`.
     fn value_in(self, line: &str, key: &str) -> Option<(usize, usize)> {
         let start = line.len() - line.trim_start().len();
         match self {
-            Kind::Unreal => {
+            Kind::Unreal | Kind::Valorant => {
                 let from = start + key.len() + 1;
                 (line[start..].starts_with(key) && line[start + key.len()..].starts_with('=')).then(|| (from, line.trim_end().len().max(from)))
             }
@@ -125,7 +141,11 @@ pub struct Game {
 }
 impl Serialize for Kind {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(if *self == Kind::Unreal { "unreal" } else { "cs2" })
+        s.serialize_str(match self {
+            Kind::Unreal => "unreal",
+            Kind::Cs2 => "cs2",
+            Kind::Valorant => "valorant",
+        })
     }
 }
 
@@ -184,7 +204,7 @@ pub fn find(local: &Path, steam: Option<&Path>, store: &Path) -> Result<Vec<Game
     let mut add = |title: String, file: PathBuf, kind: Kind, program: &str| {
         let Ok(text) = read_file(&file) else { return };
         let id = file.display().to_string();
-        if kind.rules().iter().filter(|r| text.lines().any(|l| kind.value_in(l, r.0).is_some())).count() >= 3 {
+        if kind.rules().iter().filter(|r| text.lines().any(|l| kind.value_in(l, r.0).is_some())).count() >= if kind == Kind::Valorant { 1 } else { 3 } {
             out.push(Game { on: saved.contains_key(&id), changes: plan(&text, kind), id, title, file, kind, program: program.to_lowercase() });
         }
     };
@@ -193,6 +213,18 @@ pub fn find(local: &Path, steam: Option<&Path>, store: &Path) -> Result<Vec<Game
         for (n, f) in users.iter().enumerate() {
             add(if users.len() > 1 { format!("Counter-Strike 2 (account {})", n + 1) } else { "Counter-Strike 2".into() }, f.clone(), Kind::Cs2, "cs2.exe");
         }
+    }
+    let mut accounts: Vec<PathBuf> = std::fs::read_dir(local.join("VALORANT").join("Saved").join("Config"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flat_map(|a| ["WindowsClient", "Windows"].map(|w| a.path().join(w).join("RiotUserSettings.ini")))
+        .filter(|f| f.is_file())
+        .collect();
+    accounts.sort();
+    let many = accounts.len() > 1;
+    for (n, f) in accounts.into_iter().enumerate() {
+        add(if many { format!("Valorant (account {})", n + 1) } else { "Valorant".into() }, f, Kind::Valorant, "VALORANT");
     }
     let mut dirs: Vec<_> = std::fs::read_dir(local).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| plain(p)).collect();
     dirs.sort();
@@ -229,7 +261,11 @@ pub fn lower(g: &Game, store: &Path) -> Result<usize, String> {
 }
 
 fn kind_of(file: &str) -> Kind {
-    if file.to_lowercase().ends_with("cs2_video.txt") { Kind::Cs2 } else { Kind::Unreal }
+    match file.to_lowercase() {
+        f if f.ends_with("cs2_video.txt") => Kind::Cs2,
+        f if f.ends_with("riotusersettings.ini") => Kind::Valorant,
+        _ => Kind::Unreal,
+    }
 }
 
 /// Puts the settings back. One that was changed in the game since then is left alone.
@@ -295,6 +331,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI);
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), CFG);
         assert_eq!(undo_all(&store).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn valorant_and_fortnites_performance_mode() {
+        let root = place("riot");
+        let store = root.join("games.json");
+        let riot = "[Settings]\r\nEAresIntSettingName::MaterialQuality=2\r\nEAresIntSettingName::TextureQuality=0\r\nEAresBoolSettingName::ShowBlood=True\r\n";
+        let f = root.join("VALORANT/Saved/Config/1234-eu/Windows/RiotUserSettings.ini");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, riot).unwrap();
+        let g = find(&root, None, &store).unwrap();
+        assert_eq!((g.len(), g[0].title.as_str(), g[0].changes.len()), (1, "Valorant", 1));
+        lower(&g[0], &store).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), riot.replace("MaterialQuality=2", "MaterialQuality=0"));
+        undo_all(&store).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), riot);
+        let p = plan("[D3DRHIPreference]\nPreferredRHI=dx12\nPreferredFeatureLevel=sm6\n", Kind::Unreal);
+        assert_eq!((p.len(), p[0].low.as_str()), (1, "es31"));
+        assert!(plan("PreferredFeatureLevel=ES31\n", Kind::Unreal).is_empty());
         let _ = std::fs::remove_dir_all(root);
     }
 

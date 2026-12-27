@@ -77,7 +77,7 @@ export default function Games({ say, log }: Props) {
           <p className="mt-1 text-sm text-mute">Lowers the graphics in the game's own settings file. Resolution stays. Your old settings are saved first.</p>
         </div>
         {games === null ? <div className="card !rounded-[1.125rem] px-6 py-6 text-sm text-dim">Looking for games</div> : games.length === 0 ? (
-          <div className="card !rounded-[1.125rem] px-6 py-6 text-sm text-mute">No game was found. Counter-Strike 2, Fortnite, PUBG and most games made with Unreal Engine show here after you have started them once. Valorant keeps its settings online.</div>
+          <div className="card !rounded-[1.125rem] px-6 py-6 text-sm text-mute">No game was found. Counter-Strike 2, Valorant, Fortnite, PUBG, Marvel Rivals and most games made with Unreal Engine show here after you have started them once.</div>
         ) : games.map((g) => (
           <div key={g.id} className="card !rounded-[1.125rem] px-6 py-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -91,6 +91,7 @@ export default function Games({ say, log }: Props) {
                   : g.changes.length > 0 && <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" disabled={working !== ""} onClick={() => void lower(g, true)}>Set to low</button>}
               </div>
             </div>
+            {g.title.startsWith("Valorant") && <p className="mt-2 text-[0.8125rem] text-mute">Also turn on Multithreaded Rendering in the game, under Video, Graphics Quality. Riot can put back settings that it keeps for your account.</p>}
             {open === g.id && !g.on && (
               <dl className="mt-4 grid gap-x-8 border-t border-white/[.06] pt-3 text-[0.8125rem] lg:grid-cols-2">
                 {g.changes.map((c) => (

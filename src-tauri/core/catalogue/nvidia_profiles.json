@@ -1,6 +1,5 @@
-{
-  "profiles": [
-    { "id": "cs2-astral", "title": "Astral.nip", "by": "Astral", "profile": "Counter-strike 2", "apps": ["cs2.exe"], "settings": [
+{ "profiles": [
+    {"id": "cs2-astral", "title": "Astral.nip", "by": "Astral", "profile": "Counter-strike 2", "apps": ["cs2.exe"], "settings": [
       [983226, 1, ""],
       [1675263, 1, "Shader Cache"],
       [1686376, 0, "Texture filtering - Negative LOD bias"],
@@ -41,6 +40,61 @@
       [549528094, 0, "Threaded optimization"],
       [1343646814, 0, ""],
       [2156231208, 1, ""]
+    ] },
+    {"id": "valorant-astral", "title": "Astral.nip for Valorant", "by": "Astral", "profile": "VALORANT", "apps": ["VALORANT-Win64-Shipping.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "fortnite-astral", "title": "Astral.nip for Fortnite", "by": "Astral", "profile": "Fortnite", "apps": ["FortniteClient-Win64-Shipping.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "pubg-astral", "title": "Astral.nip for PUBG", "by": "Astral", "profile": "PlayerUnknown's Battlegrounds", "apps": ["TslGame.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "rivals-astral", "title": "Astral.nip for Marvel Rivals", "by": "Astral", "profile": "Marvel Rivals", "apps": ["Marvel-Win64-Shipping.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "apex-astral", "title": "Astral.nip for Apex Legends", "by": "Astral", "profile": "Apex Legends", "apps": ["r5apex.exe", "r5apex_dx12.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "overwatch-astral", "title": "Astral.nip for Overwatch", "by": "Astral", "profile": "Overwatch 2", "apps": ["Overwatch.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "siege-astral", "title": "Astral.nip for Rainbow Six Siege", "by": "Astral", "profile": "Tom Clancy's Rainbow Six Siege", "apps": ["RainbowSix.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
+    ] },
+    {"id": "rocket-astral", "title": "Astral.nip for Rocket League", "by": "Astral", "profile": "Rocket League", "apps": ["RocketLeague.exe"], "settings": [
+      [274197361, 1, "Power management mode"],
+      [8102046, 1, "Maximum pre-rendered frames"],
+      [1675263, 1, "Shader Cache"],
+      [13510289, 20, "Texture filtering - Quality"],
+      [3066610, 0, "Texture filtering - Trilinear optimization"]
     ] }
-  ]
-}
+] }

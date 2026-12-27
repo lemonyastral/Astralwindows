@@ -1,6 +1,6 @@
 # What each tweak really does
 
-Reviewed 2026-12-26, 106 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-27, 107 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
@@ -25,11 +25,12 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Do not slow down games that crashed | Only for a game Windows has put on its slower memory after crashes. Microsoft documents it for Windows 7, and the setting is still there. |
 | Keep the network card awake | Against short drops from power saving. No lower ping otherwise. |
 
-## No proven gain (4)
+## No proven gain (5)
 
 | Tweak | Verdict |
 |---|---|
 | Turn off power throttling | Games are not throttled while you play them. Can help a game or server in the background. |
+| Give Valorant, Fortnite, PUBG and Marvel Rivals their own cores | The same idea as for Counter-Strike 2, but no test of these games was found. Set on the launcher and inherited, the way Bitsum recommends for games with anti-cheat. Bitsum does not recommend it for Valorant. |
 | Fewer mouse messages to background windows | Documented by Microsoft. No FPS test found. |
 | Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |

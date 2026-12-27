@@ -56,7 +56,7 @@ export default function Nvidia({ say, log }: Props) {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 flex-1 basis-64">
               <h2 className="font-display text-[1.0625rem] font-semibold">{i.title}{i.on && <span className="ml-3 text-[0.8125rem] font-medium text-[#8fe3b4]">On</span>}</h2>
-              <p className="mt-0.5 text-[0.8125rem] text-mute">{i.id.startsWith("file:") ? "From your file" : "Counter-Strike 2"}, {i.settings.length} settings</p>
+              <p className="mt-0.5 text-[0.8125rem] text-mute">{i.id.startsWith("file:") ? "From your file" : i.id === "cs2-astral" ? "Counter-Strike 2" : "Low delay and full clock speed, G-SYNC stays as it is"}, {i.settings.length} settings</p>
             </div>
             <div className="flex gap-2">
               <button className="btn px-4 py-2.5 text-[0.8125rem]" aria-expanded={open === i.id} onClick={() => setOpen(open === i.id ? null : i.id)}>{open === i.id ? "Hide settings" : "Show settings"}</button>

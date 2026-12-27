@@ -726,6 +726,21 @@
       ]
     },
     {
+      "id": "game-cores",
+      "title": "Give Valorant, Fortnite, PUBG and Marvel Rivals their own cores",
+      "sub": "Windows works on the first core, games from Steam, Epic and Riot get the others",
+      "category": "Gaming",
+      "kind": "choice",
+      "advanced": true,
+      "note": "Astral sets this on the launcher and the game inherits it, so the game itself is never opened. Works while Astral is open. Close the game and start it again after a change. It counts for every game from those launchers, also Apex and Rainbow Six. We only found measurements for Counter-Strike 2, not for these games, and nobody has confirmed that it takes in Valorant. On some processors it lowers FPS, so measure both under Benchmark. If a game does not start, or you play on FACEIT, pick Off and restart the launcher. Only for processors with 8 fast cores or more.",
+      "tags": ["valorant", "fortnite", "pubg", "marvel rivals", "apex", "rainbow six", "fps", "1% low", "cpu", "affinity", "smt", "core 0"],
+      "options": [
+        { "id": "off", "label": "Off", "ops": [{ "hive": "HKCU", "key": "Software\\Astral Windows Tool", "name": "LauncherCores", "value": { "dword": 0 }, "default": { "dword": 0 } }] },
+        { "id": "first", "label": "First core free", "ops": [{ "hive": "HKCU", "key": "Software\\Astral Windows Tool", "name": "LauncherCores", "value": { "dword": 1 }, "default": { "dword": 0 } }] },
+        { "id": "single", "label": "And one thread per core", "ops": [{ "hive": "HKCU", "key": "Software\\Astral Windows Tool", "name": "LauncherCores", "value": { "dword": 2 }, "default": { "dword": 0 } }] }
+      ]
+    },
+    {
       "id": "memory-integrity",
       "title": "Turn off Memory Integrity",
       "sub": "Can raise FPS and 1% lows, but makes Windows less secure",

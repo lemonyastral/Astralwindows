@@ -225,7 +225,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
                   <Icon name="chevron" size={16} color="var(--color-dim)" />
                 </span>
                 <span className="font-display text-[1.0625rem] font-semibold">{g.name}</span>
-                <span className="text-[0.7812rem] text-dim">{g.items.length} tweaks{onCount > 0 ? `, ${onCount} on` : ""}</span>
+                <span className="text-[0.7812rem] text-dim">{g.items.length} {g.items.length === 1 ? "tweak" : "tweaks"}{onCount > 0 ? `, ${onCount} on` : ""}</span>
               </button>
               {open && (
                 <div className="card tweak-list divide-y divide-white/[.06] overflow-hidden">

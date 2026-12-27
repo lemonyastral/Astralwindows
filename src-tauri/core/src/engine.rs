@@ -232,7 +232,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 return Some(format!("Only for {} or older. This PC has {}.", build_name(max), build_name(cur)));
             }
         }
-        if t.id == crate::cores::TWEAK {
+        if t.id == crate::cores::TWEAK || t.id == crate::cores::LAUNCHER_TWEAK {
             return crate::cores::problem();
         }
         match &t.action {

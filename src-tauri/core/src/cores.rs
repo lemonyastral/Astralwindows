@@ -10,6 +10,12 @@ pub const VALUE: &str = "Cs2Cores";
 pub const GAME: &str = "cs2.exe";
 pub const TWEAK: &str = "cs2-cores";
 
+/// The other games are protected by anti-cheat that lets nobody open them. Windows hands a program's allowed
+/// processors down to what it starts, so it is set on the launcher and the game is never touched.
+pub const LAUNCHER_VALUE: &str = "LauncherCores";
+pub const LAUNCHER_TWEAK: &str = "game-cores";
+pub const LAUNCHERS: &[&str] = &["steam.exe", "EpicGamesLauncher.exe", "RiotClientServices.exe"];
+
 /// One logical processor, as Windows describes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cpu {
@@ -43,12 +49,17 @@ pub fn choose(all: &[Cpu], mode: u32) -> Result<Vec<u32>, String> {
     Ok(fast.iter().filter(|c| Some(c.core) != first && (mode < 2 || used.insert(c.core))).map(|c| c.id).collect())
 }
 
+/// One bit per chosen processor.
+pub fn mask(all: &[Cpu], ids: &[u32]) -> usize {
+    all.iter().filter(|c| c.group == 0 && ids.contains(&c.id)).fold(0, |m, c| m | 1usize.checked_shl(c.index as u32).unwrap_or(0))
+}
+
 #[cfg(windows)]
 mod real {
     use super::*;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::SystemInformation::{GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION};
-    use windows_sys::Win32::System::Threading::{GetProcessDefaultCpuSets, OpenProcess, SetProcessDefaultCpuSets, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_LIMITED_INFORMATION};
+    use windows_sys::Win32::System::Threading::{GetProcessAffinityMask, GetProcessDefaultCpuSets, OpenProcess, SetProcessAffinityMask, SetProcessDefaultCpuSets, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_SET_LIMITED_INFORMATION};
 
     pub fn cpus() -> Vec<Cpu> {
         let mut size = 0u32;
@@ -86,6 +97,38 @@ mod real {
             let ok = SetProcessDefaultCpuSets(p, if ids.is_empty() { std::ptr::null() } else { ids.as_ptr() }, ids.len() as u32) != 0;
             CloseHandle(p);
             ok
+        }
+    }
+
+    /// Which processors a program and everything it starts from now on may use. 0 means all of them.
+    pub fn allow(pid: u32, mask: usize) -> bool {
+        // SAFETY: the handle is checked and closed once.
+        unsafe {
+            let p = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if p.is_null() {
+                return false;
+            }
+            let (mut now, mut all) = (0usize, 0usize);
+            let ok = GetProcessAffinityMask(p, &mut now, &mut all) != 0 && {
+                let want = if mask == 0 { all } else { mask & all };
+                want != 0 && (want == now || SetProcessAffinityMask(p, want) != 0)
+            };
+            CloseHandle(p);
+            ok
+        }
+    }
+
+    pub fn allowed(pid: u32) -> Option<usize> {
+        // SAFETY: as above.
+        unsafe {
+            let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if p.is_null() {
+                return None;
+            }
+            let (mut now, mut all) = (0usize, 0usize);
+            let ok = GetProcessAffinityMask(p, &mut now, &mut all) != 0;
+            CloseHandle(p);
+            ok.then_some(now)
         }
     }
 
@@ -141,6 +184,8 @@ mod tests {
         let ryzen = pc(8, 2, 0, 1);
         assert_eq!(choose(&ryzen, 1).unwrap(), (102..116).collect::<Vec<_>>());
         assert_eq!(choose(&ryzen, 2).unwrap(), [102, 104, 106, 108, 110, 112, 114]);
+        assert_eq!(mask(&ryzen, &choose(&ryzen, 1).unwrap()), 0xFFFC);
+        assert_eq!(mask(&ryzen, &choose(&ryzen, 2).unwrap()), 0x5554);
         // Slow cores of an Intel processor are not used either.
         assert_eq!(choose(&pc(8, 2, 16, 1), 2).unwrap(), [102, 104, 106, 108, 110, 112, 114]);
     }

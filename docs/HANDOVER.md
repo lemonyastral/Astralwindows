@@ -235,7 +235,7 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
 - Verified-Tweaks measured many "FPS tweaks": most gave no clear difference, NVIDIA profiles included (no run against driver defaults), and NetworkThrottlingIndex off was worse.
 
 ### Everything is called Astral, and points 1 to 8 (2026-12-26, evening)
-- The user's rule: no other maker's name in the program or on the website. The plan is "Astral Power Plan" and the NVIDIA profile "Astral.nip". Where the values come from is only written in this file (above). `aka` in `power_plans.json` still recognises the plan when it was imported under its old name.
+- The user's rule: no other maker's name in the program or on the website. The plan is "Astral Power Plan" and the NVIDIA profile "Astral.nip". Where the values come from is only written in this file (above). The eight profiles for other games use five common settings (full clock speed, one pre-rendered frame, shader cache, texture filtering for performance) and leave G-SYNC alone. Launchers are not in `CAN_WAIT`, since a program started by one with low priority inherits it. `aka` in `power_plans.json` still recognises the plan when it was imported under its old name.
 - `job.rs`: one long job at a time, with progress in `JobCard` on every page. Used by `winget.rs`, `restore.rs` (DISM, SFC, Windows Update), `features.rs`, `onedrive.rs`.
 - `fps.rs`: counts Present events through ETW (DXGI and Direct3D 9). Never open or read a game's process: anti-cheat. Vulkan and OpenGL games may not show.
 - `overlays.rs`: known programs by process name, and Vulkan layers from the registry.
@@ -246,11 +246,11 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
 
 ### Games page (2026-12-27)
 - The user's point: CS2 and most esports games are limited by the processor and memory. Put that first in new work.
-- `games.rs`: lowers settings in the games' own files. Only keys that are already there, and undo leaves what the player changed later. CS2 names were checked against real files on the web, Unreal names against Epic's documents. Dynamic shadows in CS2 stay, they show enemies. Valorant is left out: its settings live online. Never tested with a real game installed.
+- `games.rs`: lowers settings in the games' own files. Only keys that are already there, and undo leaves what the player changed later. CS2 names were checked against real files on the web, Unreal names against Epic's documents. Dynamic shadows in CS2 stay, they show enemies. Valorant (`RiotUserSettings.ini`, only keys that are there) can be overwritten by the settings Riot keeps for the account, and Multithreaded Rendering must be turned on in the game. Fortnite: `PreferredFeatureLevel=es31` is its Performance mode. Never tested with a real game installed.
 - `system.rs`: `busy_programs`, `close_program` (asks like the X does, never forces).
 - `give_way` also asks Windows for efficiency mode and low memory priority. A real test measures the gain on CI.
 
 ### Tweaks measured in CS2 (2026-12-27)
-- `cores.rs` and `watch_cores`: CPU Sets for `cs2.exe` only, because only that game was measured. The tweak writes its choice to HKCU\Software\Astral Windows Tool, so undo and saved choices work, and the app acts on it while open. Asks only for PROCESS_SET_LIMITED_INFORMATION. Never extend it to games with kernel anti-cheat without a source that says it is allowed. CI tests it on an ordinary program, not on CS2.
+- `cores.rs` and `watch_cores`: CPU Sets for `cs2.exe` only (`cs2-cores`), because only that game was measured. Other games (`game-cores`) are never opened: the affinity is set on the launchers in `LAUNCHERS` and Windows hands it down to what they start. Source: bitsum.com/guides/gaming, which also says that it does not recommend it for Valorant. The launcher keeps it until it is restarted or the tweak is turned off while Astral is open. The tweak writes its choice to HKCU\Software\Astral Windows Tool, so undo and saved choices work, and the app acts on it while open. Asks only for PROCESS_SET_LIMITED_INFORMATION. Never open a game with kernel anti-cheat without a source that says it is allowed. CI tests it on an ordinary program, not on CS2.
 - Sources and numbers are in `docs/TWEAK_REVIEW.md`. CS2 low settings follow the same test (MSAA, shadows, particles and textures cost most, Trilinear is bad, HDR stays).
 - Home tells owners of a Ryzen 5000 or newer when Windows misses KB5041587.

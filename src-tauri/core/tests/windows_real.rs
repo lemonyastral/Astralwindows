@@ -67,7 +67,7 @@ fn every_registry_tweak_applies_and_undoes_exactly() {
                 eng.set(&t.id, false).unwrap_or_else(|e| panic!("{}: undo failed: {e}", t.id));
             }
             // Needs 8 fast cores, which the test machine does not have.
-            Action::Choice(_) if t.id == "cs2-cores" && astral_core::cores::problem().is_some() => {
+            Action::Choice(_) if t.id.ends_with("-cores") && astral_core::cores::problem().is_some() => {
                 println!("{}: {:?}", t.id, astral_core::cores::problem());
                 assert!(eng.set_choice(&t.id, "first").is_err());
             }
@@ -893,4 +893,28 @@ fn a_program_can_be_given_its_own_cores() {
     assert!(cores::given(p.id()).unwrap().is_empty());
     let _ = p.kill();
     let _ = p.wait();
+}
+
+/// The way it works for games nobody may open: what the launcher is allowed is handed down to what it starts.
+#[cfg(windows)]
+#[test]
+fn a_launcher_hands_its_cores_down_to_the_game() {
+    use astral_core::cores;
+    use std::os::windows::process::CommandExt;
+    let cmd = native::system_program("cmd").unwrap();
+    // Waits a little and then starts ping, as a launcher starts a game.
+    let mut launcher = std::process::Command::new(&cmd).args(["/c", "ping -n 4 127.0.0.1 >nul & ping -n 21 127.0.0.2 >nul"]).creation_flags(0x0800_0000).spawn().unwrap();
+    let all = cores::allowed(launcher.id()).unwrap();
+    let want = all & !0b11;
+    assert!(cores::allow(launcher.id(), want));
+    assert_eq!(cores::allowed(launcher.id()), Some(want));
+    std::thread::sleep(std::time::Duration::from_secs(8));
+    let out = std::process::Command::new(native::system_program("powershell").unwrap()).args(["-NoProfile", "-Command", &format!("(Get-CimInstance Win32_Process -Filter 'ParentProcessId={}' | Where-Object Name -eq 'PING.EXE').ProcessId", launcher.id())]).output().unwrap();
+    let game: u32 = String::from_utf8_lossy(&out.stdout).trim().parse().expect("the game runs");
+    println!("launcher and game may use {want:#b} of {all:#b}");
+    assert_eq!(cores::allowed(game), Some(want));
+    assert!(cores::allow(launcher.id(), 0));
+    assert_eq!(cores::allowed(launcher.id()), Some(all));
+    let _ = launcher.kill();
+    let _ = launcher.wait();
 }
