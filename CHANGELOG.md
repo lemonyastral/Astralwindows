@@ -18,6 +18,7 @@ First public beta.
 - Uninstall programs and clear the folders they leave behind.
 - Uninstall Microsoft Edge and its files. WebView2 stays, because other programs need it.
 - Give Counter-Strike 2, Valorant, Fortnite, PUBG and Marvel Rivals their own processor cores.
+- Most FPS: a list of the few tweaks a player can notice, with what tests found, and a button in Games that also draws the game at 70% and removes its FPS limit.
 - New for games: Xbox mode, 3D V-Cache for Ryzen 9 X3D, saved shaders on Radeon, Steam off the graphics card, browser tabs that give memory back, and games always on the fast graphics card.
 - Games: see what takes processor and memory and close it, and lower the settings in Counter-Strike 2, Valorant, Fortnite, PUBG, Marvel Rivals and other Unreal Engine games with one click.
 - Game Mode also makes browsers and sync programs give way to the game.

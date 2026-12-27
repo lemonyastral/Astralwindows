@@ -380,7 +380,7 @@ pub async fn games_list() -> Result<Vec<Game>, String> {
 
 /// Lowers the settings of one game, or puts them back.
 #[tauri::command]
-pub async fn game_lower(id: String, on: bool) -> Result<(), String> {
+pub async fn game_lower(id: String, on: bool, most: bool) -> Result<(), String> {
     work(move || {
         let g = find_games()?.into_iter().find(|g| g.id == id).ok_or("This game is not here any more.")?;
         // A game writes its settings when it closes, and would undo this.
@@ -391,8 +391,8 @@ pub async fn game_lower(id: String, on: bool) -> Result<(), String> {
             if !on {
                 return games::undo(&g.id, &games_file());
             }
-            games::lower(&g, &games_file())?;
-            g.changes.iter().for_each(|c| log::line(Level::Change, format!("{}: {} -> {}", c.name, c.now, c.low)));
+            let done = games::lower(&g, most, &games_file())?;
+            done.iter().for_each(|c| log::line(Level::Change, format!("{}: {} -> {}", c.name, c.now, c.low)));
             Ok(())
         })
     })

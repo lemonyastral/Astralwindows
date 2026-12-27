@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon, { FALLBACK_TWEAK_ICON, TWEAK_ICON } from "../components/Icon";
+import FpsChecks from "../components/FpsChecks";
 import Stage from "../components/Stage";
 import Toggle from "../components/Toggle";
-import type { Change, Finding, Listing, TweakInfo } from "../lib/types";
+import type { Change, Finding, HardwareInfo, Listing, TweakInfo } from "../lib/types";
 
 interface Props {
   listing: Listing;
@@ -17,7 +18,13 @@ interface Props {
   findings: Finding[];
   onRepair: (ids: string[]) => Promise<void>;
   onApply: (changes: Change[]) => Promise<void>;
+  hw: HardwareInfo | null;
+  onGames: () => void;
+  onError: (text: string) => void;
 }
+
+/** The few tweaks a player can notice, with what tests found. Not a category of its own: each one also stays where it belongs. */
+const MOST = "Most FPS";
 
 type StateFilter = "all" | "on" | "already" | "off";
 const FILTER_LABEL: Record<StateFilter, string> = { all: "All", on: "On", already: "Already on", off: "Off" };
@@ -25,7 +32,7 @@ const FILTER_LABEL: Record<StateFilter, string> = { all: "All", on: "On", alread
 /** What the user wants this tweak to be: a boolean for toggles, an option id for choices. */
 type Want = boolean | string;
 
-export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped, findings, onRepair }: Props) {
+export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump, onJumped, findings, onRepair, hw, onGames, onError }: Props) {
   const { tweaks, categories } = listing;
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
@@ -88,7 +95,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
     const q = query.trim().toLowerCase();
     return tweaks.filter((t) => {
       if (t.advanced && !showAdvanced) return false;
-      if (cat !== "All" && t.category !== cat) return false;
+      if (cat === MOST ? !t.gain : cat !== "All" && t.category !== cat) return false;
       if (state === "on" && !isOn(t)) return false;
       if (state === "already" && t.origin !== "already") return false;
       if (state === "off" && isOn(t)) return false;
@@ -98,8 +105,8 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tweaks, query, cat, state, showAdvanced, pending]);
 
-  const groups = categories.map((c) => ({ name: c, items: visible.filter((t) => t.category === c) })).filter((g) => g.items.length > 0);
-  const inCat = (c: string) => tweaks.filter((t) => (showAdvanced || !t.advanced) && (c === "All" || t.category === c)).length;
+  const groups = cat === MOST ? (visible.length > 0 ? [{ name: MOST, items: visible }] : []) : categories.map((c) => ({ name: c, items: visible.filter((t) => t.category === c) })).filter((g) => g.items.length > 0);
+  const inCat = (c: string) => tweaks.filter((t) => (showAdvanced || !t.advanced) && (c === MOST ? !!t.gain : c === "All" || t.category === c)).length;
   const searching = query.trim() !== "";
 
   async function apply() {
@@ -182,7 +189,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
       </div>
 
       <div role="group" aria-label="Categories" className="flex flex-wrap gap-2.5">
-        {["All", ...categories].map((c) => {
+        {["All", MOST, ...categories].map((c) => {
           const sel = cat === c;
           return (
             <button
@@ -200,6 +207,19 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
       </div>
 
       </div>
+
+      {cat === MOST && (
+        <>
+          <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 !border-accent/35 px-5 py-4">
+            <div className="min-w-[18rem] flex-1">
+              <h2 className="text-[0.9375rem] font-semibold">Start with the settings in your games</h2>
+              <p className="mt-1 text-[0.8125rem] text-mute">They give far more FPS than anything in Windows. In one test Marvel Rivals went from 98 to 172 FPS. Astral lowers them for you and can put them back.</p>
+            </div>
+            <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" onClick={onGames}>Open Games</button>
+          </section>
+          <FpsChecks hw={hw} tweaks={tweaks} onShow={(title) => { setCat("All"); setQuery(title); }} onError={onError} />
+        </>
+      )}
 
       {groups.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 !rounded-[1.125rem] px-6 py-14 text-center">
@@ -318,6 +338,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
         </div>
         </div>
         <div className="mt-[0.1875rem] text-[0.8125rem] leading-snug text-mute">{t.sub}</div>
+        {t.gain && !soon && <div className="mt-1 text-[0.8125rem] leading-snug text-[#8fe3b0]">{t.gain}</div>}
         {t.unsupported_reason && <div className="mt-1.5 text-[0.7812rem] leading-snug text-amber">{t.unsupported_reason}</div>}
         {t.kind === "choice" && (
           <div role="radiogroup" aria-label={t.title} className="mt-2.5 inline-flex flex-wrap rounded-lg border border-white/10 bg-white/[.03] p-[0.1875rem]">

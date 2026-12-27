@@ -13,6 +13,8 @@ export interface TweakInfo {
   advanced: boolean;
   requires: Requires;
   note: string | null;
+  /** What tests found in games. Only on the few tweaks a player can notice. */
+  gain: string | null;
   tags: string[];
   kind: "toggle" | "choice" | "planned";
   options: OptionInfo[];
@@ -313,4 +315,6 @@ export interface Game {
   title: string;
   on: boolean;
   changes: { name: string; now: string; low: string; cpu: boolean }[];
+  /** Only when the player asks for the most FPS: a softer picture and no limit. */
+  most: { name: string; now: string; low: string; cpu: boolean }[];
 }

@@ -448,7 +448,7 @@ export default function App() {
                 {page === "dashboard" && (
                   <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
                 )}
-                {page === "tweaks" && <Tweaks findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
+                {page === "tweaks" && <Tweaks hw={hw} onGames={() => setPage("games")} onError={(text) => say({ kind: "error", text })} findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
                 {page === "games" && <Games say={say} log={log} />}
                 {page === "nvidia" && <Nvidia say={say} log={log} />}

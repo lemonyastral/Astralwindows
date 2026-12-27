@@ -314,6 +314,9 @@ struct RawTweak {
     max_build: Option<u32>,
     #[serde(default)]
     needs: Option<Needs>,
+    /// What tests found in games. Only for tweaks where a player can notice the difference.
+    #[serde(default)]
+    gain: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -350,6 +353,7 @@ pub struct TweakDef {
     pub min_build: Option<u32>,
     pub max_build: Option<u32>,
     pub needs: Option<Needs>,
+    pub gain: Option<String>,
     pub action: Action,
 }
 
@@ -604,7 +608,7 @@ impl Catalogue {
                 }
             }
 
-            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, action });
+            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, gain: t.gain, action });
         }
 
         if errors.is_empty() {

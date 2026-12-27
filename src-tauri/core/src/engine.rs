@@ -51,6 +51,8 @@ pub struct TweakInfo {
     pub advanced: bool,
     pub requires: Requires,
     pub note: Option<String>,
+    /// What tests found in games.
+    pub gain: Option<String>,
     pub tags: Vec<String>,
     /// "toggle", "choice" or "planned".
     pub kind: String,
@@ -355,6 +357,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             advanced: t.advanced,
             requires: t.requires,
             note: t.note.clone(),
+            gain: t.gain.clone(),
             tags: t.tags.clone(),
             kind: "toggle".into(),
             options: Vec::new(),

@@ -11,6 +11,8 @@ enum Want {
     /// Lower to this when it is higher.
     AtMost(i64),
     Exactly(&'static str),
+    /// The same for numbers that games write with decimals.
+    Down(&'static str),
     /// Only this one value is worth changing.
     Instead(&'static str, &'static str),
 }
@@ -34,6 +36,14 @@ const UNREAL: &[Rule] = &[
     ("bShowGrass", "Grass", Exactly("False"), true),
     ("bMotionBlur", "Motion blur", Exactly("False"), false),
     ("bUseVSync", "V-Sync", Exactly("False"), false),
+];
+/// For the most FPS there is. The picture gets softer, so it is a choice of its own.
+const UNREAL_MOST: &[Rule] = &[
+    ("ScreenScale", "Render scale: 70%", Down("70.000000"), false),
+    ("sg.ResolutionQuality", "Render scale: 70%", Down("70.000000"), false),
+    // 0 means no limit.
+    ("FrameRateLimit", "FPS limit: none", Down("0.000000"), false),
+    ("InGameFrameRateLimitType", "FPS limit in matches: none", Exactly("Unlimited"), false),
 ];
 /// Riot's own file, one for each account that has played on the PC.
 const VALORANT: &[Rule] = &[
@@ -101,12 +111,27 @@ pub struct Setting {
 
 /// What would change in a settings file.
 pub fn plan(text: &str, kind: Kind) -> Vec<Setting> {
-    kind.rules()
+    changes(text, kind, kind.rules())
+}
+
+/// What goes further down for the most FPS.
+pub fn plan_most(text: &str, kind: Kind) -> Vec<Setting> {
+    let mut out = if kind == Kind::Unreal { changes(text, kind, UNREAL_MOST) } else { Vec::new() };
+    // PUBG has a scale of its own. Lowering both would count twice.
+    if text.lines().any(|l| kind.value_in(l, "ScreenScale").is_some()) {
+        out.retain(|s| s.key != "sg.ResolutionQuality");
+    }
+    out
+}
+
+fn changes(text: &str, kind: Kind, rules: &[Rule]) -> Vec<Setting> {
+    rules
         .iter()
         .filter_map(|(key, name, want, cpu)| {
             let now = text.lines().find_map(|l| kind.value_in(l, key).map(|(a, b)| l[a..b].to_string()))?;
             let low = match want {
                 AtMost(n) => (now.parse::<f64>().ok()? > *n as f64).then(|| n.to_string())?,
+                Down(v) => (now.parse::<f64>().ok()? > v.parse::<f64>().ok()?).then(|| v.to_string())?,
                 Instead(bad, good) => (now == *bad).then(|| good.to_string())?,
                 Exactly(v) => (!now.eq_ignore_ascii_case(v)).then(|| v.to_string())?,
             };
@@ -131,6 +156,8 @@ pub struct Game {
     pub title: String,
     pub on: bool,
     pub changes: Vec<Setting>,
+    /// Goes down only when the player asks for the most FPS.
+    pub most: Vec<Setting>,
     #[serde(skip)]
     pub file: PathBuf,
     #[serde(skip)]
@@ -205,7 +232,7 @@ pub fn find(local: &Path, steam: Option<&Path>, store: &Path) -> Result<Vec<Game
         let Ok(text) = read_file(&file) else { return };
         let id = file.display().to_string();
         if kind.rules().iter().filter(|r| text.lines().any(|l| kind.value_in(l, r.0).is_some())).count() >= if kind == Kind::Valorant { 1 } else { 3 } {
-            out.push(Game { on: saved.contains_key(&id), changes: plan(&text, kind), id, title, file, kind, program: program.to_lowercase() });
+            out.push(Game { on: saved.contains_key(&id), changes: plan(&text, kind), most: plan_most(&text, kind), id, title, file, kind, program: program.to_lowercase() });
         }
     };
     if let Some(users) = steam.and_then(|s| std::fs::read_dir(s.join("userdata")).ok()) {
@@ -242,10 +269,13 @@ pub fn find(local: &Path, steam: Option<&Path>, store: &Path) -> Result<Vec<Game
     Ok(out)
 }
 
-/// Lowers the settings. What they were is written down first.
-pub fn lower(g: &Game, store: &Path) -> Result<usize, String> {
+/// Lowers the settings, and with `most` also the render scale and the FPS limit. What they were is written down first.
+pub fn lower(g: &Game, most: bool, store: &Path) -> Result<Vec<Setting>, String> {
     let text = read_file(&g.file)?;
-    let changes = plan(&text, g.kind);
+    let mut changes = plan(&text, g.kind);
+    if most {
+        changes.extend(plan_most(&text, g.kind));
+    }
     if changes.is_empty() {
         return Err(format!("{} already has low settings.", g.title));
     }
@@ -257,7 +287,7 @@ pub fn lower(g: &Game, store: &Path) -> Result<usize, String> {
     }
     save(store, &saved)?;
     write_file(&g.file, &write_values(&text, g.kind, &changes.iter().map(|c| (c.key.to_string(), c.low.clone())).collect()))?;
-    Ok(changes.len())
+    Ok(changes)
 }
 
 fn kind_of(file: &str) -> Kind {
@@ -276,7 +306,7 @@ pub fn undo(id: &str, store: &Path) -> Result<(), String> {
     // Uninstalled since then: nothing to put back.
     if path.is_file() {
         let text = read_file(path)?;
-        let same = |k: &str, wrote: &str| text.lines().any(|l| kind.value_in(l, k).is_some_and(|(a, b)| l[a..b].eq_ignore_ascii_case(wrote)));
+        let same = |k: &str, wrote: &str| text.lines().any(|l| kind.value_in(l, k).is_some_and(|(a, b)| l[a..b].eq_ignore_ascii_case(wrote) || matches!((l[a..b].parse::<f64>(), wrote.parse::<f64>()), (Ok(x), Ok(y)) if x == y)));
         let back = old.into_iter().filter(|(k, (_, wrote))| same(k, wrote)).map(|(k, (before, _))| (k, before)).collect();
         write_file(path, &write_values(&text, kind, &back))?;
     }
@@ -320,8 +350,8 @@ mod tests {
         let games = list();
         assert_eq!(games.iter().map(|g| (g.title.as_str(), g.on, g.changes.len())).collect::<Vec<_>>(), [("Counter-Strike 2", false, 2), ("Fortnite", false, 3)]);
         for g in &games {
-            lower(g, &store).unwrap();
-            assert!(lower(g, &store).is_err(), "already low");
+            lower(g, false, &store).unwrap();
+            assert!(lower(g, false, &store).is_err(), "already low");
         }
         let now = std::fs::read_to_string(&ini).unwrap();
         assert_eq!(now, INI.replace("sg.ViewDistanceQuality=3", "sg.ViewDistanceQuality=1").replacen("sg.ShadowQuality=2", "sg.ShadowQuality=0", 1).replace("bUseVSync=True", "bUseVSync=False"));
@@ -344,13 +374,37 @@ mod tests {
         std::fs::write(&f, riot).unwrap();
         let g = find(&root, None, &store).unwrap();
         assert_eq!((g.len(), g[0].title.as_str(), g[0].changes.len()), (1, "Valorant", 1));
-        lower(&g[0], &store).unwrap();
+        lower(&g[0], false, &store).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), riot.replace("MaterialQuality=2", "MaterialQuality=0"));
         undo_all(&store).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), riot);
         let p = plan("[D3DRHIPreference]\nPreferredRHI=dx12\nPreferredFeatureLevel=sm6\n", Kind::Unreal);
         assert_eq!((p.len(), p[0].low.as_str()), (1, "es31"));
         assert!(plan("PreferredFeatureLevel=ES31\n", Kind::Unreal).is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_most_fps_lowers_the_scale_once_and_goes_back() {
+        let root = place("most");
+        let store = root.join("games.json");
+        let ini = INI.replace("bUseVSync=True", "FrameRateLimit=144.000000\r\nbUseVSync=True");
+        let f = root.join("FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, &ini).unwrap();
+        let game = || find(&root, None, &store).unwrap().remove(0);
+        lower(&game(), false, &store).unwrap();
+        assert_eq!((game().on, game().most.len()), (true, 2), "the picture stays sharp until the player asks");
+        assert_eq!(lower(&game(), true, &store).unwrap().len(), 2);
+        let now = std::fs::read_to_string(&f).unwrap();
+        assert!(now.contains("sg.ResolutionQuality=70.000000\r\n") && now.contains("FrameRateLimit=0.000000\r\n"));
+        // The game writes the same number in another way.
+        std::fs::write(&f, now.replace("=70.000000", "=70")).unwrap();
+        undo_all(&store).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), ini);
+        let pubg = "ScreenScale=120.000000\nsg.ResolutionQuality=100.000000\nInGameFrameRateLimitType=DisplayBased\nFrameRateLimit=0.000000\n";
+        assert_eq!(plan_most(pubg, Kind::Unreal).iter().map(|s| s.key).collect::<Vec<_>>(), ["ScreenScale", "InGameFrameRateLimitType"]);
+        assert!(plan_most("sg.ResolutionQuality=0\n", Kind::Unreal).is_empty(), "0 lets the game choose");
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -364,14 +418,14 @@ mod tests {
         let mut p = std::fs::metadata(&ini).unwrap().permissions();
         p.set_readonly(true);
         std::fs::set_permissions(&ini, p).unwrap();
-        lower(&find(&root, None, &store).unwrap()[0], &store).unwrap();
+        lower(&find(&root, None, &store).unwrap()[0], false, &store).unwrap();
         assert!(std::fs::metadata(&ini).unwrap().permissions().readonly(), "still read-only");
         let t = std::fs::read_to_string(&ini).unwrap().replace("sg.ViewDistanceQuality=1", "sg.ViewDistanceQuality=2");
         write_file(&ini, &t).unwrap();
         undo_all(&store).unwrap();
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI.replace("sg.ViewDistanceQuality=3", "sg.ViewDistanceQuality=2"));
         // A file that is gone does not stop the undo.
-        lower(&find(&root, None, &store).unwrap()[0], &store).unwrap();
+        lower(&find(&root, None, &store).unwrap()[0], false, &store).unwrap();
         std::fs::remove_dir_all(root.join("TslGame")).unwrap();
         assert_eq!(undo_all(&store).unwrap(), 1);
         let _ = std::fs::remove_dir_all(root);

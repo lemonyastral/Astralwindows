@@ -35,3 +35,6 @@ A key that ends with `{network}` means every real network card in the PC. With `
 
 ## Only on some PCs
 `"needs": { "hive", "key", "name", "missing" }` names a registry value that shows that the PC has the hardware or program. Without it the tweak is shown switched off with the text in `missing`.
+
+## Measured gain
+`"gain"` is one sentence with what a test found in games. Such tweaks are listed under "Most FPS". Leave it out when there is no number.

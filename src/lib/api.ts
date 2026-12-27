@@ -21,7 +21,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 // Only used when the interface runs in a plain browser. It mimics a large catalogue so the layout can be judged at scale.
 const CATS = catalogue.categories;
 interface DemoOp { hive: string; key: string; name: string; value: Record<string, unknown>; default?: Record<string, unknown> }
-interface CatalogueEntry { id: string; title: string; sub: string; category: string; kind: string; advanced?: boolean; requires?: string; note?: string; tags?: string[]; options?: { id: string; label: string; ops: DemoOp[] }[]; ops?: DemoOp[]; services?: { name: string; start: string; default: string }[] }
+interface CatalogueEntry { id: string; title: string; sub: string; category: string; kind: string; advanced?: boolean; requires?: string; note?: string; gain?: string; tags?: string[]; options?: { id: string; label: string; ops: DemoOp[] }[]; ops?: DemoOp[]; services?: { name: string; start: string; default: string }[] }
 const ALREADY = ["gpu-scheduling", "file-extensions", "mouse-acceleration"];
 const demoLog: LogLine[] = [];
 const say = (level: LogLevel, text: string) => void demoLog.push({ id: (demoLog[demoLog.length - 1]?.id ?? 0) + 1, t: Date.now(), level, text });
@@ -52,7 +52,7 @@ const demoTweaks: TweakInfo[] = (catalogue.tweaks as unknown as CatalogueEntry[]
   const baseline = t.options?.find((o) => o.ops.every((op) => JSON.stringify(op.value) === JSON.stringify(op.default)))?.id ?? (t.kind === "power" ? "own" : null);
   const options = t.kind === "power" ? [{ id: "own", label: "Your own" }, { id: "ultimate", label: "Ultimate Performance" }, ...powerPlans.plans.map((p) => ({ id: p.id, label: p.title }))] : t.options ?? [];
   return {
-    id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: !!t.advanced, requires: (t.requires ?? "none") as Requires, note: t.note ?? null, tags: t.tags ?? [],
+    id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: !!t.advanced, requires: (t.requires ?? "none") as Requires, note: t.note ?? null, gain: t.gain ?? null, tags: t.tags ?? [],
     kind: t.kind === "choice" || t.kind === "planned" ? t.kind : t.kind === "power" ? "choice" : "toggle",
     options: options.map(({ id, label }): OptionInfo => ({ id, label })), selected: baseline, baseline,
     implemented: t.kind !== "planned", unsupported_reason: null,
@@ -118,8 +118,9 @@ let demoBusy: Busy[] = [
   { name: "wallpaper64.exe", cpu: 3.1, bytes: 310_000_000, waits: true },
 ];
 let demoGames: Game[] = [
-  { id: "cs2", title: "Counter-Strike 2", on: false, changes: [{ name: "Global shadow quality", now: "3", low: "0", cpu: true }, { name: "Particle detail", now: "2", low: "0", cpu: true }, { name: "Shader detail", now: "1", low: "0", cpu: false }] },
-  { id: "fn", title: "Fortnite", on: false, changes: [{ name: "View distance", now: "3", low: "1", cpu: true }, { name: "Shadows", now: "3", low: "0", cpu: true }, { name: "Post-processing", now: "3", low: "0", cpu: false }] },
+  { id: "cs2", title: "Counter-Strike 2", on: false, changes: [{ name: "Global shadow quality", now: "3", low: "0", cpu: true }, { name: "Particle detail", now: "2", low: "0", cpu: true }, { name: "Shader detail", now: "1", low: "0", cpu: false }], most: [] },
+  { id: "fn", title: "Fortnite", on: false, changes: [{ name: "View distance", now: "3", low: "1", cpu: true }, { name: "Shadows", now: "3", low: "0", cpu: true }, { name: "Post-processing", now: "3", low: "0", cpu: false }], most: [{ name: "Render scale: 70%", now: "100.000000", low: "70.000000", cpu: false }, { name: "FPS limit: none", now: "144.000000", low: "0.000000", cpu: false }] },
+  { id: "mr", title: "Marvel Rivals", on: false, changes: [{ name: "Indirect light", now: "3", low: "0", cpu: false }, { name: "Effects", now: "3", low: "0", cpu: true }], most: [{ name: "Render scale: 70%", now: "100.000000", low: "70.000000", cpu: false }] },
 ];
 let demoFeatures: Feature[] = [
   { id: "NetFx3", title: ".NET Framework 3.5", sub: "Some older games and programs need it", on: false, pending: false, only_off: false },
@@ -321,9 +322,9 @@ export const api = {
     if (inTauri) return call("games_list");
     return demoGames;
   },
-  async gameLower(id: string, on: boolean): Promise<void> {
-    if (inTauri) return call("game_lower", { id, on });
-    demoGames = demoGames.map((g) => (g.id === id ? { ...g, on } : g));
+  async gameLower(id: string, on: boolean, most = false): Promise<void> {
+    if (inTauri) return call("game_lower", { id, on, most });
+    demoGames = demoGames.map((g) => (g.id === id ? { ...g, on, most: on && !most ? g.most : [] } : g));
   },
   async jobStatus(): Promise<Job | null> {
     if (inTauri) return call("job_status");
