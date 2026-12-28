@@ -1,0 +1,42 @@
+// Runs inside Astral's own window in the virtual PC, sent there by step.ps1. Every function gives back one line of JSON.
+window.__t = {
+  async call(cmd, args = {}, limit = 240) {
+    return Promise.race([
+      window.__TAURI_INTERNALS__.invoke(cmd, args).then((v) => ({ v }), (e) => ({ e: String(e) })),
+      new Promise((r) => setTimeout(() => r({ e: `no answer after ${limit} s` }), limit * 1000)),
+    ]);
+  },
+  async state() {
+    const l = await this.call("list_tweaks");
+    return l.e ? { error: l.e } : Object.fromEntries(l.v.tweaks.map((t) => [t.id, `${t.applied} ${t.selected}`]));
+  },
+  async allOn(only) {
+    const start = await this.call("list_tweaks"), wrong = [], on = [];
+    if (start.e) return { wrong: [start.e], on };
+    for (const t of start.v.tweaks.filter((t) => t.implemented && (!only || t.risk))) {
+      const option = t.options.map((o) => o.id).filter((o) => o !== t.baseline && o !== t.selected).pop();
+      if (t.kind === "choice" ? !option : t.applied) continue;
+      const r = t.kind === "choice" ? await this.call("set_choice", { id: t.id, option }) : await this.call("set_tweak", { id: t.id, enabled: true });
+      r.e ? wrong.push(`${t.id}: ${r.e}`) : on.push(t.id);
+    }
+    return { on, wrong, skipped: start.v.tweaks.filter((t) => !t.implemented).map((t) => `${t.id}: ${t.unsupported_reason}`) };
+  },
+  /** What Windows or another program has changed back since the last time Astral ran. */
+  async changedBack() {
+    const l = await this.call("list_tweaks");
+    return l.e ? { error: l.e } : { on: l.v.tweaks.filter((t) => t.origin === "astral").length, back: l.v.tweaks.filter((t) => t.reset).map((t) => t.id) };
+  },
+  async pages() {
+    const wrong = [];
+    for (const cmd of ["app_info", "system_stats", "hardware_info", "live_hardware", "scan_junk", "startup_list", "network_info", "scan_apps", "busy_programs", "games_list", "graphics_crashes", "gpu_power", "features_list", "onedrive_status", "list_programs", "edge_status", "nvidia_page", "repair_scan", "displays"]) {
+      const r = await this.call(cmd, {}, 150);
+      if (r.e) wrong.push(`${cmd}: ${r.e}`);
+    }
+    return { wrong, repair: (await this.call("repair_scan")).v };
+  },
+  async undo() {
+    const r = await this.call("revert_all", {}, 420);
+    return r.e ? { error: r.e } : { undone: r.v.length };
+  },
+};
+"ready";
