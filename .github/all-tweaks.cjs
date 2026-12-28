@@ -35,6 +35,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!page) throw new Error("The app window never showed a page");
     await page.waitForFunction(() => window.__TAURI_INTERNALS__ && document.querySelector("nav"), undefined, { timeout: 120000, polling: 500 });
     // The runner has no graphics card. Out of sight, nothing is drawn, and the processor is free.
+    await page.evaluate(() => localStorage.setItem("astral.settings", JSON.stringify({ reduceMotion: true })));
+    await page.reload();
+    await page.waitForFunction(() => window.__TAURI_INTERNALS__ && document.querySelector("nav"), undefined, { timeout: 120000, polling: 500 });
     await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("plugin:window|minimize", { label: "main" }));
     await sleep(6000);
     // Every page asks Windows for something. None of the questions may fail.

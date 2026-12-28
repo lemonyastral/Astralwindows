@@ -8,6 +8,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - Astral tells you on Home when the graphics driver has crashed while its graphics changes are on, and undoes them with one click.
 - "Undo all changes" goes on when one thing cannot be put back, and tells which. Before, one error left everything after it on.
 - The undo history survives if the PC freezes or loses power while Astral saves it.
+- The rest of Astral keeps working while Windows takes long over one change.
 - Astral no longer waits for ever when Windows or the NVIDIA driver does not answer, for example after a driver crash.
 - Astral draws nothing and asks Windows for less while another program is in front, so it takes less from your game on a second screen.
 - Background programs get their normal speed back also when Astral was closed during Game Mode.

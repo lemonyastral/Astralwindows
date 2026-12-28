@@ -102,11 +102,14 @@ fn busy<T>(_: T) -> String {
 
 /// Runs `f` on the engine, or explains why the tweak catalogue could not be loaded.
 fn with_engine<T>(state: &State<'_, AppState>, f: impl FnOnce(&mut Eng) -> Result<T, String>) -> Result<T, String> {
-    let mut guard = state.engine.lock().map_err(busy)?;
-    match guard.as_mut() {
-        Ok(eng) => f(eng),
-        Err(problems) => Err(format!("The tweak list has problems and was not loaded: {}", problems.join(" | "))),
-    }
+    // Windows can take long to answer. The rest of the program must go on meanwhile, not wait behind this.
+    tokio::task::block_in_place(|| {
+        let mut guard = state.engine.lock().map_err(busy)?;
+        match guard.as_mut() {
+            Ok(eng) => f(eng),
+            Err(problems) => Err(format!("The tweak list has problems and was not loaded: {}", problems.join(" | "))),
+        }
+    })
 }
 
 fn journal_path() -> PathBuf {
