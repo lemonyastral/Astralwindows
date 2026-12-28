@@ -147,6 +147,13 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     const minimum = new Promise((r) => setTimeout(r, 1800));
+    // After a driver crash Windows can take minutes to answer. The window opens anyway, so "Undo all changes" can be reached.
+    const late = window.setTimeout(() => {
+      setInfo((i) => i ?? { version: "", is_admin: true, os: "Windows", journal_path: "", other_user: null, notice: null });
+      setReady(true);
+      setSplashDone(true);
+      say({ kind: "info", text: "Windows is slow to answer. Your tweaks show up here as soon as it has." });
+    }, 20000);
     (async () => {
       try {
         setSplashMsg("Checking your system");
@@ -161,9 +168,11 @@ export default function App() {
         setSplashMsg("Ready");
       } catch (e) {
         if (!alive) return;
+        window.clearTimeout(late);
         setInfo({ version: "", is_admin: false, os: "Windows", journal_path: "", other_user: null, notice: null });
         say({ kind: "error", text: (e as Error).message });
       }
+      window.clearTimeout(late);
       await minimum;
       if (!alive) return;
       setReady(true);
@@ -171,8 +180,16 @@ export default function App() {
     })();
     return () => {
       alive = false;
+      window.clearTimeout(late);
     };
   }, [say]);
+
+  // Without the list there is nothing to choose, so ask again each time the page is opened.
+  useEffect(() => {
+    if (!ready || page !== "tweaks" || tweaks.length) return;
+    api.listTweaks().then(setListing).catch((e: Error) => say({ kind: "error", text: e.message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, page]);
 
   // A newer Astral? Asked quietly: no internet is no reason for an error message.
   useEffect(() => {

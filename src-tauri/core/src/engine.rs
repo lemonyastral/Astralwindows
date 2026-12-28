@@ -776,7 +776,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 return Some(map.clone());
             }
         }
-        let out = self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &task_query_script(&all)]).ok().filter(|o| o.ok)?;
+        let out = self.sh.run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", &task_query_script(&all)], 60).ok().filter(|o| o.ok)?;
         let map = parse_task_states(&out.stdout);
         *self.task_cache.borrow_mut() = Some((Instant::now(), map.clone()));
         Some(map)

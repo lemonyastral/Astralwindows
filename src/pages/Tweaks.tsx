@@ -223,7 +223,7 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
           <Icon name="info" size={28} color="var(--color-dim)" />
           <div className="font-display text-lg font-semibold">{tweaks.length === 0 ? "No tweaks loaded" : "No tweaks match"}</div>
           <div className="max-w-sm text-sm text-mute">
-            {tweaks.length === 0 ? "The tweak catalogue is empty or could not be read." : "Try another word, or clear the filters to see everything again."}
+            {tweaks.length === 0 ? "Windows has not answered Astral yet. Open this page again in a moment." : "Try another word, or clear the filters to see everything again."}
           </div>
           {tweaks.length > 0 && <button className="btn mt-1 px-5 py-2.5 text-sm" onClick={clearFilters}>Clear filters</button>}
         </div>
