@@ -4,7 +4,7 @@
 use crate::types::{Hive, RawVal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Saved {
@@ -82,21 +82,12 @@ pub struct Journal {
 
 impl Journal {
     pub fn load(path: &Path) -> Result<Journal, String> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Journal is damaged: {e}")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Journal::default()),
-            Err(e) => Err(format!("Cannot read journal: {e}")),
-        }
+        Ok(crate::kept::read(path)?.unwrap_or_default())
     }
 
-    /// Writes to a temp file first so a crash never leaves a half-written journal.
+    /// Never leaves a half-written journal, whatever happens to the PC.
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
-        }
-        let tmp: PathBuf = path.with_extension("json.tmp");
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, text).map_err(|e| format!("Cannot write journal: {e}"))?;
-        std::fs::rename(&tmp, path).map_err(|e| format!("Cannot save journal: {e}"))
+        crate::kept::write(path, &text).map_err(|e| format!("Cannot save the undo history: {e}"))
     }
 }

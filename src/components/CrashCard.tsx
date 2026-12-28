@@ -51,7 +51,11 @@ export default function CrashCard({ tweaks, onUndo, onDone, onError }: Props) {
     try {
       if (power) await api.gpuPowerSet(false);
       for (const p of profiles) await api.nvidiaSet(p.id, false);
-      if (mine.length) await onUndo(mine.map((t) => t.id));
+      if (mine.length) {
+        await onUndo(mine.map((t) => t.id));
+        // What went wrong is shown already. The card must stay.
+        if ((await api.listTweaks()).tweaks.some((t) => t.origin === "astral" && mine.some((m) => m.id === t.id))) return;
+      }
       hide();
       onDone("Astral's graphics changes are undone. Restart the PC before you play.");
     } catch (e) {

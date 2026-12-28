@@ -16,6 +16,7 @@ pub mod gpu_power;
 pub mod job;
 pub mod journal;
 pub mod junk;
+pub mod kept;
 pub mod log;
 pub mod network;
 pub mod nvidia;

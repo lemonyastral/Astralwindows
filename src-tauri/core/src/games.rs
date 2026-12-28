@@ -180,18 +180,11 @@ impl Serialize for Kind {
 type Saved = BTreeMap<String, BTreeMap<String, (String, String)>>;
 
 fn load(store: &Path) -> Result<Saved, String> {
-    match std::fs::read_to_string(store) {
-        Ok(t) => serde_json::from_str(&t).map_err(|e| format!("The list of changed games cannot be read: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::new()),
-        Err(e) => Err(e.to_string()),
-    }
+    Ok(crate::kept::read(store)?.unwrap_or_default())
 }
 fn save(store: &Path, s: &Saved) -> Result<(), String> {
-    if let Some(d) = store.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let tmp = store.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(s).map_err(|e| e.to_string())?).and_then(|_| std::fs::rename(&tmp, store)).map_err(|e| format!("Could not save the undo list: {e}"))
+    let text = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    crate::kept::write(store, &text).map_err(|e| format!("Could not save the undo list: {e}"))
 }
 
 fn plain(path: &Path) -> bool {
@@ -314,12 +307,16 @@ pub fn undo(id: &str, store: &Path) -> Result<(), String> {
     save(store, &saved)
 }
 
-pub fn undo_all(store: &Path) -> Result<usize, String> {
-    let ids: Vec<String> = load(store)?.into_keys().collect();
-    for id in &ids {
-        undo(id, store)?;
+/// Everything except the games in `skip`. One that fails never stops the others.
+pub fn undo_all(store: &Path, skip: &[String]) -> Result<(usize, Vec<String>), String> {
+    let (mut n, mut failed) = (0, Vec::new());
+    for id in load(store)?.keys().filter(|id| !skip.contains(id)) {
+        match undo(id, store) {
+            Ok(()) => n += 1,
+            Err(e) => failed.push(e),
+        }
     }
-    Ok(ids.len())
+    Ok((n, failed))
 }
 
 #[cfg(test)]
@@ -357,10 +354,10 @@ mod tests {
         assert_eq!(now, INI.replace("sg.ViewDistanceQuality=3", "sg.ViewDistanceQuality=1").replacen("sg.ShadowQuality=2", "sg.ShadowQuality=0", 1).replace("bUseVSync=True", "bUseVSync=False"));
         assert!(std::fs::read_to_string(&cfg).unwrap().contains("dynamic_shadows\"\t\t\"1\"") && std::fs::read_to_string(&cfg).unwrap().contains("filteringquality\"\t\t\"2\""));
         assert!(list().iter().all(|g| g.on && g.changes.is_empty()));
-        assert_eq!(undo_all(&store).unwrap(), 2);
+        assert_eq!(undo_all(&store, &[]).unwrap().0, 2);
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI);
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), CFG);
-        assert_eq!(undo_all(&store).unwrap(), 0);
+        assert_eq!(undo_all(&store, &[]).unwrap().0, 0);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -376,7 +373,7 @@ mod tests {
         assert_eq!((g.len(), g[0].title.as_str(), g[0].changes.len()), (1, "Valorant", 1));
         lower(&g[0], false, &store).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), riot.replace("MaterialQuality=2", "MaterialQuality=0"));
-        undo_all(&store).unwrap();
+        undo_all(&store, &[]).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), riot);
         let p = plan("[D3DRHIPreference]\nPreferredRHI=dx12\nPreferredFeatureLevel=sm6\n", Kind::Unreal);
         assert_eq!((p.len(), p[0].low.as_str()), (1, "es31"));
@@ -400,7 +397,7 @@ mod tests {
         assert!(now.contains("sg.ResolutionQuality=70.000000\r\n") && now.contains("FrameRateLimit=0.000000\r\n"));
         // The game writes the same number in another way.
         std::fs::write(&f, now.replace("=70.000000", "=70")).unwrap();
-        undo_all(&store).unwrap();
+        undo_all(&store, &[]).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), ini);
         let pubg = "ScreenScale=120.000000\nsg.ResolutionQuality=100.000000\nInGameFrameRateLimitType=DisplayBased\nFrameRateLimit=0.000000\n";
         assert_eq!(plan_most(pubg, Kind::Unreal).iter().map(|s| s.key).collect::<Vec<_>>(), ["ScreenScale", "InGameFrameRateLimitType"]);
@@ -422,12 +419,12 @@ mod tests {
         assert!(std::fs::metadata(&ini).unwrap().permissions().readonly(), "still read-only");
         let t = std::fs::read_to_string(&ini).unwrap().replace("sg.ViewDistanceQuality=1", "sg.ViewDistanceQuality=2");
         write_file(&ini, &t).unwrap();
-        undo_all(&store).unwrap();
+        undo_all(&store, &[]).unwrap();
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI.replace("sg.ViewDistanceQuality=3", "sg.ViewDistanceQuality=2"));
         // A file that is gone does not stop the undo.
         lower(&find(&root, None, &store).unwrap()[0], false, &store).unwrap();
         std::fs::remove_dir_all(root.join("TslGame")).unwrap();
-        assert_eq!(undo_all(&store).unwrap(), 1);
+        assert_eq!(undo_all(&store, &[]).unwrap().0, 1);
         let _ = std::fs::remove_dir_all(root);
     }
 }

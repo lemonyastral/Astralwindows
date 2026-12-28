@@ -220,6 +220,10 @@ async fn game_mode_status(state: State<'_, AppState>) -> Result<bool, String> {
 
 #[tauri::command]
 async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, services: bool, background: bool) -> Result<bool, String> {
+    // First, so that a service that will not start again does not keep programs slow.
+    if !active {
+        let _ = tauri::async_runtime::spawn_blocking(|| system::let_background_wait(false)).await;
+    }
     let on = with_engine(&state, |e| {
         log::scope(if active { "Start Game Mode" } else { "Stop Game Mode" }, || {
             if active {
@@ -230,7 +234,7 @@ async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, servic
         })?;
         e.game_mode_active()
     })?;
-    if !on || background {
+    if on && background {
         let _ = tauri::async_runtime::spawn_blocking(move || system::let_background_wait(on)).await;
     }
     Ok(on)
@@ -238,18 +242,30 @@ async fn game_mode(state: State<'_, AppState>, active: bool, power: bool, servic
 
 #[tauri::command]
 async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    let mut undone = with_engine(&state, |e| log::scope("Undo everything", || e.revert_all()))?;
-    let _ = tauri::async_runtime::spawn_blocking(|| system::let_background_wait(false)).await;
-    let n = tauri::async_runtime::spawn_blocking(apps::undo_nvidia).await.map_err(|e| e.to_string())??;
-    undone.extend((0..n).map(|i| format!("nvidia-{i}")));
-    let n = tauri::async_runtime::spawn_blocking(system::undo_games).await.map_err(|e| e.to_string())??;
-    undone.extend((0..n).map(|i| format!("game-{i}")));
-    if tauri::async_runtime::spawn_blocking(system::undo_power).await.map_err(|e| e.to_string())?? {
-        undone.push("gpu-power".into());
+    // One part that fails never stops the others: a graphics driver that has crashed must not keep the tweaks on.
+    let (mut undone, mut failed) = with_engine(&state, |e| log::scope("Undo everything", || e.revert_all_told()))?;
+    let (more, errors) = tauri::async_runtime::spawn_blocking(|| {
+        system::let_background_wait(false);
+        let (mut more, mut errors) = (Vec::new(), Vec::new());
+        let mut take = |what: &str, r: Result<usize, String>| match r {
+            Ok(n) => more.extend((0..n).map(|i| format!("{what}-{i}"))),
+            Err(e) => errors.push(e),
+        };
+        take("nvidia", apps::undo_nvidia());
+        take("gpu-power", system::undo_power().map(usize::from));
+        take("game", system::undo_games());
+        take("feature", system::undo_features());
+        (more, errors)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    undone.extend(more);
+    failed.extend(errors);
+    if failed.is_empty() {
+        return Ok(undone);
     }
-    let n = tauri::async_runtime::spawn_blocking(system::undo_features).await.map_err(|e| e.to_string())??;
-    undone.extend((0..n).map(|i| format!("feature-{i}")));
-    Ok(undone)
+    failed.iter().for_each(|e| log::line(Level::Warn, e.clone()));
+    Err(format!("{} undone, but not this: {}", undone.len(), failed.join(" ")))
 }
 
 #[tauri::command]

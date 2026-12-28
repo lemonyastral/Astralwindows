@@ -193,21 +193,12 @@ struct Before {
 type Store = BTreeMap<String, Before>;
 
 fn load(path: &Path) -> Result<Store, String> {
-    match std::fs::read_to_string(path) {
-        Ok(t) => serde_json::from_str(&t).map_err(|e| format!("Astral's list of NVIDIA changes is damaged: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Store::new()),
-        Err(e) => Err(format!("Could not read Astral's list of NVIDIA changes: {e}")),
-    }
+    Ok(crate::kept::read(path)?.unwrap_or_default())
 }
 
 fn store(path: &Path, s: &Store) -> Result<(), String> {
-    let fail = |e: std::io::Error| format!("Could not save the old NVIDIA values, so nothing was changed: {e}");
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(fail)?;
-    }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(s).unwrap_or_default()).map_err(fail)?;
-    std::fs::rename(tmp, path).map_err(fail)
+    let text = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    crate::kept::write(path, &text).map_err(|e| format!("Could not save the old NVIDIA values, so nothing was changed: {e}"))
 }
 
 /// The shipped profiles, and any from files that are on.
@@ -331,12 +322,11 @@ pub fn anything_on(path: &Path) -> bool {
     load(path).is_ok_and(|s| !s.is_empty())
 }
 
+/// One that fails never stops the others.
 pub fn undo_all(d: &mut dyn Drs, path: &Path) -> Result<usize, String> {
     let names: Vec<String> = load(path)?.into_keys().collect();
-    for n in &names {
-        undo(d, path, n)?;
-    }
-    Ok(names.len())
+    let failed: Vec<String> = names.iter().filter_map(|n| undo(d, path, n).err()).collect();
+    if failed.is_empty() { Ok(names.len()) } else { Err(failed.join(" ")) }
 }
 
 // ---------- the driver ----------

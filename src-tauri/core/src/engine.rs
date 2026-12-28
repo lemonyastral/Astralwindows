@@ -1102,16 +1102,25 @@ impl<R: Registry, S: Shell> Engine<R, S> {
 
     /// Puts back every value Astral ever changed. Returns the ids that were undone.
     /// Works from the journal alone, so it still works for tweaks that were later removed from the catalogue.
+    /// Puts everything back. One thing that cannot be put back never stops the rest: it stays in the journal, and is told.
     pub fn revert_all(&mut self) -> Result<Vec<String>, String> {
+        let (undone, failed) = self.revert_all_told()?;
+        if failed.is_empty() { Ok(undone) } else { Err(failed.join(" ")) }
+    }
+
+    pub fn revert_all_told(&mut self) -> Result<(Vec<String>, Vec<String>), String> {
         let mut undone = Vec::new();
+        let mut failed: Vec<String> = Vec::new();
         let _ = self.game_mode_stop();
         let mut j = self.load()?;
         let ids: Vec<String> = j.tweaks.keys().cloned().collect();
         let keys: Vec<String> = j.tweaks.values().flatten().map(|s| s.key.clone()).collect::<BTreeSet<_>>().into_iter().collect();
         for id in ids {
             let saved = j.tweaks.get(&id).cloned().unwrap_or_default();
-            for s in &saved {
-                self.restore_and_start(s)?;
+            let errors: Vec<String> = saved.iter().filter_map(|s| self.restore_and_start(s).err()).collect();
+            if let Some(e) = errors.first() {
+                failed.push(format!("{}: {e}", self.title(&id)));
+                continue;
             }
             j.tweaks.remove(&id);
             self.save(&j)?;
@@ -1132,8 +1141,10 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
         let startup_ids: Vec<String> = j.startup.keys().cloned().collect();
         for id in startup_ids {
-            for sv in j.startup[&id].clone() {
-                self.restore_one(&sv)?;
+            let errors: Vec<String> = j.startup[&id].clone().iter().filter_map(|sv| self.restore_one(sv).err()).collect();
+            if let Some(e) = errors.first() {
+                failed.push(format!("Startup app {}: {e}", id.rsplit('|').next().unwrap_or(&id)));
+                continue;
             }
             j.startup.remove(&id);
             self.save(&j)?;
@@ -1142,8 +1153,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let task_ids: Vec<String> = j.tasks.keys().cloned().collect();
         for id in task_ids {
             let enable: Vec<String> = j.tasks[&id].iter().filter(|s| s.was_enabled).map(|s| s.task.clone()).collect();
-            if !enable.is_empty() {
-                self.run_task_script(&enable, true)?;
+            if let Some(e) = (!enable.is_empty()).then(|| self.run_task_script(&enable, true).err()).flatten() {
+                failed.push(format!("{}: {e}", self.title(&id)));
+                continue;
             }
             j.tasks.remove(&id);
             self.save(&j)?;
@@ -1154,17 +1166,22 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             // A command whose tweak left the catalogue cannot be undone safely: it stays in the journal.
             let def = self.cat.find(&id).and_then(|d| if let Action::Command(c) = &d.action { Some(c.clone()) } else { None });
             if let Some(c) = def {
-                self.undo_steps(&id, &c)?;
+                if let Err(e) = self.undo_steps(&id, &c) {
+                    failed.push(format!("{}: {e}", self.title(&id)));
+                    continue;
+                }
                 j.commands.remove(&id);
                 self.save(&j)?;
                 undone.push(id);
             }
         }
         if self.load()?.power.is_some() {
-            self.revert_power()?;
-            undone.push("ultimate-power-plan".to_string());
+            match self.revert_power() {
+                Ok(()) => undone.push("ultimate-power-plan".to_string()),
+                Err(e) => failed.push(e),
+            }
         }
-        Ok(undone)
+        Ok((undone, failed))
     }
 
     // ---------- restore point ----------
@@ -1439,6 +1456,26 @@ mod tests {
         assert_eq!(undone.len(), 4);
         assert!(r.store.borrow().is_empty());
         assert_eq!(*r.active.borrow(), BALANCED);
+    }
+
+    #[test]
+    fn one_value_that_cannot_be_put_back_never_stops_the_rest() {
+        let mut r = rig("stuck", true, None);
+        let delay = k(Hive::Hkcu, r"Control Panel\Desktop", "MenuShowDelay");
+        r.store.borrow_mut().insert(delay.clone(), RawVal::Str("200".into()));
+        r.eng.set("game-bar-capture", true).unwrap();
+        r.eng.set_choice("menu-delay", "instant").unwrap();
+        r.eng.set("telemetry", true).unwrap();
+        r.eng.set("ultimate-power-plan", true).unwrap();
+        r.eng.reg.fail_on = Some("MenuShowDelay".into());
+        let (undone, failed) = r.eng.revert_all_told().unwrap();
+        assert_eq!((undone.len(), failed.len()), (3, 1), "{failed:?}");
+        assert_eq!(*r.active.borrow(), BALANCED);
+        // It is still known, so the next try can put it back.
+        r.eng.reg.fail_on = None;
+        assert_eq!(r.eng.revert_all().unwrap(), ["menu-delay"]);
+        assert_eq!(r.store.borrow().get(&delay), Some(&RawVal::Str("200".into())));
+        assert_eq!(r.store.borrow().len(), 1);
     }
 
     #[test]

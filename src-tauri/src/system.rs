@@ -136,10 +136,8 @@ pub fn undo_features() -> Result<usize, String> {
     }
     log::scope("Undo Windows features", || {
         let now = features::list(&new_sh())?;
-        for (id, was) in &saved {
-            features::set(&features_file(), &now, id, *was, &mut dism)?;
-        }
-        Ok(saved.len())
+        let failed: Vec<String> = saved.iter().filter_map(|(id, was)| features::set(&features_file(), &now, id, *was, &mut dism).err()).collect();
+        if failed.is_empty() { Ok(saved.len()) } else { Err(failed.join(" ")) }
     })
 }
 
@@ -204,6 +202,11 @@ const CAN_WAIT: &[&str] = &["chrome.exe", "msedge.exe", "firefox.exe", "brave.ex
 /// Process number and when it started, so a number that is used again is not mistaken for the old program.
 static WAITING: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
 
+/// The same list on disk. Astral can be closed while the game runs, and must still find them when Game Mode stops.
+fn waiting_file() -> PathBuf {
+    journal_path().with_file_name("waiting.json")
+}
+
 /// Part of Game Mode. The game itself is never touched.
 pub fn let_background_wait(yes: bool) {
     // Only when memory is short. Otherwise the programs would just have to fetch it again.
@@ -211,6 +214,9 @@ pub fn let_background_wait(yes: bool) {
         free_up(false);
     }
     let mut list = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+    if list.is_empty() {
+        *list = astral_core::kept::read(&waiting_file()).ok().flatten().unwrap_or_default();
+    }
     if !yes && list.is_empty() {
         return;
     }
@@ -239,6 +245,9 @@ pub fn let_background_wait(yes: bool) {
                 change(pid, &p.name().to_string_lossy().to_lowercase());
             }
         }
+    }
+    if let Ok(text) = serde_json::to_string(&*list) {
+        let _ = astral_core::kept::write(&waiting_file(), &text);
     }
     if !names.is_empty() {
         let names = names.into_iter().collect::<Vec<_>>().join(", ");
@@ -389,7 +398,7 @@ pub async fn game_lower(id: String, on: bool, most: bool) -> Result<(), String> 
     work(move || {
         let g = find_games()?.into_iter().find(|g| g.id == id).ok_or("This game is not here any more.")?;
         // A game writes its settings when it closes, and would undo this.
-        if processes().processes().values().any(|p| p.name().to_string_lossy().to_lowercase().starts_with(&g.program)) {
+        if is_running(&g) {
             return Err(format!("Close {} first.", g.title));
         }
         log::scope(&format!("{} settings in {}", if on { "Lower" } else { "Put back" }, g.title), || {
@@ -406,7 +415,15 @@ pub async fn game_lower(id: String, on: bool, most: bool) -> Result<(), String> 
 
 /// Part of "Undo all changes".
 pub fn undo_games() -> Result<usize, String> {
-    games::undo_all(&games_file())
+    // A game that is running writes its settings when it closes, and would undo this.
+    let running: Vec<Game> = find_games().unwrap_or_default().into_iter().filter(|g| g.on && is_running(g)).collect();
+    let (n, mut failed) = games::undo_all(&games_file(), &running.iter().map(|g| g.id.clone()).collect::<Vec<_>>())?;
+    failed.extend(running.iter().map(|g| format!("Close {} and undo again to get its settings back.", g.title)));
+    if failed.is_empty() { Ok(n) } else { Err(failed.join(" ")) }
+}
+
+fn is_running(g: &Game) -> bool {
+    processes().processes().values().any(|p| p.name().to_string_lossy().to_lowercase().starts_with(&g.program))
 }
 
 // ---------- graphics card power ----------

@@ -6,6 +6,10 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 - **Fixed: flickering and graphics driver crashes in full screen.** "Turn off multiplane overlay" also set `DisableOverlays`, which can crash full screen games. The value is gone, Astral puts it back by itself on PCs that have it, and Tweaks finds it if another tool set it. Restart the PC afterwards.
 - Astral tells you on Home when the graphics driver has crashed while its graphics changes are on, and undoes them with one click.
+- "Undo all changes" goes on when one thing cannot be put back, and tells which. Before, one error left everything after it on.
+- The undo history survives if the PC freezes or loses power while Astral saves it.
+- Background programs get their normal speed back also when Astral was closed during Game Mode.
+- "Undo all changes" tells you to close a game that is running, because the game would write its settings back.
 - The higher power limit is taken back by itself if the graphics driver has crashed with it.
 - Astral finds and repairs `TdrLevel`, which stops Windows from restarting a graphics driver that has crashed.
 - "Most FPS" no longer lists multiplane overlay and full screen optimizations. They are fixes for a problem, not more FPS.

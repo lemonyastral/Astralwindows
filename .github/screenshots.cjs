@@ -104,6 +104,41 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.getByRole("log").waitFor({ timeout: 5000 });
     await sleep(1500);
     await shot("13-Console");
+    // Every page asks Windows for something. None of the questions may fail.
+    const call = (cmd, args) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then((v) => ({ v }), (e) => ({ e: String(e) })), [cmd, args ?? {}]);
+    const wrong = [];
+    for (const cmd of ["app_info", "game_mode_status", "system_stats", "hardware_info", "live_hardware", "scan_junk", "scan_registry", "registry_backups", "startup_list", "network_info", "scan_apps", "busy_programs", "games_list", "graphics_crashes", "gpu_power", "job_status", "winget_list", "features_list", "onedrive_status", "fps_history", "overlay_list", "list_programs", "edge_status", "nvidia_page", "benchmark_history", "repair_scan", "displays", "console_lines"]) {
+      const r = await call(cmd, cmd === "console_lines" ? { after: 0 } : {});
+      if (r.e) wrong.push(`${cmd}: ${r.e}`);
+    }
+    // Every tweak on at the same time, as an eager user would have it, and then "Undo all changes".
+    const state = (l) => Object.fromEntries(l.tweaks.map((t) => [t.id, `${t.applied} ${t.selected}`]));
+    const start = (await call("list_tweaks")).v;
+    const before = state(start);
+    let count = 0;
+    for (const t of start.tweaks.filter((t) => t.implemented)) {
+      const option = t.options.map((o) => o.id).filter((o) => o !== t.baseline && o !== t.selected).pop();
+      if (t.kind === "choice" ? !option : t.applied) continue;
+      const r = t.kind === "choice" ? await call("set_choice", { id: t.id, option }) : await call("set_tweak", { id: t.id, enabled: true });
+      if (r.e) { wrong.push(`${t.id}: ${r.e}`); continue; }
+      const now = r.v.tweaks.find((x) => x.id === t.id);
+      if (t.kind === "choice" ? now.selected !== option : !now.applied) wrong.push(`${t.id}: not on after it was turned on`);
+      if (now.origin !== "astral") wrong.push(`${t.id}: Astral does not know that it did this (${now.origin})`);
+      count++;
+    }
+    console.log("tweaks on at the same time:", count);
+    // Harmful for one page may not be made by another.
+    for (const f of (await call("repair_scan")).v ?? []) wrong.push(`Astral calls its own tweaks harmful: ${f.title} ${f.details}`);
+    const game = await call("game_mode", { active: true, power: true, services: true, background: true });
+    if (game.v !== true) wrong.push(`game mode: ${JSON.stringify(game)}`);
+    if (!(await page.getByRole("button", { name: "Home", exact: true }).first().isVisible())) wrong.push("the window is gone");
+    const undo = await call("revert_all");
+    if (undo.e) wrong.push(`undo all: ${undo.e}`); else console.log("undone:", undo.v.length);
+    const after = state((await call("list_tweaks")).v);
+    for (const id of Object.keys(before)) if (before[id] !== after[id]) wrong.push(`${id}: was ${before[id]}, after undo ${after[id]}`);
+    if ((await call("game_mode_status")).v !== false) wrong.push("game mode is still on after undo");
+    if (wrong.length) throw new Error("Found:\n" + wrong.join("\n"));
+
     // Astral's own title bar, on the real desktop: Windows' grey one must be gone and the buttons must work.
     const ask = (what) => page.evaluate((w) => window.__TAURI_INTERNALS__.invoke(`plugin:window|${w}`, { label: "main" }), what);
     const desktop = (file) => execFileSync("powershell", ["-NoProfile", "-Command",

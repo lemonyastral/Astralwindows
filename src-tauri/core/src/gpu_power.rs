@@ -58,13 +58,10 @@ pub fn raise(sh: &dyn Shell, mark: &Path) -> Result<Vec<Card>, String> {
     if low.is_empty() && !is_on(mark) {
         return Err("No NVIDIA card here can use more power than it does.".into());
     }
-    if let Some(d) = mark.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
     if !is_on(mark) {
         // What each card had, so undo gives back a limit the user set with another program.
         let had: BTreeMap<u32, f32> = low.iter().map(|c| (c.index, c.now)).collect();
-        std::fs::write(mark, serde_json::to_string(&had).map_err(|e| e.to_string())?).map_err(|e| format!("Could not save the choice: {e}"))?;
+        crate::kept::write(mark, &serde_json::to_string(&had).map_err(|e| e.to_string())?).map_err(|e| format!("Could not save the choice: {e}"))?;
     }
     for c in &low {
         if let Err(e) = set(sh, c, c.max) {
@@ -80,7 +77,7 @@ pub fn undo(sh: &dyn Shell, mark: &Path) -> Result<bool, String> {
     if !is_on(mark) {
         return Ok(false);
     }
-    let had: BTreeMap<u32, f32> = std::fs::read_to_string(mark).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let had: BTreeMap<u32, f32> = crate::kept::read(mark).ok().flatten().unwrap_or_default();
     for c in cards(sh) {
         let before = had.get(&c.index).copied().filter(|w| *w <= c.max).unwrap_or(c.normal);
         if (c.now - before).abs() >= 1.0 {

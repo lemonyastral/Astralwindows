@@ -393,21 +393,24 @@ export default function App() {
   async function setGameMode(active: boolean) {
     await withSequence(active ? "start" : "stop", async () => {
       await queue.current;
-      const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices, settings.gameBackground);
+      const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices, settings.gameBackground).finally(readAgain);
       setGame(now);
-      setListing(await api.listTweaks());
       log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
     });
+  }
+
+  async function readAgain() {
+    setGame(await api.gameModeStatus());
+    setListing(await api.listTweaks());
+    setFindings(await api.repairScan());
   }
 
   async function undoAll() {
     cancelled.current = true;
     await withSequence("undo", async () => {
       await queue.current;
-      const undone = await api.revertAll();
-      setGame(false);
-      setListing(await api.listTweaks());
-      setFindings(await api.repairScan());
+      // Read again also when something could not be undone, so that the pages show how it is.
+      const undone = await api.revertAll().finally(readAgain);
       log("Everything undone");
       say({ kind: "ok", text: undone.length ? `Undid ${undone.length} ${undone.length === 1 ? "change" : "changes"}. Windows is back to how it was.` : "Nothing to undo. Windows is already as Astral found it." });
     });

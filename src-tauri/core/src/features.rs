@@ -82,14 +82,11 @@ pub fn dism_args(id: &str, on: bool) -> Result<Vec<String>, String> {
 }
 
 pub fn load(path: &Path) -> BTreeMap<String, bool> {
-    std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    crate::kept::read(path).ok().flatten().unwrap_or_default()
 }
 fn save(path: &Path, m: &BTreeMap<String, bool>) -> Result<(), String> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let t = path.with_extension("tmp");
-    std::fs::write(&t, serde_json::to_string_pretty(m).map_err(|e| e.to_string())?).and_then(|_| std::fs::rename(&t, path)).map_err(|e| format!("Could not save the undo list: {e}"))
+    let text = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
+    crate::kept::write(path, &text).map_err(|e| format!("Could not save the undo list: {e}"))
 }
 
 /// Turns one on or off with `run`, which gives DISM's exit code. How it was is written down first.
