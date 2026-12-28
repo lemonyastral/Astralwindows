@@ -104,6 +104,32 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screenshots of ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
 
+  all-tweaks:
+    name: Every tweak at once
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: astral-windows-tool
+          path: app
+      - name: Turn everything on in the real app, then undo it
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright-core@1
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/all-tweaks.cjs app/astral-windows-tool.exe
+      - name: What Astral wrote in its console
+        if: always()
+        shell: bash
+        run: tail -n 300 "$APPDATA/AstralWindowsTool/console.log" || true
+
   game-models:
     name: Game models
     runs-on: ubuntu-latest
