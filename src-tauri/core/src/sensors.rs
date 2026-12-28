@@ -210,7 +210,7 @@ pub fn read_gpus(sh: &dyn Shell) -> Vec<GpuReading> {
     if !nv.is_empty() {
         return nv;
     }
-    match sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", FALLBACK_GPU_SCRIPT]) {
+    match sh.run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", FALLBACK_GPU_SCRIPT], 60) {
         Ok(o) if o.ok => parse_gpu_fallback(&o.stdout),
         _ => Vec::new(),
     }
@@ -242,7 +242,7 @@ Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | ForEac
 
 /// CPU temperature from the ACPI thermal zones. Many PCs expose none, and then this is `None`.
 pub fn read_cpu_temp(sh: &dyn Shell) -> Option<f32> {
-    match sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", CPU_TEMP_SCRIPT]) {
+    match sh.run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", CPU_TEMP_SCRIPT], 60) {
         Ok(o) if o.ok => parse_cpu_temp(&o.stdout),
         _ => None,
     }
@@ -307,7 +307,7 @@ $w = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'; 
 ConvertTo-Json -Compress -Depth 4 -InputObject $o; exit 0";
 
 pub fn read_hardware_info(sh: &dyn Shell) -> Option<HardwareInfo> {
-    match sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", INFO_SCRIPT]) {
+    match sh.run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", INFO_SCRIPT], 120) {
         Ok(o) if o.ok => parse_hardware_info(&o.stdout).map(|h| HardwareInfo { small_bar: read_small_bar(sh), ..h }),
         _ => None,
     }

@@ -211,6 +211,9 @@ impl<S: Shell> Shell for LoggedShell<S> {
     fn settings_changed(&self, keys: &[String]) {
         self.0.settings_changed(keys)
     }
+    fn run_within(&self, program: &str, args: &[&str], seconds: u64) -> Result<ShellOutput, String> {
+        self.0.run_within(program, args, seconds)
+    }
     fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String> {
         if !active() || only_looks(program, args) {
             return self.0.run(program, args);

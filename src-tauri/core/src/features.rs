@@ -62,7 +62,7 @@ pub fn parse(text: &str) -> Vec<Feature> {
 }
 
 pub fn list(sh: &dyn Shell) -> Result<Vec<Feature>, String> {
-    let out = sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", LIST])?;
+    let out = sh.run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", LIST], 120)?;
     if !out.ok {
         return Err("Windows did not give its list of features.".into());
     }

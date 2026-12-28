@@ -911,6 +911,19 @@ fn giving_way_gives_the_game_more_processor() {
     assert!(after > before);
 }
 
+/// NVIDIA's tool never answers when the driver has crashed. Astral must not wait for ever.
+#[cfg(windows)]
+#[test]
+fn a_program_that_never_answers_is_given_up() {
+    use astral_core::Shell;
+    let t = std::time::Instant::now();
+    let e = WinShell.run_within("powershell", &["-NoProfile", "-Command", "Start-Sleep 60"], 3).unwrap_err();
+    assert!(e.contains("3 seconds") && t.elapsed().as_secs() < 10, "{e} {:?}", t.elapsed());
+    // A long answer still comes whole.
+    let o = WinShell.run_within("powershell", &["-NoProfile", "-Command", "'x' * 300000; [Console]::Error.Write('y' * 100000); exit 3"], 60).unwrap();
+    assert!(!o.ok && o.stdout.trim().len() == 300_000 && o.stderr.len() >= 100_000, "{} {}", o.stdout.len(), o.stderr.len());
+}
+
 /// The graphics driver stopping is written in Windows' own log. The test machine has no card, so the line is written here.
 #[cfg(windows)]
 #[test]

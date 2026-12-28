@@ -82,6 +82,11 @@ pub struct ShellOutput {
 pub trait Shell {
     fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String>;
 
+    /// Like `run`, but gives up after some seconds. For questions a page waits for.
+    fn run_within(&self, program: &str, args: &[&str], _seconds: u64) -> Result<ShellOutput, String> {
+        self.run(program, args)
+    }
+
     /// Tells the running service manager about a new start type (2 automatic, 3 manual, 4 disabled).
     /// It only reads the registry when Windows starts, so without this a service that was just disabled can still be started.
     fn service_start_type(&self, _name: &str, _start: u32) -> Result<(), String> {

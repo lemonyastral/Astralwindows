@@ -18,7 +18,7 @@ fn parse(text: &str) -> Vec<u64> {
 
 /// When it happened during the last three days, in milliseconds since 1970, oldest first.
 pub fn graphics(sh: &dyn Shell) -> Result<Vec<u64>, String> {
-    let o = sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT])?;
+    let o = sh.run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT], 60)?;
     Ok(parse(&o.stdout))
 }
 

@@ -1,9 +1,11 @@
 //! The real Windows implementations of [`Registry`] and [`Shell`].
 
 use crate::types::{Hive, RawVal, Registry, Shell, ShellOutput};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::os::windows::process::CommandExt;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
 use winreg::enums::{RegType, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::{RegKey, RegValue};
 
@@ -244,19 +246,59 @@ impl Registry for ForcedRegistry {
 
 pub struct WinShell;
 
+fn collect(from: Option<impl Read + Send + 'static>) -> Receiver<Vec<u8>> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        if let Some(mut f) = from {
+            let _ = f.read_to_end(&mut all);
+        }
+        let _ = tx.send(all);
+    });
+    rx
+}
+
 impl Shell for WinShell {
     fn run(&self, program: &str, args: &[&str]) -> Result<ShellOutput, String> {
+        // Nothing may hold Astral up for ever. NVIDIA's tool never answers when the driver has crashed.
+        let seconds = match program {
+            "nvidia-smi" => 15,
+            "powershell" => 900,
+            _ => 90,
+        };
+        self.run_within(program, args, seconds)
+    }
+
+    fn run_within(&self, program: &str, args: &[&str], seconds: u64) -> Result<ShellOutput, String> {
         let path = crate::native::system_program(program).ok_or_else(|| format!("{program} was not found on this PC."))?;
-        let out = Command::new(path)
+        let mut child = Command::new(path)
             .args(args)
             .creation_flags(CREATE_NO_WINDOW)
-            .output()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .map_err(|e| format!("Cannot run {program}: {e}"))?;
-        Ok(ShellOutput {
-            ok: out.status.success(),
-            stdout: crate::native::decode_output(&out.stdout),
-            stderr: crate::native::decode_output(&out.stderr),
-        })
+        let end = Instant::now() + Duration::from_secs(seconds);
+        // Read while it runs, or a long answer would fill the pipe and stop it.
+        let (stdout, stderr) = (collect(child.stdout.take()), collect(child.stderr.take()));
+        let late = || format!("{program} did not answer within {seconds} seconds. Windows may be busy, so try again in a few minutes.");
+        let mut pause = 2;
+        let status = loop {
+            if let Some(s) = child.try_wait().map_err(|e| format!("Cannot run {program}: {e}"))? {
+                break s;
+            }
+            if Instant::now() > end {
+                let _ = child.kill();
+                return Err(late());
+            }
+            std::thread::sleep(Duration::from_millis(pause));
+            pause = (pause * 2).min(50);
+        };
+        let left = || end.saturating_duration_since(Instant::now()).max(Duration::from_secs(5));
+        let stdout = stdout.recv_timeout(left()).map_err(|_| late())?;
+        let stderr = stderr.recv_timeout(left()).unwrap_or_default();
+        Ok(ShellOutput { ok: status.success(), stdout: crate::native::decode_output(&stdout), stderr: crate::native::decode_output(&stderr) })
     }
 
     fn service_start_type(&self, name: &str, start: u32) -> Result<(), String> {
