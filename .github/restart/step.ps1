@@ -64,12 +64,14 @@ function Start-Astral {
   for ($i = 0; $i -lt 60; $i++) { if ((Ask "!!(window.__TAURI_INTERNALS__ && document.querySelector('nav'))") -eq $true) { break }; Start-Sleep 2 }
   Ask "localStorage.setItem('astral.settings', JSON.stringify({ reduceMotion: true })); location.reload(); 1" | Out-Null
   Start-Sleep 12
-  Ask (Get-Content "$dir\run.js" -Raw) | Out-Null
+  # Get-Content hangs file details on the text, and ConvertTo-Json would send those too.
+  if ((Ask ([IO.File]::ReadAllText("$dir\run.js"))) -ne 'ready') { Tell 'ERROR the test code did not reach the page' }
   Tell "Astral is open: $(Ask "document.querySelector('h1')?.textContent")"
   return $true
 }
 function Compare-Before($when) {
   $was = Get-Content "$dir\before.json" -Raw | ConvertFrom-Json; $is = T 'state()' | ConvertFrom-Json
+  if (@($was.PSObject.Properties).Count -lt 100 -or @($is.PSObject.Properties).Count -lt 100) { Tell "ERROR no list to compare $when"; return }
   $diff = foreach ($n in $was.PSObject.Properties.Name) { if ($was.$n -ne $is.$n) { "$n was '$($was.$n)' is '$($is.$n)'" } }
   if ($diff) { Tell "ERROR not as before $when : $($diff -join '; ')" } else { Tell "OK every tweak is as before $when" }
 }
