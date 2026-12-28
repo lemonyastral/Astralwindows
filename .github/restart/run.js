@@ -34,6 +34,14 @@ window.__t = {
     }
     return { wrong, repair: (await this.call("repair_scan")).v };
   },
+  async gameOn() {
+    const r = await this.call("game_mode", { active: true, power: true, services: true, background: true });
+    return r.v === true ? { on: true } : { error: r.e ?? "Game Mode did not start" };
+  },
+  async gameOff() {
+    const was = await this.call("game_mode_status"), r = await this.call("game_mode", { active: false, power: true, services: true, background: true });
+    return was.v === true && r.v === false ? { "still on, then stopped": true } : { error: `was ${was.v ?? was.e}, then ${r.v ?? r.e}` };
+  },
   async undo() {
     const r = await this.call("revert_all", {}, 420);
     return r.e ? { error: r.e } : { undone: r.v.length };

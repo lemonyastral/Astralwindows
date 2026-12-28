@@ -26,6 +26,8 @@ extern "system" {
 #[link(name = "user32")]
 extern "system" {
     fn SystemParametersInfoW(action: u32, param: u32, data: *mut c_void, flags: u32) -> i32;
+    fn GetKeyState(key: i32) -> i16;
+    fn keybd_event(key: u8, scan: u8, flags: u32, extra: usize);
     fn SendMessageTimeoutW(window: Handle, msg: u32, w: usize, l: *const u16, flags: u32, timeout: u32, result: *mut usize) -> isize;
     fn EnumDisplayDevicesW(device: *const u16, index: u32, out: *mut DisplayDevice, flags: u32) -> i32;
     fn EnumDisplaySettingsW(device: *const u16, mode: u32, out: *mut DevMode) -> i32;
@@ -166,6 +168,24 @@ pub fn use_menu_delay(ms: u32) {
     const SET_MENU_SHOW_DELAY: u32 = 0x6B;
     // SAFETY: no pointer is used.
     unsafe { SystemParametersInfoW(SET_MENU_SHOW_DELAY, ms, std::ptr::null_mut(), 0) };
+}
+
+/// Whether the light for Num Lock is on.
+pub fn num_lock() -> bool {
+    // A new thread, because an old one can remember how the key was before.
+    // SAFETY: no pointer is used.
+    std::thread::spawn(|| unsafe { GetKeyState(0x90) } & 1 != 0).join().unwrap_or(false)
+}
+
+/// Presses Num Lock when it is not as wanted. Windows saves how the key is when you sign out, over the value in the registry.
+pub fn use_num_lock(on: bool) {
+    if num_lock() != on {
+        // SAFETY: no pointer is used. 1 is the extended key, 2 is letting go of it.
+        unsafe {
+            keybd_event(0x90, 0x45, 1, 0);
+            keybd_event(0x90, 0x45, 3, 0);
+        }
+    }
 }
 
 pub fn use_hover_delay(ms: u32) {

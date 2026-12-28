@@ -10,7 +10,7 @@ class H(http.server.BaseHTTPRequestHandler):
         text = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8", "replace")
         print(time.strftime("%H:%M:%S"), text, flush=True)
         last[0] = time.time()
-        if "ERROR" in text or '"wrong":["' in text or '"error":"' in text: errors.append(text)
+        if "ERROR" in text or '"wrong":["' in text or '"error":"' in text or '"back":["' in text: errors.append(text)
         self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
         if text.endswith("DONE"): done.set()
     def log_message(self, *a): pass

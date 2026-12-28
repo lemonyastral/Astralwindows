@@ -8,6 +8,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - Among them are hidden driver values for NVIDIA and Radeon, processor and USB power, network values, more services to turn off, and more privacy for Edge and Windows. They only reach a card from the right maker.
 - They are never picked by "Review safe tweaks", never listed under "Most FPS", and they promise no more FPS.
 - If the graphics driver crashes, Home also points at the experimental graphics tweaks.
+- "Num Lock on after sign-in" now survives a restart. Windows wrote it over when the key itself was off.
 - Astral opens even if Windows is slow to answer, for example after a driver crash. Before, it could stay on the start picture.
 - 173 tweaks in all.
 

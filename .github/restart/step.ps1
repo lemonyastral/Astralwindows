@@ -91,6 +91,8 @@ try {
   if (-not (Start-Astral)) { bcdedit /deletevalue '{current}' safeboot | Out-Null; Tell 'DONE'; exit }
   switch ($step) {
     0 {
+      # Windows finishes its own first sign-in with the next start. What it changes then is not Astral's doing.
+      if (-not (Test-Path "$dir\second.txt")) { Set-Content "$dir\second.txt" 1; Restart-To 0 }
       T 'state()' | Set-Content "$dir\before.json"
       Tell "pages: $(T 'pages()')"
       Tell "all on: $(T 'allOn(false)')"
@@ -102,9 +104,12 @@ try {
       Tell "pages: $(T 'pages()')"
       Tell "undo all: $(T 'undo()')"
       Compare-Before 'after undo'
+      Tell "game mode: $(T 'gameOn()')"
       Restart-To 2
     }
     2 {
+      # Restarted in the middle of Game Mode, as after a crash.
+      Tell "game mode after a restart: $(T 'gameOff()')"
       Compare-Before 'after undo and a restart'
       Tell "pages: $(T 'pages()')"
       Tell "experimental on: $(T 'allOn(true)')"
