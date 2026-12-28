@@ -228,9 +228,11 @@ export default function App() {
     if (!ready) return;
     let alive = true;
     let running = false;
+    let skipped = 0;
     api.hardwareInfo().then((h) => alive && setHw(h)).catch(() => {});
     const tick = async () => {
-      if (running) return;
+      // Asking Windows for temperatures costs processor time, so a game in front gets five times fewer questions.
+      if (running || document.hidden || (!document.hasFocus() && ++skipped % 5)) return;
       running = true;
       try {
         const l = await api.liveHardware();

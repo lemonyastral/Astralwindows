@@ -38,11 +38,11 @@ export default function Space({ load, temp, game, still, sequence, steps, childr
     if (temp !== null) core.temp = temp;
   }, [load, temp]);
 
-  // Nothing is drawn while a game is in front.
+  // Nothing is drawn while another program is in front, such as a game with Astral on a second screen.
   useEffect(() => {
     const check = () => {
       core.still = still || matchMedia("(prefers-reduced-motion: reduce)").matches;
-      core.resting = game && sequence === null && !document.hasFocus();
+      core.resting = sequence === null && !document.hasFocus();
       core.dirty();
     };
     check();
@@ -52,7 +52,7 @@ export default function Space({ load, temp, game, still, sequence, steps, childr
       window.removeEventListener("focus", check);
       window.removeEventListener("blur", check);
     };
-  }, [still, game, sequence]);
+  }, [still, sequence]);
 
   useEffect(() => {
     core.launch = sequence !== null;

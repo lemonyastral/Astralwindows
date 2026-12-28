@@ -33,6 +33,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       if (!page) await sleep(1000);
     }
     if (!page) throw new Error("The app window never showed a page");
+    // The runner has no graphics card. Out of sight, nothing is drawn, and the processor is free.
+    await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("plugin:window|minimize", { label: "main" }));
     await sleep(6000);
     // Every page asks Windows for something. None of the questions may fail.
     const wrong = [];
@@ -74,7 +76,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const f of (await call("repair_scan")).v ?? []) wrong.push(`Astral calls its own tweaks harmful: ${f.title} ${f.details}`);
     const game = await call("game_mode", { active: true, power: true, services: true, background: true });
     if (game.v !== true) wrong.push(`game mode: ${JSON.stringify(game)}`);
-    if (!(await page.getByRole("button", { name: "Home", exact: true }).first().isVisible())) wrong.push("the window is gone");
+    if (!(await page.locator("nav").count())) wrong.push("the window is gone");
     const undo = await call("revert_all");
     if (undo.e) wrong.push(`undo all: ${undo.e}`); else console.log("undone:", undo.v.length);
     const after = state((await call("list_tweaks")).v);

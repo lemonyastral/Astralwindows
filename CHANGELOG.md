@@ -9,6 +9,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - "Undo all changes" goes on when one thing cannot be put back, and tells which. Before, one error left everything after it on.
 - The undo history survives if the PC freezes or loses power while Astral saves it.
 - Astral no longer waits for ever when Windows or the NVIDIA driver does not answer, for example after a driver crash.
+- Astral draws nothing and asks Windows for less while another program is in front, so it takes less from your game on a second screen.
 - Background programs get their normal speed back also when Astral was closed during Game Mode.
 - "Undo all changes" tells you to close a game that is running, because the game would write its settings back.
 - The higher power limit is taken back by itself if the graphics driver has crashed with it.

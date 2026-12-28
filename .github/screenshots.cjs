@@ -39,6 +39,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(e.message));
+    // The runner has no graphics card. A still background leaves the processor to the app itself.
+    await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ reduceMotion: true })), "astral.settings");
+    await page.reload();
     await sleep(8000); // splash and first load
     const button = (name) => page.getByRole("button", { name, exact: true });
     const shot = async (file) => {
