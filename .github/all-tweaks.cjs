@@ -1,14 +1,12 @@
 // Turns on every tweak at the same time in the real app on a Windows runner, and then undoes everything. Only for a machine that is thrown away.
 const { spawn, execFileSync } = require("node:child_process");
-const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
-const [exe, out] = process.argv.slice(2);
+const [exe] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  fs.mkdirSync(out, { recursive: true });
   // Some WebView2 hosts ignore the environment variable, so set the documented policy key too.
   execFileSync("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
     "/v", path.basename(exe), "/d", "--remote-debugging-port=9222 --disable-features=CalculateNativeWinOcclusion", "/f"]);
