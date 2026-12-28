@@ -105,7 +105,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(1500);
     await shot("13-Console");
     // Every page asks Windows for something. None of the questions may fail.
-    const call = (cmd, args) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then((v) => ({ v }), (e) => ({ e: String(e) })), [cmd, args ?? {}]);
+    // Nothing here should take more than a minute and a half. What does is named instead of stopping the whole test.
+    const call = async (cmd, args) => {
+      const t0 = Date.now();
+      const r = await Promise.race([
+        page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then((v) => ({ v }), (e) => ({ e: String(e) })), [cmd, args ?? {}]),
+        sleep(90000).then(() => ({ e: "no answer after 90 s", hangs: true })),
+      ]);
+      const s = (Date.now() - t0) / 1000;
+      if (s > 3 || r.e) console.log(`${cmd} ${JSON.stringify(args ?? {})}: ${s.toFixed(1)} s ${r.e ?? ""}`);
+      if (r.hangs) throw new Error(`${cmd} ${JSON.stringify(args ?? {})} never answers`);
+      return r;
+    };
     const wrong = [];
     for (const cmd of ["app_info", "game_mode_status", "system_stats", "hardware_info", "live_hardware", "scan_junk", "scan_registry", "registry_backups", "startup_list", "network_info", "scan_apps", "busy_programs", "games_list", "graphics_crashes", "gpu_power", "job_status", "winget_list", "features_list", "onedrive_status", "fps_history", "overlay_list", "list_programs", "edge_status", "nvidia_page", "benchmark_history", "repair_scan", "displays", "console_lines"]) {
       const r = await call(cmd, cmd === "console_lines" ? { after: 0 } : {});
