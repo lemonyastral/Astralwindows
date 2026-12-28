@@ -18,7 +18,7 @@ interface Props {
   /** Harmful settings something else left on this PC. */
   findings: Finding[];
   onRepair: (ids: string[]) => Promise<void>;
-  onApply: (changes: Change[]) => Promise<void>;
+  onApply: (changes: Change[]) => Promise<boolean>;
   hw: HardwareInfo | null;
   onGames: () => void;
   /** Opens the list of programs to install. */
@@ -121,14 +121,14 @@ export default function Tweaks({ listing, recommend, showAdvanced, onApply, jump
   async function apply() {
     setBusy(true);
     try {
-      await onApply(changes);
-      setPending({});
+      // Backing out of the warning keeps the choices, so one of them can be changed.
+      if (await onApply(changes)) setPending({});
     } finally {
       setBusy(false);
     }
   }
 
-  async function run(work: () => Promise<void>) {
+  async function run(work: () => Promise<unknown>) {
     setBusy(true);
     try {
       await work();
@@ -342,7 +342,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
             <span className="rounded-full border border-white/20 px-[0.5625rem] py-[0.1875rem] text-[0.75rem] text-mute">{t.unsupported_reason ? "Not on this PC" : "Coming soon"}</span>
           ) : (
             <span className="rounded-full border px-[0.5625rem] py-[0.1875rem] text-[0.75rem]" style={{ borderColor: t.advanced ? "rgba(255,194,122,.4)" : "rgba(185,156,248,.35)", color: t.advanced ? "var(--color-amber)" : "var(--color-accent)" }}>
-              {t.advanced ? "Advanced" : "Safe"}
+              {t.risk ? "Can go wrong" : t.advanced ? "Advanced" : "Safe"}
             </span>
           )}
           {t.origin && !soon && (
@@ -358,6 +358,7 @@ function TweakCard({ t, want, on, busy, onWant }: { t: TweakInfo; want: Want; on
         </div>
         <div className="mt-[0.1875rem] text-[0.8125rem] leading-snug text-mute">{t.sub}</div>
         {t.gain && !soon && <div className="mt-1 text-[0.8125rem] leading-snug text-[#8fe3b0]">{t.gain}</div>}
+        {t.risk && !soon && <div className="mt-1 text-[0.8125rem] leading-snug text-amber">{t.risk}</div>}
         {t.unsupported_reason && <div className="mt-1.5 text-[0.7812rem] leading-snug text-amber">{t.unsupported_reason}</div>}
         {t.kind === "choice" && (
           <div role="radiogroup" aria-label={t.title} className="mt-2.5 inline-flex flex-wrap rounded-lg border border-white/10 bg-white/[.03] p-[0.1875rem]">

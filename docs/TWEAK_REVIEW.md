@@ -1,6 +1,6 @@
 # What each tweak really does
 
-Reviewed 2026-12-27, 128 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-28, 173 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
@@ -156,6 +156,56 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Full quality wallpaper | Does what it says. |
 | Hide user switching | Does what it says. |
 | No pop-ups from your phone | Does what it says. |
+
+## Experimental, with a warning (45)
+
+| Tweak | Verdict |
+|---|---|
+| Hidden NVIDIA power values | The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press "Undo all changes" there. The card uses more power and gets warmer when it does nothing. Installing the driver again removes the values. |
+| Lock NVIDIA power and clock values | The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press "Undo all changes" there. The card runs hot and loud also on the desktop. In one test with some of these values, Valorant fell from 211 to 197 FPS. |
+| Hidden Radeon driver values | The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press "Undo all changes" there. Warmer card, higher power use. Pictures in games can look worse, and AMD Software can show other settings than the ones in use. |
+| Lowest Radeon power latencies | The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press "Undo all changes" there. We found no test that shows a gain. |
+| Graphics scheduler values | No gain is known: we found nothing that shows that Windows uses these values. If the driver does use them, the card can run warmer or the screen can flicker. |
+| Turn off the graphics energy driver | Power use per app can be missing in Windows. Some tools and laptops can report the battery wrong. |
+| Lowest latency tolerance everywhere | A laptop loses battery time, sleep can stop working and the PC gets warmer. The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press "Undo all changes" there. We found no test that shows a gain. |
+| More processor power values | Sleep can stop working on laptops, and the battery lasts shorter. Most of the values have no known effect. |
+| Kernel clock values | No gain is known: we found nothing that shows that Windows uses these values. If a later Windows does use them, the PC can become unstable. |
+| Spread timer work over the cores | Can lower or raise the delay, depending on the PC. Can cause stutter or instability. |
+| Desktop window manager values | No gain is known: we found nothing that shows that Windows uses these values. If the screen flickers or windows look wrong, undo it. |
+| Stop USB power saving | Microsoft advises against it. Laptops lose battery time, and the mouse and keyboard may no longer wake the PC. |
+| Smaller mouse and keyboard buffer | It gives no lower delay. With a fast mouse, such as 4000 or 8000 Hz, movement and key presses can be lost. |
+| Processor time for the program in front | Other values than Windows own can make sound crackle, games stutter or recording and streaming lag. |
+| Network driver buffers | Games, voice chat or downloads can lose their connection or become slower. Most of these values are undocumented. |
+| Old TCP values | Downloads can become much slower and connections can give up too early. The games Astral is made for use UDP, so their ping does not get lower. |
+| More power saving off on the network card | The network can drop for a moment when it is turned on, and the card uses a little more power. |
+| Close programs that do not answer after one second | You can lose work that is not saved, and a program or service that is saving can leave a damaged file. |
+| Turn off prefetching | Programs, games and Windows itself start slower, also on an SSD. |
+| More animations and effects off | Some of them have no effect in Windows 11, and Windows may choose its own look again later. |
+| Fewer checks and live tiles in File Explorer | Windows no longer warns when a disk is almost full, and shortcuts to files that have moved stop working. |
+| Updates wait until you press Download | You must install updates yourself in Settings. A PC without security updates is much easier to attack, and anti-cheat can refuse to start on an old Windows. |
+| Remove game recording completely | Recording, clips and screenshots with Game Bar stop working, and Windows can show an error when a game starts Game Bar. |
+| Turn off sync for mail, contacts and calendar | Mail, contacts and calendar in Windows apps stop updating. |
+| Block old encryption | Old programs, games, printers and routers that only know the old versions can no longer connect. |
+| Block old sign-in to network folders | Network drives, a NAS, shared printers and remote desktop can stop working. |
+| Turn off Remote Desktop | You can no longer reach this PC with Remote Desktop yourself. |
+| Fewer ways to find names on the network | Old NAS devices and shared folders can disappear. Websites can open slower with some VPNs or with two networks. |
+| Block location for every user | Weather, maps, Find my device and automatic time zone stop working, and Settings says that your organization manages it. |
+| More privacy in Edge | Edge no longer fills in addresses and payment cards for you, and says that your organization manages it. |
+| Block Cortana and web search with policies | Settings for search are locked and say that your organization manages them. |
+| More data collection off | Spotlight pictures on the lock screen stop, some settings are locked, and Windows troubleshooters can find less. |
+| Turn off pen, ink and voice typing | Voice typing, handwriting and the pen menu stop working. |
+| No message sync and no button that shows passwords | You can no longer look at a password you are typing in Windows. |
+| Hide the NVIDIA icon by the clock | Only the icon goes away. You open the NVIDIA app from Start instead. |
+| Stricter clock sync between cores | The clock can become unstable on some PCs, which gives stutter. We found no test that shows a gain. |
+| No picture while Windows starts | The screen is black while Windows starts, so it is harder to see if something is wrong. The start is not clearly faster. |
+| Turn off Bluetooth | Bluetooth headsets, controllers, mice and keyboards stop working. Do not use it if your only mouse or keyboard is Bluetooth. |
+| Turn off the search index | Search in Start and File Explorer becomes much slower, and search in Outlook can stop working. |
+| Turn off SysMain | Programs can start slower, above all on a hard drive. Game Mode already pauses it while you play. |
+| Turn off the Xbox services | Game Pass, Minecraft, Forza and other games from Xbox and Microsoft Store can no longer sign in, save or start. |
+| Turn off GameInput | Controllers, wheels and some mice can stop working in games, and some new games refuse to start. |
+| Turn off troubleshooting and data usage | Windows can no longer find or fix problems by itself, and network settings can show errors. |
+| Turn off themes | Windows can look wrong, and settings for colours and backgrounds can stop working. |
+| Turn off eight more services | Parental controls, location, VR streaming, some VPNs and old network names can stop working. Shortcuts to files that move break. |
 
 ## Duplicates removed 2026-12-26
 

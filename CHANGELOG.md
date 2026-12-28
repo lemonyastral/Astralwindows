@@ -2,6 +2,14 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.2.2
+
+- New category, **Experimental**: 45 tweaks that can cause problems. Each one says in plain words what can go wrong, and Astral asks once more before it turns them on. Undo puts everything back, as always.
+- Among them are hidden driver values for NVIDIA and Radeon, processor and USB power, network values, more services to turn off, and more privacy for Edge and Windows. They only reach a card from the right maker.
+- They are never picked by "Review safe tweaks", never listed under "Most FPS", and they promise no more FPS.
+- If the graphics driver crashes, Home also points at the experimental graphics tweaks.
+- 173 tweaks in all.
+
 ## 0.2.1
 
 - **Fixed: flickering and graphics driver crashes in full screen.** "Turn off multiplane overlay" also set `DisableOverlays`, which can crash full screen games. The value is gone, Astral puts it back by itself on PCs that have it, and Tweaks finds it if another tool set it. Restart the PC afterwards.

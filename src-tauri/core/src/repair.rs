@@ -155,13 +155,14 @@ pub fn wrong_values<R: Registry>(reg: &R, id: &str) -> Vec<(Hive, String, String
         .collect()
 }
 
-pub fn scan<R: Registry>(reg: &R) -> Vec<Finding> {
+pub fn scan<R: Registry>(reg: &R, chosen: &dyn Fn(Hive, &str, &str) -> bool) -> Vec<Finding> {
     all()
         .into_iter()
         .filter_map(|r| {
             let details: Vec<String> = r
                 .checks
                 .iter()
+                .filter(|c| !chosen(c.hive, c.key, c.name))
                 .filter_map(|c| {
                     let v = c.found(reg)?;
                     let n = if c.name == "Start" { format!("{} service", c.key.rsplit('\\').next().unwrap_or(c.key)) } else { c.name.to_string() };

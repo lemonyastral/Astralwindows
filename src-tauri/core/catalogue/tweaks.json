@@ -1,5 +1,5 @@
 {
-  "categories": ["Privacy", "Performance", "Gaming", "Appearance", "Network"],
+  "categories": ["Privacy", "Performance", "Gaming", "Appearance", "Network", "Experimental"],
   "tweaks": [
     {
       "id": "telemetry",
@@ -1867,6 +1867,3996 @@
       "tags": ["llmnr", "security", "wifi"],
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient", "name": "EnableMulticast", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "exp-nvidia-hidden",
+      "title": "Hidden NVIDIA power values",
+      "sub": "12 undocumented values that keep the card, its memory and its PCI Express link awake",
+      "risk": "The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press \"Undo all changes\" there. The card uses more power and gets warmer when it does nothing. Installing the driver again removes the values.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "gpu",
+        "nvidia",
+        "aspm",
+        "driver"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RmClkPowerOffDramPllWhenUnused",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMDisableGpuASPMFlags",
+          "value": {
+            "dword": 3
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMDisablePerIntrDPCQueueing",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMGC6Feature",
+          "value": {
+            "dword": 699050
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMElpgStateOnInit",
+          "value": {
+            "dword": 3
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMDisableOptimalPowerForPadlinkPll",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMPcieLtrOverride",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RmMIONoPowerOff",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMGC6Parameters",
+          "value": {
+            "dword": 85
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "TCCSupported",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PruningMode",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMFspg",
+          "value": {
+            "dword": 15
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-nvidia-power",
+      "title": "Lock NVIDIA power and clock values",
+      "sub": "Values other tools set to stop the card from lowering its clocks",
+      "risk": "The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press \"Undo all changes\" there. The card runs hot and loud also on the desktop. In one test with some of these values, Valorant fell from 211 to 197 FPS.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "gpu",
+        "nvidia",
+        "p-state",
+        "powermizer",
+        "driver"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableDynamicPstate",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PerfLevelSrc",
+          "value": {
+            "dword": 8738
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PowerMizerEnable",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PowerMizerLevel",
+          "value": {
+            "dword": 3
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PowerMizerLevelAC",
+          "value": {
+            "dword": 3
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "EnableMSI",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableClockGating",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableDynamicClockGating",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableULPS",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PreferredPerformanceMode",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "D3PCLatency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "F1TransitionLatency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "LOWLATENCY",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "Node3DLowLatency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PciLatencyTimerControl",
+          "value": {
+            "dword": 32
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMDeepL1EntryLatencyUsec",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RmGspcMaxFtuS",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RmGspcMinFtuS",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RmGspcPerioduS",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMLpwrEiIdleThresholdUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMLpwrGrIdleThresholdUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMLpwrGrRgIdleThresholdUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "RMLpwrMsIdleThresholdUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "VRDirectFlipDPCDelayUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "VRDirectFlipTimingMarginUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "VRDirectJITFlipMsHybridFlipDelayUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "vrrCursorMarginUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "vrrDeflickerMarginUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "vrrDeflickerMaxUs",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "EnableAggressiveFrameSleep",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "EnableFrameSleep",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "EnableIdlePowerSavings",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "EnablePowerThrottle",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "EnableVoltageOptimizations",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "ForcePstate",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "MaxFrameRate",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PerformanceMode",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PreferMaxPerf",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "PreferConsistentPerf",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableIdlePowerManagement",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisablePowerThrottling",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableVoltageOptimizations",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameRateLimiter",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameSleep",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameSleepAggressive",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameSleepIdle",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameSleepPowerSavings",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameSleepThrottle",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{nvidia}",
+          "name": "DisableFrameSleepVoltage",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-amd-driver",
+      "title": "Hidden Radeon driver values",
+      "sub": "Turns off power gating and picks speed over quality in the Radeon driver",
+      "risk": "The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press \"Undo all changes\" there. Warmer card, higher power use. Pictures in games can look worse, and AMD Software can show other settings than the ones in use.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "gpu",
+        "amd",
+        "radeon",
+        "ulps",
+        "driver"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "3D_Refresh_Rate_Override_DEF",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "3to2Pulldown_NA",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AAF_NA",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "Adaptive De-interlacing",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AllowRSOverlay",
+          "value": {
+            "sz": "false"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AllowSkins",
+          "value": {
+            "sz": "false"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AllowSnapshot",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AllowSubscription",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AntiAlias_NA",
+          "value": {
+            "sz": "0"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AreaAniso_NA",
+          "value": {
+            "sz": "0"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "ASTT_NA",
+          "value": {
+            "sz": "0"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "AutoColorDepthReduction_NA",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DisableSAMUPowerGating",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DisableUVDPowerGatingDynamic",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DisableVCEPowerGating",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "EnableAspmL0s",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "EnableAspmL1",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "EnableUlps",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "EnableUlps_NA",
+          "value": {
+            "sz": "0"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "KMD_DeLagEnabled",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "KMD_FRTEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DisableDMACopy",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DisableBlockWrite",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "StutterMode",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "PP_SclkDeepSleepDisable",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DisableDrmdmaPowerGating",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "KMD_EnableComputePreemption",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "Main3D_DEF",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "Main3D",
+          "value": {
+            "binary": "31 00"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "FlipQueueSize",
+          "value": {
+            "binary": "31 00"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "ShaderCache",
+          "value": {
+            "binary": "32 00"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "Tessellation_OPTION",
+          "value": {
+            "binary": "32 00"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "Tessellation",
+          "value": {
+            "binary": "31 00"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "VSyncControl",
+          "value": {
+            "binary": "30 00"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}\\UMD",
+          "name": "TFQ",
+          "value": {
+            "binary": "32 00"
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-amd-latency",
+      "title": "Lowest Radeon power latencies",
+      "sub": "17 undocumented values that ask the Radeon card to wake up at once",
+      "risk": "The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press \"Undo all changes\" there. We found no test that shows a gain.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "gpu",
+        "amd",
+        "radeon",
+        "latency"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "LTRSnoopL1Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "LTRSnoopL0Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "LTRNoSnoopL1Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "LTRMaxNoSnoopLatency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "KMD_RpmComputeLatency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DalUrgentLatencyNs",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "memClockSwitchLatency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "PP_RTPMComputeF1Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "PP_DGBMMMaxTransitionLatencyUvd",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "PP_DGBPMMaxTransitionLatencyGfx",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "DalNBLatencyForUnderFlow",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "BGM_LTRSnoopL1Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "BGM_LTRSnoopL0Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "BGM_LTRNoSnoopL1Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "BGM_LTRNoSnoopL0Latency",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "BGM_LTRMaxSnoopLatencyValue",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\{amd}",
+          "name": "BGM_LTRMaxNoSnoopLatencyValue",
+          "value": {
+            "sz": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-graphics-boost",
+      "title": "Graphics scheduler values",
+      "sub": "Asks for graphics boost and no frame buffer compression",
+      "risk": "No gain is known: we found nothing that shows that Windows uses these values. If the driver does use them, the card can run warmer or the screen can flicker.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "gpu"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Scheduler",
+          "name": "EnableFrameBufferCompression",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Scheduler",
+          "name": "EnableGpuBoost",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-energy-driver",
+      "title": "Turn off the graphics energy driver",
+      "sub": "The driver that measures how much power graphics use no longer starts",
+      "risk": "Power use per app can be missing in Windows. Some tools and laptops can report the battery wrong.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "gpuenergydrv",
+        "gpu"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\GpuEnergyDrv",
+          "name": "Start",
+          "value": {
+            "dword": 4
+          },
+          "default": {
+            "dword": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-latency-tolerance",
+      "title": "Lowest latency tolerance everywhere",
+      "sub": "33 power values for the processor and graphics that ask Windows never to wait",
+      "risk": "A laptop loses battery time, sleep can stop working and the PC gets warmer. The screen can go black or the graphics driver can crash. If the screen stays black, start Windows in Safe Mode and press \"Undo all changes\" there. We found no test that shows a gain.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "dpc",
+        "latency",
+        "cpu"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "ExitLatency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "ExitLatencyCheckEnabled",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "Latency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "LatencyToleranceDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "LatencyToleranceFSVP",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "LatencyTolerancePerfOverride",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "LatencyToleranceScreenOffIR",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "LatencyToleranceVSyncEnabled",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "RtlCapabilityCheckLatency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultD3TransitionLatencyActivelyUsed",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultD3TransitionLatencyIdleLongTime",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultD3TransitionLatencyIdleMonitorOff",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultD3TransitionLatencyIdleNoContext",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultD3TransitionLatencyIdleShortTime",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultD3TransitionLatencyIdleVeryLongTime",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceIdle0",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceIdle0MonitorOff",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceIdle1",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceIdle1MonitorOff",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceMemory",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceNoContext",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceNoContextMonitorOff",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceOther",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultLatencyToleranceTimerPeriod",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultMemoryRefreshLatencyToleranceActivelyUsed",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultMemoryRefreshLatencyToleranceMonitorOff",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "DefaultMemoryRefreshLatencyToleranceNoContext",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "Latency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "MaxIAverageGraphicsLatencyInOneBucket",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "MiracastPerfTrackGraphicsLatency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "MonitorLatencyTolerance",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "MonitorRefreshLatencyTolerance",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers\\Power",
+          "name": "TransitionLatency",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-processor-power",
+      "title": "More processor power values",
+      "sub": "Turns off energy saver, modern standby and timer coalescing",
+      "risk": "Sleep can stop working on laptops, and the battery lasts shorter. Most of the values have no known effect.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "cpu",
+        "standby",
+        "timer coalescing"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\0cc5b647-c1df-4637-891a-dec35c318583",
+          "name": "ValueMax",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\0cc5b647-c1df-4637-891a-dec35c318583",
+          "name": "ValueMin",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "EnergySaverPolicy",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "CsEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Attributes",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Affinity",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Background Only",
+          "value": {
+            "sz": "False"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Clock Rate",
+          "value": {
+            "dword": 65536
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "GPU Priority",
+          "value": {
+            "dword": 8
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Priority",
+          "value": {
+            "dword": 6
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Scheduling Category",
+          "value": {
+            "sz": "High"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "SFIO Priority",
+          "value": {
+            "sz": "High"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "BackgroundPriority",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\75b0ae3f-bce0-45a7-8c89-c9611c25e100",
+          "name": "Latency Sensitive",
+          "value": {
+            "sz": "True"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
+          "name": "CoalescingTimerInterval",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "EnergySaverStatus",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "DynamicThrottlePolicy",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "EcoMode",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power\\ModernSleep",
+          "name": "AdaptiveRefreshRate",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Power",
+          "name": "VideoIdleTimeout",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+          "name": "PowerSavingModeEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+          "name": "PanelSelfRefresh",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
+          "name": "ForceOffScreenTimeout",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "DisablePowerManagement",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-kernel-timer",
+      "title": "Kernel clock values",
+      "sub": "Six values that are said to give every core its own clock",
+      "risk": "No gain is known: we found nothing that shows that Windows uses these values. If a later Windows does use them, the PC can become unstable.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "timer",
+        "kernel"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "KiClockTimerPerCpu",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "KiClockTimerHighLatency",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "KiClockTimerAlwaysOnPresent",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "ClockTimerPerCpu",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "ClockTimerHighLatency",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "ClockTimerAlwaysOnPresent",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-serialize-timer",
+      "title": "Spread timer work over the cores",
+      "sub": "Windows handles timers on several cores at the same time",
+      "risk": "Can lower or raise the delay, depending on the PC. Can cause stutter or instability.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "timer",
+        "kernel",
+        "serializetimerexpiration"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel",
+          "name": "SerializeTimerExpiration",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-desktop-schedule",
+      "title": "Desktop window manager values",
+      "sub": "19 values for how Windows draws the desktop",
+      "risk": "No gain is known: we found nothing that shows that Windows uses these values. If the screen flickers or windows look wrong, undo it.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "dwm",
+        "desktop"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "WindowedGsyncGeforceFlag",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "FrameRateMin",
+          "value": {
+            "dword": 4294967295
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "IgnoreDisplayChangeDuration",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "LingerInterval",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "LicenseInterval",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "RestrictedNvcplUIMode",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "DisableSpecificPopups",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "DisableExpirationPopups",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "EnableForceIgpuDgpuFromUI",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "HideXGpuTrayIcon",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "ShowTrayIcon",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "HideBalloonNotification",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "PerformanceState",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "Gc6State",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "FrameDisplayBaseNegOffsetNS",
+          "value": {
+            "dword": 4292967296
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "FrameDisplayResDivValue",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "IgnoreNodeLocked",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "IgnoreSP",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\DWM\\Schedule",
+          "name": "DontAskAgain",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-usb-power",
+      "title": "Stop USB power saving",
+      "sub": "USB ports and devices are never put to sleep",
+      "risk": "Microsoft advises against it. Laptops lose battery time, and the mouse and keyboard may no longer wake the PC.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "usb",
+        "mouse",
+        "polling"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USB\\Parameters",
+          "name": "DisableSelectiveSuspend",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\HidUsb\\Parameters",
+          "name": "SelectiveSuspendEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USBXHCI\\Parameters",
+          "name": "EnhancedPowerManagementEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USBXHCI\\Parameters",
+          "name": "DisableLegacyUSBSupport",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\usbaudio\\Parameters",
+          "name": "PowerSettings",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\HidUsb\\Parameters",
+          "name": "DeviceIdleEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USBHUB3\\Parameters",
+          "name": "SelectiveSuspendEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\HidUsb\\Parameters",
+          "name": "DisableWakeFromSuspend",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USB\\Parameters",
+          "name": "ForceHCResetOnResume",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USB",
+          "name": "DisableSelectiveSuspend",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\USBXHCI\\Parameters",
+          "name": "DisableSelectiveSuspend",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-input-queue",
+      "title": "Smaller mouse and keyboard buffer",
+      "sub": "30 waiting movements and key presses instead of 100",
+      "risk": "It gives no lower delay. With a fast mouse, such as 4000 or 8000 Hz, movement and key presses can be lost.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "mouse",
+        "keyboard",
+        "input"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\kbdclass\\Parameters",
+          "name": "KeyboardDataQueueSize",
+          "value": {
+            "dword": 30
+          },
+          "default": {
+            "dword": 100
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\mouclass\\Parameters",
+          "name": "MouseDataQueueSize",
+          "value": {
+            "dword": 30
+          },
+          "default": {
+            "dword": 100
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-time-slices",
+      "title": "Processor time for the program in front",
+      "sub": "How long a program runs before the next one gets its turn",
+      "risk": "Other values than Windows own can make sound crackle, games stutter or recording and streaming lag.",
+      "category": "Experimental",
+      "kind": "choice",
+      "advanced": true,
+      "requires": "none",
+      "tags": [
+        "experimental",
+        "win32priorityseparation",
+        "cpu",
+        "input lag"
+      ],
+      "options": [
+        {
+          "id": "windows",
+          "label": "Windows own",
+          "ops": [
+            {
+              "hive": "HKLM",
+              "key": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+              "name": "Win32PrioritySeparation",
+              "value": {
+                "dword": 2
+              },
+              "default": {
+                "dword": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "short-front",
+          "label": "Short, front first (26)",
+          "ops": [
+            {
+              "hive": "HKLM",
+              "key": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+              "name": "Win32PrioritySeparation",
+              "value": {
+                "dword": 38
+              },
+              "default": {
+                "dword": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "fixed-front",
+          "label": "Short and fixed, front first (2A)",
+          "ops": [
+            {
+              "hive": "HKLM",
+              "key": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+              "name": "Win32PrioritySeparation",
+              "value": {
+                "dword": 42
+              },
+              "default": {
+                "dword": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "long-front",
+          "label": "Long and fixed, front first (1A)",
+          "ops": [
+            {
+              "hive": "HKLM",
+              "key": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+              "name": "Win32PrioritySeparation",
+              "value": {
+                "dword": 26
+              },
+              "default": {
+                "dword": 2
+              }
+            }
+          ]
+        },
+        {
+          "id": "long-even",
+          "label": "Long and fixed, all equal (18)",
+          "ops": [
+            {
+              "hive": "HKLM",
+              "key": "SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+              "name": "Win32PrioritySeparation",
+              "value": {
+                "dword": 24
+              },
+              "default": {
+                "dword": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exp-winsock",
+      "title": "Network driver buffers",
+      "sub": "Changes how Windows buffers and copies network data",
+      "risk": "Games, voice chat or downloads can lose their connection or become slower. Most of these values are undocumented.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "afd",
+        "network",
+        "ping"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "BufferAlignment",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DefaultReceiveWindow",
+          "value": {
+            "dword": 1048576
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DefaultSendWindow",
+          "value": {
+            "dword": 1048576
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DisableAddressSharing",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DisableChainedReceive",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DisableDirectAcceptEx",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DoNotHoldNICBuffers",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "DynamicSendBufferDisable",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "FastSendDatagramThreshold",
+          "value": {
+            "dword": 1024
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "FastCopyReceiveThreshold",
+          "value": {
+            "dword": 1024
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "IgnoreOrderlyRelease",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "IgnorePushBitOnReceives",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-tcp",
+      "title": "Old TCP values",
+      "sub": "Values from older versions of Windows for connections and name lookups",
+      "risk": "Downloads can become much slower and connections can give up too early. The games Astral is made for use UDP, so their ping does not get lower.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "tcp",
+        "network",
+        "ping"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "TcpTimedWaitDelay",
+          "value": {
+            "dword": 30
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "Tcp1323Opts",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "TcpMaxConnectRetransmissions",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "DelayedAckFrequency",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "DelayedAckTicks",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "MultihopSets",
+          "value": {
+            "dword": 15
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters",
+          "name": "IRPStackSize",
+          "value": {
+            "dword": 50
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters",
+          "name": "SizReqBuf",
+          "value": {
+            "dword": 17424
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\QoS",
+          "name": "Do not use NLA",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters",
+          "name": "NegativeCacheTime",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters",
+          "name": "NegativeSOACacheTime",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters",
+          "name": "NetFailureCacheTime",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters",
+          "name": "NonBlockingSendSpecialBuffering",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\MSMQ\\Parameters",
+          "name": "TCPNoDelay",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+          "name": "NetworkThrottlingIndex",
+          "value": {
+            "dword": 4294967295
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Psched",
+          "name": "NonBestEffortLimit",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-network-card-power",
+      "title": "More power saving off on the network card",
+      "sub": "Only values that your network driver already has",
+      "risk": "The network can drop for a moment when it is turned on, and the card uses a little more power.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "network",
+        "ethernet"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}",
+          "name": "EnableDynamicPowerGating",
+          "value": {
+            "dword": 0
+          },
+          "existing": true
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}",
+          "name": "EnableSavePowerNow",
+          "value": {
+            "dword": 0
+          },
+          "existing": true
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}",
+          "name": "NicAutoPowerSaver",
+          "value": {
+            "dword": 0
+          },
+          "existing": true
+        }
+      ]
+    },
+    {
+      "id": "exp-force-close",
+      "title": "Close programs that do not answer after one second",
+      "sub": "Shutting down no longer waits for programs and services",
+      "risk": "You can lose work that is not saved, and a program or service that is saving can leave a damaged file.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": [
+        "experimental",
+        "shutdown",
+        "autoendtasks"
+      ],
+      "ops": [
+        {
+          "hive": "HKCU",
+          "key": "Control Panel\\Desktop",
+          "name": "AutoEndTasks",
+          "value": {
+            "sz": "1"
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "Control Panel\\Desktop",
+          "name": "HungAppTimeout",
+          "value": {
+            "sz": "1000"
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "Control Panel\\Desktop",
+          "name": "WaitToKillAppTimeout",
+          "value": {
+            "sz": "1000"
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "Control Panel\\Desktop",
+          "name": "LowLevelHooksTimeout",
+          "value": {
+            "sz": "1000"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control",
+          "name": "WaitToKillServiceTimeout",
+          "value": {
+            "sz": "1000"
+          },
+          "default": {
+            "sz": "5000"
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-prefetch",
+      "title": "Turn off prefetching",
+      "sub": "Windows no longer remembers what programs and games need at the start",
+      "risk": "Programs, games and Windows itself start slower, also on an SSD.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "prefetcher",
+        "ssd"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters",
+          "name": "EnablePrefetcher",
+          "value": {
+            "dword": 0
+          },
+          "default": {
+            "dword": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-appearance",
+      "title": "More animations and effects off",
+      "sub": "Old values for menus, windows and scrolling",
+      "risk": "Some of them have no effect in Windows 11, and Windows may choose its own look again later.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": [
+        "experimental",
+        "animations",
+        "visual effects"
+      ],
+      "ops": [
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+          "name": "VisualFXSetting",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+          "name": "TaskbarAnimations",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+          "name": "WindowAnimations",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "ThumbnailCacheSize",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "FontSmoothing",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Desktop",
+          "name": "VisualFXSetting",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+          "name": "MenuAnimations",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "Control Panel\\Desktop",
+          "name": "SmoothScroll",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-explorer-policies",
+      "title": "Fewer checks and live tiles in File Explorer",
+      "sub": "No low disk space warning, no search for moved shortcuts and no live tiles",
+      "risk": "Windows no longer warns when a disk is almost full, and shortcuts to files that have moved stop working.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": [
+        "experimental",
+        "explorer",
+        "shortcuts"
+      ],
+      "ops": [
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "NoLowDiskSpaceChecks",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "NoResolveSearch",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "NoResolveTrack",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "name": "TurnOffSPIAnimations",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CurrentVersion\\PushNotifications",
+          "name": "NoTileApplicationNotification",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-updates-ask",
+      "title": "Updates wait until you press Download",
+      "sub": "Windows tells you about updates but does not download them by itself",
+      "risk": "You must install updates yourself in Settings. A PC without security updates is much easier to attack, and anti-cheat can refuse to start on an old Windows.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "none",
+      "tags": [
+        "experimental",
+        "windows update"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "name": "AUOptions",
+          "value": {
+            "dword": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-no-recording",
+      "title": "Remove game recording completely",
+      "sub": "The service and the policy behind recording in Game Bar are turned off",
+      "risk": "Recording, clips and screenshots with Game Bar stop working, and Windows can show an error when a game starts Game Bar.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "game bar",
+        "dvr"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+          "name": "AllowGameDVR",
+          "value": {
+            "sz": "0"
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\BcastDVRUserService",
+          "name": "Start",
+          "value": {
+            "dword": 4
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\PolicyManager\\default\\ApplicationManagement",
+          "name": "AllowGameDVR",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-mail-sync",
+      "title": "Turn off sync for mail, contacts and calendar",
+      "sub": "The Sync Host service no longer starts",
+      "risk": "Mail, contacts and calendar in Windows apps stop updating.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "onesyncsvc",
+        "services"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\OneSyncSvc",
+          "name": "Start",
+          "value": {
+            "dword": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-old-encryption",
+      "title": "Block old encryption",
+      "sub": "SSL 2.0, SSL 3.0, TLS 1.0 and TLS 1.1 are refused, TLS 1.2 stays on",
+      "risk": "Old programs, games, printers and routers that only know the old versions can no longer connect.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "security",
+        "tls",
+        "ssl"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 2.0\\Client",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 2.0\\Client",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 2.0\\Server",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 2.0\\Server",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 3.0\\Client",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 3.0\\Client",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 3.0\\Server",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 3.0\\Server",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Client",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Client",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Server",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Server",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Client",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Client",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Server",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Server",
+          "name": "Enabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.2\\Client",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.2\\Client",
+          "name": "Enabled",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.2\\Server",
+          "name": "DisabledByDefault",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.2\\Server",
+          "name": "Enabled",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-old-sign-in",
+      "title": "Block old sign-in to network folders",
+      "sub": "Windows only uses the newest kind of NTLM and does not send it to other computers",
+      "risk": "Network drives, a NAS, shared printers and remote desktop can stop working.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "security",
+        "ntlm",
+        "nas"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "name": "LmCompatibilityLevel",
+          "value": {
+            "dword": 5
+          },
+          "default": {
+            "dword": 3
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0",
+          "name": "RestrictSendingNTLMTraffic",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters",
+          "name": "EnableLMHash",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-remote-desktop",
+      "title": "Turn off Remote Desktop",
+      "sub": "Nobody can take over this PC with Windows Remote Desktop",
+      "risk": "You can no longer reach this PC with Remote Desktop yourself.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "none",
+      "tags": [
+        "experimental",
+        "security",
+        "rdp"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+          "name": "fDenyTSConnections",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-network-names",
+      "title": "Fewer ways to find names on the network",
+      "sub": "No SMB1, no LMHOSTS file, no redirects and one name lookup at a time",
+      "risk": "Old NAS devices and shared folders can disappear. Websites can open slower with some VPNs or with two networks.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "security",
+        "smb1",
+        "dns"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient",
+          "name": "DisableMultihomeDNSRegistration",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient",
+          "name": "DisableParallelNameResolution",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient",
+          "name": "DisableSmartNameResolution",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters",
+          "name": "DisableParallelAandAAAA",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters",
+          "name": "SMB1",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters\\Interfaces",
+          "name": "NetBIOSOptions",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters",
+          "name": "EnableLMHOSTS",
+          "value": {
+            "dword": 0
+          },
+          "default": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+          "name": "EnableICMPRedirect",
+          "value": {
+            "dword": 0
+          },
+          "default": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SYSTEM\\CurrentControlSet\\Control\\Network",
+          "name": "NewNetworkWindowOff",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-location-policies",
+      "title": "Block location for every user",
+      "sub": "A policy that locks the location settings",
+      "risk": "Weather, maps, Find my device and automatic time zone stop working, and Settings says that your organization manages it.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "location",
+        "privacy"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors",
+          "name": "DisableLocation",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors",
+          "name": "DisableLocationScripting",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors",
+          "name": "DisableWindowsLocationProvider",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\System",
+          "name": "AllowExperimentation",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\System",
+          "name": "AllowLocation",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-edge-privacy",
+      "title": "More privacy in Edge",
+      "sub": "No saved cards or addresses, no search suggestions and no preloaded tabs",
+      "risk": "Edge no longer fills in addresses and payment cards for you, and says that your organization manages it.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "none",
+      "tags": [
+        "experimental",
+        "edge",
+        "browser"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "AddressBarMicrosoftSearchInBingProviderEnable",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "AutofillAddressEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "AutofillCreditCardEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "ConfigureDoNotTrack",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "LocalProvidersEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "PaymentMethodQueryEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "SearchSuggestEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Edge",
+          "name": "WebWidgetAllowed",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\MicrosoftEdge\\TabPreloader",
+          "name": "AllowTabPreloading",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\MicrosoftEdge\\TabPreloader",
+          "name": "AllowTabPreloading",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-search-policies",
+      "title": "Block Cortana and web search with policies",
+      "sub": "Search in Windows stays on this PC",
+      "risk": "Settings for search are locked and say that your organization manages them.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "search",
+        "cortana"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowCortana",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowCortanaAboveLock",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "AllowSearchToUseLocation",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "ConnectedSearchUseWeb",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search",
+          "name": "DisableWebSearch",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\SearchCompanion",
+          "name": "DisableContentFileUpdates",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Experience",
+          "name": "AllowCortana",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+          "name": "TurnOffWindowsCopilot",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-more-telemetry",
+      "title": "More data collection off",
+      "sub": "Policies for telemetry, error reports, spotlight, ads and old programs",
+      "risk": "Spotlight pictures on the lock screen stop, some settings are locked, and Windows troubleshooters can find less.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "telemetry",
+        "privacy",
+        "spotlight"
+      ],
+      "ops": [
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "ConfigureWindowsSpotlight",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableWindowsSpotlightFeatures",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableWindowsSpotlightOnActionCenter",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableWindowsSpotlightOnSettings",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableWindowsSpotlightWindowsWelcomeExperience",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "IncludeEnterpriseSpotlight",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "Policies\\Microsoft\\Windows\\CloudContent",
+          "name": "DisableTailoredExperiencesWithDiagnosticData",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo",
+          "name": "DisabledByGroupPolicy",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "AITEnable",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "DisableUAR",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+          "name": "DisablePCA",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "AllowDeviceNameInTelemetry",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+          "name": "DisableOneSettingsDownloads",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+          "name": "AllowTelemetry",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+          "name": "MaxTelemetryAllowed",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\ScriptedDiagnosticsProvider\\Policy",
+          "name": "DisableQueryRemoteServer",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting",
+          "name": "DontSendAdditionalData",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\PCHealth\\ErrorReporting",
+          "name": "DoReport",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Feeds",
+          "name": "EnableFeeds",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft",
+          "name": "AllowNewsAndInterests",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Speech",
+          "name": "AllowSpeechModelUpdate",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SpeechGestures",
+          "name": "RDCPolicyCollectionLevel",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Telephony",
+          "name": "KmddspDebugLevel",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WTDS\\FeatureFlags",
+          "name": "BlockUxDisabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WTDS\\FeatureFlags",
+          "name": "TelemetryCallsEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\AppV\\CEIP",
+          "name": "CEIPEnable",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Internet Explorer\\SQM",
+          "name": "DisableCustomerImprovementProgram",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Messenger\\Client",
+          "name": "CEIP",
+          "value": {
+            "dword": 2
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\SQMClient\\Windows",
+          "name": "CEIPEnable",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+          "name": "TailoredExperiencesWithDiagnosticDataEnabled",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\Local",
+          "name": "WCMPresent",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\GroupPolicy",
+          "name": "fDisablePowerManagement",
+          "value": {
+            "dword": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-pen-typing",
+      "title": "Turn off pen, ink and voice typing",
+      "sub": "Policies for Windows Ink and for learning how you write and speak",
+      "risk": "Voice typing, handwriting and the pen menu stop working.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "ink",
+        "pen",
+        "speech"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\InputPersonalization",
+          "name": "AllowInputPersonalization",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitInkCollection",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitTextCollection",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\InputPersonalization",
+          "name": "AllowInputPersonalization",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitInkCollection",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\Policies\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitTextCollection",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\WindowsInkWorkspace",
+          "name": "AllowWindowsInkWorkspace",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-sync-and-passwords",
+      "title": "No message sync and no button that shows passwords",
+      "sub": "Text messages are not saved in the cloud, and password boxes lose the eye",
+      "risk": "You can no longer look at a password you are typing in Windows.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "none",
+      "tags": [
+        "experimental",
+        "password",
+        "messages"
+      ],
+      "ops": [
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Messaging",
+          "name": "AllowMessageSync",
+          "value": {
+            "dword": 0
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CredUI",
+          "name": "DisablePasswordReveal",
+          "value": {
+            "dword": 1
+          }
+        },
+        {
+          "hive": "HKLM",
+          "key": "SOFTWARE\\Microsoft\\PolicyManager\\default\\ApplicationManagement\\AllowSharedUserAppData",
+          "name": "value",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-nvidia-tray",
+      "title": "Hide the NVIDIA icon by the clock",
+      "sub": "The icon no longer starts when you sign in",
+      "risk": "Only the icon goes away. You open the NVIDIA app from Start instead.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": [
+        "experimental",
+        "nvidia",
+        "tray"
+      ],
+      "ops": [
+        {
+          "hive": "HKCU",
+          "key": "SOFTWARE\\NVIDIA Corporation\\NvTray",
+          "name": "StartOnLogin",
+          "value": {
+            "dword": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-clock-sync",
+      "title": "Stricter clock sync between cores",
+      "sub": "Windows checks more often that the cores agree on the time",
+      "risk": "The clock can become unstable on some PCs, which gives stutter. We found no test that shows a gain.",
+      "category": "Experimental",
+      "kind": "command",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "bcdedit",
+        "boot"
+      ],
+      "on": [
+        {
+          "program": "bcdedit",
+          "args": [
+            "/set",
+            "tscsyncpolicy",
+            "enhanced"
+          ]
+        }
+      ],
+      "off": [
+        {
+          "program": "bcdedit",
+          "args": [
+            "/deletevalue",
+            "tscsyncpolicy"
+          ]
+        }
+      ],
+      "state": {
+        "output": {
+          "program": "bcdedit",
+          "args": [
+            "/enum",
+            "{current}"
+          ],
+          "contains": "tscsyncpolicy"
+        }
+      }
+    },
+    {
+      "id": "exp-boot-picture",
+      "title": "No picture while Windows starts",
+      "sub": "The logo and the spinning dots are not shown",
+      "risk": "The screen is black while Windows starts, so it is harder to see if something is wrong. The start is not clearly faster.",
+      "category": "Experimental",
+      "kind": "command",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "bcdedit",
+        "boot"
+      ],
+      "on": [
+        {
+          "program": "bcdedit",
+          "args": [
+            "/set",
+            "bootux",
+            "disabled"
+          ]
+        }
+      ],
+      "off": [
+        {
+          "program": "bcdedit",
+          "args": [
+            "/deletevalue",
+            "bootux"
+          ]
+        }
+      ],
+      "state": {
+        "output": {
+          "program": "bcdedit",
+          "args": [
+            "/enum",
+            "{current}"
+          ],
+          "contains": "bootux"
+        }
+      }
+    },
+    {
+      "id": "exp-bluetooth",
+      "title": "Turn off Bluetooth",
+      "sub": "The two Bluetooth services no longer start",
+      "risk": "Bluetooth headsets, controllers, mice and keyboards stop working. Do not use it if your only mouse or keyboard is Bluetooth.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "bthserv",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "BthAvctpSvc",
+          "start": "disabled",
+          "default": "manual"
+        }
+      ]
+    },
+    {
+      "id": "exp-search-index",
+      "title": "Turn off the search index",
+      "sub": "Windows no longer reads your files in the background",
+      "risk": "Search in Start and File Explorer becomes much slower, and search in Outlook can stop working.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "WSearch",
+          "start": "disabled",
+          "default": "automatic"
+        }
+      ]
+    },
+    {
+      "id": "exp-sysmain",
+      "title": "Turn off SysMain",
+      "sub": "Windows no longer loads programs into memory beforehand",
+      "risk": "Programs can start slower, above all on a hard drive. Game Mode already pauses it while you play.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "SysMain",
+          "start": "disabled",
+          "default": "automatic"
+        }
+      ]
+    },
+    {
+      "id": "exp-xbox-services",
+      "title": "Turn off the Xbox services",
+      "sub": "Sign-in, saves, network and accessories for Xbox",
+      "risk": "Game Pass, Minecraft, Forza and other games from Xbox and Microsoft Store can no longer sign in, save or start.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "XblAuthManager",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "XblGameSave",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "XboxGipSvc",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "XboxNetApiSvc",
+          "start": "disabled",
+          "default": "manual"
+        }
+      ]
+    },
+    {
+      "id": "exp-game-input",
+      "title": "Turn off GameInput",
+      "sub": "The service that reads controllers and other game devices",
+      "risk": "Controllers, wheels and some mice can stop working in games, and some new games refuse to start.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "GameInputSvc",
+          "start": "disabled",
+          "default": "manual"
+        }
+      ]
+    },
+    {
+      "id": "exp-diagnostics",
+      "title": "Turn off troubleshooting and data usage",
+      "sub": "Four services that look for problems and count network data",
+      "risk": "Windows can no longer find or fix problems by itself, and network settings can show errors.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "DPS",
+          "start": "disabled",
+          "default": "automatic"
+        },
+        {
+          "name": "WdiServiceHost",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "WdiSystemHost",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "DusmSvc",
+          "start": "disabled",
+          "default": "automatic"
+        }
+      ]
+    },
+    {
+      "id": "exp-themes",
+      "title": "Turn off themes",
+      "sub": "The Themes service no longer starts",
+      "risk": "Windows can look wrong, and settings for colours and backgrounds can stop working.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "Themes",
+          "start": "disabled",
+          "default": "automatic"
+        }
+      ]
+    },
+    {
+      "id": "exp-more-services",
+      "title": "Turn off eight more services",
+      "sub": "Phone, location, parental controls, IPv6 tunnels and shortcut tracking",
+      "risk": "Parental controls, location, VR streaming, some VPNs and old network names can stop working. Shortcuts to files that move break.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": [
+        "experimental",
+        "services",
+        "background"
+      ],
+      "services": [
+        {
+          "name": "lfsvc",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "PhoneSvc",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "TapiSrv",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "lmhosts",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "WpcMonSvc",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "iphlpsvc",
+          "start": "disabled",
+          "default": "automatic"
+        },
+        {
+          "name": "QWAVE",
+          "start": "disabled",
+          "default": "manual"
+        },
+        {
+          "name": "TrkWks",
+          "start": "disabled",
+          "default": "automatic"
+        }
       ]
     }
   ]

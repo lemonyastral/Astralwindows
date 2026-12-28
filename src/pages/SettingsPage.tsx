@@ -13,7 +13,7 @@ interface Props {
   onCheck: () => Promise<void>;
   onUpdate: () => void;
   tweaks: TweakInfo[];
-  onApply: (changes: Change[]) => Promise<void>;
+  onApply: (changes: Change[]) => Promise<boolean>;
   say: (n: { kind: "ok" | "error" | "info"; text: string }) => void;
 }
 
@@ -89,7 +89,7 @@ function Choices({ tweaks, version, onApply, say }: Pick<Props, "tweaks" | "onAp
     if (!found) return;
     setBusy(true);
     try {
-      await onApply(found.changes);
+      if (!(await onApply(found.changes))) return;
       setFound(null);
     } finally {
       setBusy(false);

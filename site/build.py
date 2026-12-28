@@ -3,7 +3,7 @@ import json, pathlib, sys
 here = pathlib.Path(__file__).parent
 cat = json.load(open(here.parent / "src-tauri/core/catalogue/tweaks.json", encoding="utf-8"))
 val = lambda v: "not set" if v is None else str(next(iter(v.values())))
-plain = lambda x: x.replace('{network}', 'each network card').replace('{graphics}', 'each graphics card').replace('{games}', 'each game')
+plain = lambda x: x.replace('{network}', 'each network card').replace('{graphics}', 'each graphics card').replace('{nvidia}', 'the NVIDIA card').replace('{amd}', 'the Radeon card').replace('{games}', 'each game')
 def lines(t):
     k = t["kind"]
     if k == "power": return ["powercfg: Ultimate Performance", "powercfg: Astral Power Plan, 55 values"]
@@ -12,7 +12,7 @@ def lines(t):
     if k == "command": return [" ".join([c["program"], *c["args"]]) for c in t["on"]]
     ops = t["ops"] if k == "registry" else next(o["ops"] for o in reversed(t["options"]) if any(p["value"] != p.get("default") for p in o["ops"]))
     return [f"{o['hive']}\\{plain(o['key'])}\\{plain(o['name']) or '(Default)'}: {val(o.get('default'))} -> {val(o['value'])}" for o in ops]
-out = [{"t": t["title"], "s": t["sub"], "c": t["category"], "a": int(bool(t.get("advanced"))), "l": lines(t)} for t in cat["tweaks"] if t["kind"] != "planned"]
+out = [{"t": t["title"], "s": t["sub"], "c": t["category"], "a": int(bool(t.get("advanced"))), "l": lines(t), **({"r": t["risk"]} if t.get("risk") else {})} for t in cat["tweaks"] if t["kind"] != "planned"]
 text = "// Made by build.py from the app's catalogue. Do not edit.\nwindow.TWEAKS=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
 target = here / "tweaks.js"
 if "--check" in sys.argv:

@@ -10,7 +10,7 @@ import Splash from "./components/Splash";
 import UpdatePanel from "./components/UpdatePanel";
 import { api } from "./lib/api";
 import { loadSettings, saveSettings } from "./lib/settings";
-import type { Finding, Job, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, Update } from "./lib/types";
+import type { Finding, Job, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, TweakInfo, Update } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
 import Cleaner from "./pages/Cleaner";
@@ -22,6 +22,7 @@ import Nvidia from "./pages/Nvidia";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/SettingsPage";
 import Startup from "./pages/Startup";
+import RiskDialog from "./components/RiskDialog";
 import WindowBar from "./components/WindowBar";
 import Tweaks from "./pages/Tweaks";
 
@@ -69,6 +70,7 @@ export default function App() {
   const restoreDone = useRef(false);
   const toggleConsole = useRef(() => {});
   /** Changes run one batch at a time. "Undo all" stops the batch that is running, and waits for it. */
+  const [risky, setRisky] = useState<{ tweaks: TweakInfo[]; answer?: (yes: boolean) => void }>({ tweaks: [] });
   const queue = useRef<Promise<void>>(Promise.resolve());
   const cancelled = useRef(false);
 
@@ -294,11 +296,15 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [finished]);
 
-  function applyChanges(changes: Change[]): Promise<void> {
-    if (changes.length === 0) return Promise.resolve();
+  /** Resolves to false when the user backs out of tweaks that can go wrong. Then nothing at all is changed. */
+  async function applyChanges(changes: Change[]): Promise<boolean> {
+    if (changes.length === 0) return true;
+    const bad = tweaks.filter((t) => t.risk && changes.some((c) => c.id === t.id && ("option" in c ? c.option !== t.baseline : c.enabled)));
+    if (bad.length && !(await new Promise<boolean>((answer) => setRisky({ tweaks: bad, answer })))) return false;
     const run = queue.current.then(() => applyNow(changes));
     queue.current = run.catch(() => {});
-    return run;
+    await run;
+    return true;
   }
 
   async function applyNow(changes: Change[]) {
@@ -444,6 +450,7 @@ export default function App() {
   return (
     <div className="relative flex h-full overflow-clip bg-void" data-motion={settings.reduceMotion ? "reduced" : undefined}>
       <WindowBar />
+      <RiskDialog tweaks={risky.tweaks} onAnswer={(yes) => { setRisky({ tweaks: [] }); risky.answer?.(yes); }} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
 
       {info && (
@@ -455,7 +462,7 @@ export default function App() {
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="page min-h-full">
                 {page === "dashboard" && (
-                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onUndoGraphics={(ids) => applyChanges(ids.map((id) => ({ id, enabled: false })))} onDone={(text) => say({ kind: "ok", text })} onToggle={(id, enabled) => applyChanges([{ id, enabled }])} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
+                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onUndoGraphics={async (ids) => void (await applyChanges(ids.map((id) => ({ id, enabled: false }))))} onDone={(text) => say({ kind: "ok", text })} onToggle={async (id, enabled) => void (await applyChanges([{ id, enabled }]))} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
                 )}
                 {page === "tweaks" && <Tweaks hw={hw} onGames={() => setPage("games")} onPrograms={() => setPage("apps")} onDone={(text) => say({ kind: "ok", text })} onError={(text) => say({ kind: "error", text })} findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}

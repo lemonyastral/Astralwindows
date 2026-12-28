@@ -4,7 +4,7 @@ import type { TweakInfo } from "../lib/types";
 import Icon from "./Icon";
 
 /** Tweaks that change how the graphics driver or the screen works. */
-const GRAPHICS = ["multiplane-overlay", "fullscreen-optimizations", "windowed-games", "gpu-scheduling", "windowed-vrr", "auto-hdr", "xbox-mode", "game-graphics-card", "amd-shader-cache"];
+const GRAPHICS = ["multiplane-overlay", "fullscreen-optimizations", "windowed-games", "gpu-scheduling", "windowed-vrr", "auto-hdr", "xbox-mode", "game-graphics-card", "amd-shader-cache", "exp-nvidia-hidden", "exp-nvidia-power", "exp-amd-driver", "exp-amd-latency", "exp-graphics-boost", "exp-latency-tolerance", "exp-desktop-schedule", "exp-energy-driver"];
 const SEEN = "astral-crash-seen";
 const seen = () => {
   try {

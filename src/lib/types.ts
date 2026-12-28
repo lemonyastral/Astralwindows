@@ -17,6 +17,8 @@ export interface TweakInfo {
   gain: string | null;
   /** What it takes load off in games. */
   helps: "cpu" | "ram" | "gpu" | null;
+  /** What can go wrong. The user has to accept it before the tweak is turned on. */
+  risk: string | null;
   tags: string[];
   kind: "toggle" | "choice" | "planned";
   options: OptionInfo[];

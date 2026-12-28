@@ -235,7 +235,7 @@
   // ---------- every tweak and the console ----------
   function startLab() {
     const all = window.TWEAKS || [], on = new Set(), rows = $(".rows"), log = $(".log"), tools = $(".tools"), undo = $("[data-undo]");
-    const cats = ["Gaming", "Performance", "Privacy", "Appearance", "Network"];
+    const cats = ["Gaming", "Performance", "Privacy", "Appearance", "Network", "Experimental"];
     let cat = "Gaming", q = "";
     const line = (cls, text) => { const p = document.createElement("p"); p.className = cls; p.textContent = text; log.append(p); while (log.children.length > 300) log.firstChild.remove(); log.scrollTop = log.scrollHeight; };
     const back = (l) => l.replace(/: (.*) -> (.*)$/, (_, a, b) => `: ${b} -> ${a}`).replace(/: off$/, ": on").replace(/ off$/, " on").replace("Ultimate Performance", "your own plan again");
@@ -256,7 +256,9 @@
         b.setAttribute("aria-checked", String(on.has(t)));
         const d = document.createElement("div"), n = document.createElement("b"), s = document.createElement("small"), k = document.createElement("span");
         n.textContent = t.t; s.textContent = t.s; k.className = "sw";
-        d.append(n, s); b.append(d, k);
+        d.append(n, s);
+        if (t.r) { const r = document.createElement("small"); r.className = "risk"; r.textContent = t.r; d.append(r); }
+        b.append(d, k);
         b.addEventListener("click", () => { set(t, !on.has(t)); b.setAttribute("aria-checked", String(on.has(t))); });
         return b;
       }));

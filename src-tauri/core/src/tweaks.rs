@@ -37,6 +37,10 @@ pub const NETWORK: &str = "{network}";
 /// Stands for every graphics card in a registry key. Only for values the driver already has.
 pub const GRAPHICS: &str = "{graphics}";
 
+/// Every graphics card from one maker. For values that only that maker's driver could understand.
+pub const NVIDIA: &str = "{nvidia}";
+pub const AMD: &str = "{amd}";
+
 /// Stands for the program of every game Windows has noticed, where a value is named after a program.
 pub const GAMES: &str = "{games}";
 /// Windows' own list of games that have run on the PC.
@@ -62,9 +66,12 @@ pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegO
             out.extend(noticed_games(reg).into_iter().map(|name| RegOp { name, ..op.clone() }));
             continue;
         }
-        let (class, below, network) = match (op.key.strip_suffix(NETWORK), op.key.split_once(GRAPHICS)) {
-            (Some(class), _) => (class, "", true),
-            (_, Some((class, below))) => (class, below, false),
+        let split = |what: &str| op.key.split_once(what).map(|(a, b)| (a.to_string(), b.to_string()));
+        let (class, below, network, maker) = match (op.key.strip_suffix(NETWORK), split(GRAPHICS), split(NVIDIA), split(AMD)) {
+            (Some(class), ..) => (class.to_string(), String::new(), true, None),
+            (_, Some((c, b)), ..) => (c, b, false, None),
+            (_, _, Some((c, b)), _) => (c, b, false, Some("10de")),
+            (.., Some((c, b))) => (c, b, false, Some("1002")),
             _ => {
                 if !op.keep || !matches!(reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if v != op.value) {
                     out.push(op.clone());
@@ -77,7 +84,9 @@ pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegO
             // 4 means a real card. The others are made by Windows, VPNs and virtual machines.
             let real = card.bytes().all(|b| b.is_ascii_digit()) && (!network || matches!(reg.read(op.hive, &key, "Characteristics"), Ok(Some(RawVal::Dword(c))) if c & 4 != 0));
             let fits = !op.existing || matches!(reg.read(op.hive, &key, &op.name), Ok(Some(v)) if std::mem::discriminant(&v) == std::mem::discriminant(&op.value));
-            if real && fits {
+            // The device id says who made the card, whatever the driver calls itself.
+            let made = maker.is_none_or(|m| matches!(reg.read(op.hive, &format!("{class}{card}"), "MatchingDeviceId"), Ok(Some(RawVal::Str(id))) if id.to_lowercase().contains(&format!("ven_{m}"))));
+            if real && fits && made {
                 out.push(RegOp { key, ..op.clone() });
             }
         }
@@ -231,6 +240,24 @@ pub const HARMFUL_TARGETS: &[(&str, &str)] = &[
     ("hklm\\software\\policies\\microsoft\\windows\\windowsupdate\\au\\noautoupdate", "stops security updates"),
 ];
 
+/// Harmful settings the user may still choose, each with a warning they have to accept. Everything else above stays refused.
+/// Nothing here turns off virus protection, the firewall, updates or anti-cheat, or can stop Windows from starting.
+pub const WITH_WARNING: &[&str] = &[
+    "hklm\\system\\currentcontrolset\\control\\prioritycontrol\\win32priorityseparation",
+    "hklm\\system\\currentcontrolset\\services\\kbdclass\\parameters\\keyboarddataqueuesize",
+    "hklm\\system\\currentcontrolset\\services\\mouclass\\parameters\\mousedataqueuesize",
+    "hklm\\system\\currentcontrolset\\services\\gameinputsvc\\",
+    "hklm\\system\\currentcontrolset\\services\\trkwks\\",
+    "hklm\\system\\currentcontrolset\\services\\afd\\parameters\\",
+    "hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcp1323opts",
+    "hklm\\system\\currentcontrolset\\services\\tcpip\\parameters\\tcpmaxconnectretransmissions",
+    "hklm\\system\\currentcontrolset\\control\\session manager\\memory management\\prefetchparameters\\",
+    "hklm\\system\\currentcontrolset\\control\\waittokillservicetimeout",
+    "hkcu\\control panel\\desktop\\autoendtasks",
+    "hkcu\\control panel\\desktop\\waittokillapptimeout",
+    "tscsyncpolicy",
+];
+
 /// Command arguments that are refused for the same reason.
 pub const HARMFUL_ARGS: &[(&str, &str)] = &[
     ("useplatformclock", "a slower timer, which causes stutter"),
@@ -331,6 +358,9 @@ struct RawTweak {
     /// What it takes load off in games.
     #[serde(default)]
     helps: Option<Helps>,
+    /// What can go wrong. The user has to accept it before the tweak is turned on.
+    #[serde(default)]
+    risk: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -369,6 +399,7 @@ pub struct TweakDef {
     pub needs: Option<Needs>,
     pub gain: Option<String>,
     pub helps: Option<Helps>,
+    pub risk: Option<String>,
     pub action: Action,
 }
 
@@ -434,11 +465,19 @@ impl Catalogue {
                 errors.push(format!("{label}: unknown category \"{}\".", t.category));
             }
 
+            let warned = t.risk.as_deref().is_some_and(|r| !r.trim().is_empty());
+            if warned != (t.category == "Experimental") || (warned && (!t.advanced || t.helps.is_some() || t.gain.is_some())) {
+                errors.push(format!("{label}: a tweak in Experimental needs a \"risk\", must be advanced and may not promise more FPS. Only those tweaks have a risk."));
+            }
+
             // Every thing a tweak changes must belong to one tweak only.
             let mut own: BTreeSet<String> = BTreeSet::new();
             let mut note_op = |op: &RegOp, errors: &mut Vec<String>, own: &mut BTreeSet<String>, allow_repeat: bool| {
                 if op.key.trim().is_empty() || op.key.starts_with('\\') {
                     errors.push(format!("{label}: registry key \"{}\" is empty or starts with a backslash.", op.key));
+                }
+                if (op.key.contains(NVIDIA) || op.key.contains(AMD)) && !warned {
+                    errors.push(format!("{label}: {} is a driver value and needs a \"risk\".", op.name));
                 }
                 if op.key.contains(GRAPHICS) && !op.existing {
                     errors.push(format!("{label}: {} is for graphics cards and needs \"existing\".", op.name));
@@ -452,7 +491,7 @@ impl Catalogue {
                 }
                 // Windows' own way to choose a program's priority. Nothing touches the game itself.
                 let priority = tg.ends_with("\\perfoptions\\cpupriorityclass") || tg.ends_with("\\perfoptions\\iopriority");
-                if let Some((_, why)) = HARMFUL_TARGETS.iter().find(|(p, _)| tg.starts_with(p) && !(priority && p.ends_with("image file execution options\\"))) {
+                if let Some((_, why)) = HARMFUL_TARGETS.iter().find(|(p, _)| tg.starts_with(p) && !(priority && p.ends_with("image file execution options\\")) && !(warned && WITH_WARNING.contains(p))) {
                     errors.push(format!("{label}: {tg} is not allowed: {why}."));
                 }
                 if own.contains(&tg) {
@@ -593,7 +632,7 @@ impl Catalogue {
                     };
                     let fingerprint = t.on.iter().map(|s| format!("{} {}", s.program.to_lowercase().trim_end_matches(".exe"), s.args.join(" ").to_lowercase())).collect::<Vec<_>>().join(" && ");
                     for arg in t.on.iter().flat_map(|step| &step.args) {
-                        if let Some((_, why)) = HARMFUL_ARGS.iter().find(|(a, _)| arg.eq_ignore_ascii_case(a)) {
+                        if let Some((_, why)) = HARMFUL_ARGS.iter().find(|(a, _)| arg.eq_ignore_ascii_case(a) && !(warned && WITH_WARNING.contains(a))) {
                             errors.push(format!("{label}: \"{arg}\" is not allowed: {why}."));
                         }
                     }
@@ -625,7 +664,7 @@ impl Catalogue {
                 }
             }
 
-            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, gain: t.gain, helps: t.helps, action });
+            tweaks.push(TweakDef { id: t.id, title: t.title, sub: t.sub, category: t.category, advanced: t.advanced, requires: t.requires, note: t.note, tags: t.tags, min_build: t.min_build, max_build: t.max_build, needs: t.needs, gain: t.gain, helps: t.helps, risk: t.risk, action });
         }
 
         if errors.is_empty() {
@@ -678,6 +717,46 @@ mod tests {
         assert!(errors(&one(updates)).contains("security updates"));
         let apic = r#"{ "id": "a", "title": "A", "sub": "s", "category": "Gaming", "kind": "command", "on": [ {"program": "bcdedit", "args": ["/set", "x2apicpolicy", "enable"]} ], "off": [ {"program": "bcdedit", "args": ["/deletevalue", "x2apicpolicy"]} ], "state": { "output": { "program": "bcdedit", "contains": "x2apicpolicy" } } }"#;
         assert!(errors(&one(apic)).contains("stop the PC from starting"));
+    }
+
+    #[test]
+    fn a_warning_opens_some_doors_but_never_the_dangerous_ones() {
+        let t = |key: &str, name: &str, risk: &str| format!(r#"{{ "categories": ["Experimental"], "tweaks": [ {{ "id": "a", "title": "A", "sub": "s", {risk} "category": "Experimental", "advanced": true, "kind": "registry", "ops": [ {{ "hive": "HKLM", "key": "{key}", "name": "{name}", "value": {{ "dword": 1 }} }} ] }} ] }}"#);
+        let risk = r#""risk": "It can break.","#;
+        let afd = r"SYSTEM\\CurrentControlSet\\Services\\AFD\\Parameters";
+        assert_eq!(errors(&t(afd, "X", risk)), "");
+        assert!(errors(&t(afd, "X", "")).contains("not allowed"));
+        for (key, name) in [
+            (r"SOFTWARE\\Policies\\Microsoft\\Windows Defender\\X", "Y"),
+            (r"SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "NoAutoUpdate"),
+            (r"SYSTEM\\CurrentControlSet\\Services\\mpssvc", "Start"),
+            (r"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "DisableOverlays"),
+            (r"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "TdrLevel"),
+            (r"SYSTEM\\CurrentControlSet\\Services\\vgk", "Start"),
+        ] {
+            assert!(errors(&t(key, name, risk)).contains("not allowed"), "{name}");
+        }
+        for p in WITH_WARNING {
+            assert!(HARMFUL_TARGETS.iter().any(|(h, _)| h == p) || HARMFUL_ARGS.iter().any(|(h, _)| h == p), "{p}");
+        }
+    }
+
+    /// Hidden driver values must never land on another maker's card.
+    #[test]
+    fn driver_values_only_reach_cards_from_that_maker() {
+        use crate::testutil::*;
+        let cat = Catalogue::embedded().unwrap();
+        let ops = |id: &str| match &cat.find(id).unwrap().action { Action::Registry(o) => o.clone(), _ => unreachable!() };
+        let mut r = MemReg::default();
+        let class = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\";
+        for (n, id) in [("0000", "PCI\\VEN_1002&DEV_1638"), ("0001", "PCI\\VEN_10DE&DEV_2786"), ("0002", "ROOT\\BasicDisplay")] {
+            r.put(Hive::Hklm, &format!("{class}{n}"), "MatchingDeviceId", RawVal::Str(id.into()));
+        }
+        let keys = |id: &str| on_this_pc(&r, &ops(id)).iter().map(|o| o.key[class.len()..].split('\\').next().unwrap().to_string()).collect::<BTreeSet<_>>();
+        assert_eq!(keys("exp-nvidia-hidden"), ["0001".to_string()].into());
+        assert_eq!(keys("exp-nvidia-power"), ["0001".to_string()].into());
+        assert_eq!(keys("exp-amd-driver"), ["0000".to_string()].into());
+        assert_eq!(keys("exp-amd-latency"), ["0000".to_string()].into());
     }
 
     /// Tweaks that take a feature away or lower security must be "advanced", because "Review safe tweaks" picks every tweak that is not.

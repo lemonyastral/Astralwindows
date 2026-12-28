@@ -22,6 +22,9 @@ All tweaks live in `src-tauri/core/catalogue/tweaks.json`. The app reads this fi
 
 8. Harmful settings are refused: `HARMFUL_TARGETS` and `HARMFUL_ARGS` in `tweaks.rs` list what other tools sell as FPS tweaks but that lowers security, breaks anti-cheat or causes stutter (Defender, firewall, Secure Boot, page file, HPET and dynamic tick, Nagle, CPU security fixes and so on), each with the reason.
 
+9. Tweaks that can cause problems go in the category `Experimental` and need `"risk"`: what can go wrong, in plain words. They must be `advanced` and may not have `gain` or `helps`. The user has to accept the risk in a dialog. Only the harmful settings in `WITH_WARNING` are opened by a risk. Protection, updates, anti-cheat, `DisableOverlays`, `Tdr*` and anything that can stop Windows from starting stay refused.
+10. `{nvidia}` and `{amd}` mean every graphics card from that maker (by its PCI id), and need a `risk`.
+
 ## Safe or advanced
 "Review safe tweaks" ticks every on/off tweak that is not `advanced`. So a tweak that removes a feature, lowers security or is a matter of taste must be `advanced`.
 

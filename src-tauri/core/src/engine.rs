@@ -54,6 +54,8 @@ pub struct TweakInfo {
     /// What tests found in games.
     pub gain: Option<String>,
     pub helps: Option<crate::tweaks::Helps>,
+    /// What can go wrong, for tweaks the user has to accept first.
+    pub risk: Option<String>,
     pub tags: Vec<String>,
     /// "toggle", "choice" or "planned".
     pub kind: String,
@@ -266,6 +268,8 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         match &t.action {
             Action::Registry(ops) if ops.iter().any(|o| o.name == crate::tweaks::GAMES) && self.ops_of(t).is_empty() => Some("Windows has not noticed any game on this PC yet. Start a game once and come back.".to_string()),
             Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::GRAPHICS)) && self.ops_of(t).is_empty() => Some("No Radeon card with this setting was found.".to_string()),
+            Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::NVIDIA)) && self.ops_of(t).is_empty() => Some("No NVIDIA card was found.".to_string()),
+            Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::AMD)) && self.ops_of(t).is_empty() => Some("No Radeon card was found.".to_string()),
             Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
             Action::Registry(_) if self.ops_of(t).is_empty() => Some("The network card in this PC does not have this setting.".to_string()),
             Action::Tasks(list) => match tasks {
@@ -360,6 +364,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             note: t.note.clone(),
             gain: t.gain.clone(),
             helps: t.helps,
+            risk: t.risk.clone(),
             tags: t.tags.clone(),
             kind: "toggle".into(),
             options: Vec::new(),
@@ -623,7 +628,9 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     // ---------- repair ----------
 
     pub fn repair_scan(&self) -> Vec<crate::repair::Finding> {
-        crate::repair::scan(&self.reg)
+        // What the user chose in Astral, after a warning, is not a leftover from another tool.
+        let chosen: Vec<Saved> = self.load().map(|j| j.tweaks.into_iter().filter(|(id, _)| self.cat.find(id).is_some_and(|t| t.risk.is_some())).flat_map(|(_, s)| s).collect()).unwrap_or_default();
+        crate::repair::scan(&self.reg, &|hive, key, name| chosen.iter().any(|s| s.hive == hive && s.key.eq_ignore_ascii_case(key) && s.name.eq_ignore_ascii_case(name)))
     }
 
     /// Puts Windows' own values back. What was there is saved first, so this can be undone like everything else.
@@ -1701,9 +1708,11 @@ mod tests {
 
     #[test]
     fn game_mode_services_are_not_also_tweaks() {
-        let shipped = include_str!("../catalogue/tweaks.json").to_lowercase();
-        for s in GAME_MODE_SERVICES {
-            assert!(!shipped.contains(&format!("\"{}\"", s.to_lowercase())), "{s} is already a tweak");
+        let cat = Catalogue::embedded().unwrap();
+        for t in cat.tweaks.iter().filter(|t| t.risk.is_none()) {
+            if let Action::Service(d) = &t.action {
+                assert!(!d.iter().any(|d| GAME_MODE_SERVICES.contains(&d.name.as_str())), "{} changes a service Game Mode pauses", t.id);
+            }
         }
     }
 
