@@ -40,6 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     page.on("pageerror", (e) => errors.push(e.message));
     // The runner has no graphics card. A still background leaves the processor to the app itself.
+    await page.waitForFunction(() => window.__TAURI_INTERNALS__ && document.querySelector("nav"), undefined, { timeout: 120000, polling: 500 });
     await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ reduceMotion: true })), "astral.settings");
     await page.reload();
     await sleep(8000); // splash and first load
