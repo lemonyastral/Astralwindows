@@ -9,6 +9,14 @@ function Tell($text) {
   try { Invoke-RestMethod "$outside/log" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($line)) -TimeoutSec 20 | Out-Null } catch { Add-Content $log "  (could not report: $($_.Exception.Message))" }
 }
 function Restart-To($next) { Set-Content "$dir\step.txt" $next; Tell "restarting to step $next"; Start-Sleep 3; shutdown /r /f /t 0; Start-Sleep 120; exit }
+function Shot($name) {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+    [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$dir\shot.png")
+    Invoke-RestMethod "$outside/file/$step-$name.png" -Method Post -InFile "$dir\shot.png" -TimeoutSec 30 | Out-Null
+  } catch { Tell "no picture: $($_.Exception.Message)" }
+}
 $script:ws = $null
 function Ask($code) {
   $script:id++
@@ -27,14 +35,29 @@ function Ask($code) {
 function T($what) { Ask "window.__t.$what.then(JSON.stringify)" }
 function Start-Astral {
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-allow-origins=*'
-  $p = Start-Process "$dir\astral-windows-tool.exe" -PassThru
+  if (-not (Test-Path "$dir\app.txt")) {
+    # The same file as people download. It also fetches WebView2 when Windows lacks it.
+    $s = Start-Process "$dir\setup.exe" '/S' -PassThru -Wait
+    $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles, "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 -Filter 'astral-windows-tool.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    Tell "installed, code $($s.ExitCode): $($exe.FullName)"
+    Set-Content "$dir\app.txt" $exe.FullName
+    Get-Process astral-windows-tool -ErrorAction SilentlyContinue | Stop-Process -Force
+  }
+  $p = Start-Process (Get-Content "$dir\app.txt") -PassThru
   $url = $null
-  for ($i = 0; $i -lt 120 -and -not $url; $i++) {
+  for ($i = 0; $i -lt 60 -and -not $url; $i++) {
     Start-Sleep 2
     if ($p.HasExited) { Tell "ERROR Astral closed by itself, code $($p.ExitCode)"; return $false }
-    try { $url = (Invoke-RestMethod http://127.0.0.1:9222/json -TimeoutSec 5 | Where-Object type -eq 'page')[0].webSocketDebuggerUrl } catch {}
+    try { $url = @((Invoke-WebRequest http://127.0.0.1:9222/json -UseBasicParsing -TimeoutSec 5).Content | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.type -eq 'page' })[0].webSocketDebuggerUrl } catch { $why = $_.Exception.Message }
   }
-  if (-not $url) { Tell 'ERROR no window from Astral'; return $false }
+  Shot 'start'
+  if (-not $url) {
+    Tell "ERROR no window from Astral: $why"
+    Tell "programs: $((Get-CimInstance Win32_Process | Where-Object Name -match 'astral|webview2|smartscreen|consent' | ForEach-Object { "$($_.Name) $($_.CommandLine)" }) -join ' || ')"
+    Tell "windows: $((Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.Name): $($_.MainWindowTitle)" }) -join ' | ')"
+    Tell "errors: $((Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { $_.Message -replace '\s+', ' ' }) -join ' | ')"
+    return $false
+  }
   $script:ws = [Net.WebSockets.ClientWebSocket]::new()
   $script:ws.Options.KeepAliveInterval = [TimeSpan]::FromSeconds(20)
   $script:ws.ConnectAsync($url, [Threading.CancellationToken]::None).Wait()
@@ -63,12 +86,13 @@ try {
   Start-Sleep 25
   Tell 'started'
   Look
-  if (-not (Start-Astral)) { if ($step -lt 6) { Restart-To ($step + 1) } else { Tell 'DONE'; exit } }
+  if (-not (Start-Astral)) { bcdedit /deletevalue '{current}' safeboot | Out-Null; Tell 'DONE'; exit }
   switch ($step) {
     0 {
       T 'state()' | Set-Content "$dir\before.json"
       Tell "pages: $(T 'pages()')"
       Tell "all on: $(T 'allOn(false)')"
+      Shot 'all-on'
       Restart-To 1
     }
     1 {
@@ -88,6 +112,7 @@ try {
       Restart-To 3
     }
     3 {
+      Shot 'safe-mode'
       bcdedit /deletevalue '{current}' safeboot | Out-Null
       Tell "in safe mode: $(T 'changedBack()')"
       Tell "undo all in safe mode: $(T 'undo()')"

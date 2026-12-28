@@ -1,8 +1,12 @@
 """Takes the reports from the virtual PC. Ends with 0 when it is done and nothing went wrong."""
-import http.server, sys, threading, time
+import http.server, os, sys, threading, time
+os.makedirs("pictures", exist_ok=True)
 errors, last, done = [], [time.time()], threading.Event()
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
+        if self.path.startswith("/file/"):
+            open("pictures/" + os.path.basename(self.path), "wb").write(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200); self.end_headers(); return
         text = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8", "replace")
         print(time.strftime("%H:%M:%S"), text, flush=True)
         last[0] = time.time()

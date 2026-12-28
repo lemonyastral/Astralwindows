@@ -138,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -156,22 +156,16 @@ jobs:
           mkdir -p pc oem
           cp .github/restart/{install.bat,step.ps1,run.js} oem/
           sed -i 's/$/\r/' oem/install.bat
-          cp "$(find app -name astral-windows-tool.exe | head -1)" oem/
+          cp "$(find app -name '*etup*.exe' | head -1)" oem/setup.exe
           docker run -d --name pc -e VERSION=11e -e RAM_SIZE=9G -e CPU_CORES=4 -e DISK_SIZE=50G -p 8006:8006 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -v "$PWD/pc:/storage" -v "$PWD/oem:/oem" docker.io/dockurr/windows:6.06
           (docker logs -f pc 2>&1 | grep -v '%' | sed 's/^/   pc: /' &)
-          python3 .github/restart/listen.py 55
-      - name: What the screen shows
-        if: failure()
+          python3 .github/restart/listen.py 25
+      - name: Publish the pictures
+        if: always()
         run: |
-          docker logs --tail 30 pc; df -h /
-          docker exec pc bash -c 'printf "screendump /storage/screen.ppm\ninfo status\n" | timeout 5 nc -N localhost 7100; ls -la /storage | head' || true
-          sudo apt-get install -y -q imagemagick >/dev/null && sudo convert pc/screen.ppm -resize 1280x screen.png || true
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: restart-screen
-          path: screen.png
-          if-no-files-found: ignore
+          cd pictures && git init -q -b ci-restart && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures from the virtual PC"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-restart
 
   game-models:
     name: Game models
