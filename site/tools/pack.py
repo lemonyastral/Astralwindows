@@ -14,6 +14,8 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     for p in sorted(site.rglob("*")):
         r = p.relative_to(site).as_posix()
         if p.is_file() and not r.startswith(("tools/", ".")) and r not in ("build.py", "index.html") and p.suffix != ".md": z.write(p, r)
-    z.writestr("index.html", page)
-    z.writestr(exe, data)
+    for name, content in (("index.html", page), (exe, data)):
+        info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+        info.external_attr, info.compress_type = 0o644 << 16, zipfile.ZIP_DEFLATED
+        z.writestr(info, content)
 print("Astral", version, "in", sys.argv[1])
