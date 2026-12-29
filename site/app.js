@@ -300,7 +300,8 @@
         return;
       }
       const version = rel.tag_name.replace(/^v/, ""), mb = (file.size / 1048576).toLocaleString(lang === "sv" ? "sv-SE" : "en-GB", { maximumFractionDigits: 1 });
-      $$("[data-get]").forEach((a) => (a.href = file.browser_download_url));
+      // The site can carry the program itself (tools/pack.py). GitHub takes over as soon as there is a newer one.
+      if (document.documentElement.dataset.own !== version) $$("[data-get]").forEach((a) => { a.href = file.browser_download_url; a.removeAttribute("download"); });
       $("[data-meta]").textContent = `Version ${version} · ${mb} MB · Windows 11`;
       const rows = [["Version", `${version} beta`], [L("Släppt", "Released"), day(rel.published_at)], [L("Storlek", "Size"), `${mb} MB`]];
       if ((file.digest || "").startsWith("sha256:")) rows.push(["SHA-256", file.digest.slice(7)]);
