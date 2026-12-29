@@ -224,16 +224,21 @@ export const api = {
     if (inTauri) return call("hardware_info");
     // ?checks shows what Home says on a PC with these problems.
     if (new URLSearchParams(location.search).has("checks"))
-      return { cpu: { name: "AMD Ryzen 9 7950X3D 16-Core Processor", cores: 16, threads: 32, max_mhz: 4200 }, ram: { kind: "DDR5", speed_mts: 4800, rated_mts: 6000, modules: 2 }, gpus: ["NVIDIA GeForce RTX 4070"], memory_integrity: true, two_die_x3d: true, slow_windows: true, small_bar: "NVIDIA GeForce RTX 4070" };
-    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, rated_mts: 3600, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"], memory_integrity: true, two_die_x3d: false, slow_windows: false, small_bar: null };
+      return { cpu: { name: "AMD Ryzen 9 7950X3D 16-Core Processor", cores: 16, threads: 32, max_mhz: 4200 }, ram: { kind: "DDR5", speed_mts: 4800, rated_mts: 6000, rated_cl: 30, modules: 2 }, gpus: ["NVIDIA GeForce RTX 4070"], memory_integrity: true, two_die_x3d: true, slow_windows: true, small_bar: "NVIDIA GeForce RTX 4070" };
+    return { cpu: { name: "AMD Ryzen 7 5800X 8-Core Processor", cores: 8, threads: 16, max_mhz: 3801 }, ram: { kind: "DDR4", speed_mts: 3600, rated_mts: 3600, rated_cl: 16, modules: 2 }, gpus: ["NVIDIA GeForce RTX 3070"], memory_integrity: true, two_die_x3d: false, slow_windows: false, small_bar: null };
   },
   async liveHardware(): Promise<LiveHardware> {
     if (inTauri) return call("live_hardware");
     demoTick++;
+    // ?nosensors shows a PC without a program that shares temperatures.
+    const bare = new URLSearchParams(location.search).has("nosensors");
     const w = (base: number, amp: number) => base + Math.sin(demoTick / 3) * amp + Math.random() * amp * 0.4;
     return {
       cpu_mhz: Math.round(w(4200, 250)),
-      cpu_temp_c: Math.round(w(56, 4) * 10) / 10,
+      cpu_temp_c: bare ? null : Math.round(w(56, 4) * 10) / 10,
+      ram_temp_c: bare ? null : Math.round(w(42, 1)),
+      ram_timings: bare ? null : "16-19-19-39",
+      source: bare ? null : "HWiNFO",
       gpus: [{ name: "NVIDIA GeForce RTX 3070", temp_c: Math.round(w(61, 3)), usage_pct: Math.round(w(34, 12)), core_mhz: Math.round(w(1905, 60)), mem_mhz: 7001, vram_used_mb: 2310, vram_total_mb: 8192 }],
     };
   },

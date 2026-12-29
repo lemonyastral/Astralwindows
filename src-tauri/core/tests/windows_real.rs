@@ -337,6 +337,43 @@ fn sensors_report_what_this_machine_has_without_crashing() {
     assert!(info.cpu.threads > 0);
     println!("cpu temp: {:?}", sensors::read_cpu_temp(&WinShell));
     println!("gpus: {:?}", sensors::read_gpus(&WinShell));
+    for _ in 0..3 {
+        let started = std::time::Instant::now();
+        let (mhz, gpus) = sensors::read_live(&WinShell);
+        println!("live: {mhz:?} MHz, {gpus:?}, {} ms", started.elapsed().as_millis());
+        assert!(gpus.iter().all(|g| g.usage_pct.is_none_or(|u| (0.0..=100.0).contains(&u))));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+    }
+    println!("shared: {:?}", sensors::read_shared());
+}
+
+/// Shares numbers the way MSI Afterburner does, and reads them back through Windows.
+#[test]
+fn readings_shared_by_another_program_are_found() {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Memory::{CreateFileMappingW, MapViewOfFile, UnmapViewOfFile, FILE_MAP_ALL_ACCESS, PAGE_READWRITE};
+    let mut b = b"MHAM".to_vec();
+    for v in [0x20000u32, 32, 1, 1324, 0, 0, 0] {
+        b.extend(v.to_le_bytes());
+    }
+    let mut e = b"CPU temperature".to_vec();
+    e.resize(1300, 0);
+    e.extend(57.0f32.to_le_bytes());
+    e.resize(1324, 0);
+    b.extend(e);
+    assert_eq!(sensors::read_shared(), sensors::Shared::default());
+    let name: Vec<u16> = "MAHMSharedMemory\0".encode_utf16().collect();
+    // SAFETY: the view is as big as the data, and is closed after the reading.
+    unsafe {
+        let h = CreateFileMappingW(INVALID_HANDLE_VALUE, std::ptr::null(), PAGE_READWRITE, 0, b.len() as u32, name.as_ptr());
+        let view = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, b.len());
+        std::ptr::copy_nonoverlapping(b.as_ptr(), view.Value as *mut u8, b.len());
+        let got = sensors::read_shared();
+        UnmapViewOfFile(view);
+        CloseHandle(h);
+        assert_eq!((got.cpu_temp_c, got.source.as_deref()), (Some(57.0), Some("MSI Afterburner")));
+    }
+    assert_eq!(sensors::read_shared(), sensors::Shared::default(), "gone when the program closes");
 }
 
 // ---------- scheduled tasks and services, on tasks and services we create ourselves ----------

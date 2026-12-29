@@ -37,6 +37,8 @@ pub mod update;
 pub mod winget;
 
 #[cfg(windows)]
+pub mod live;
+#[cfg(windows)]
 pub mod native;
 #[cfg(windows)]
 pub mod real;

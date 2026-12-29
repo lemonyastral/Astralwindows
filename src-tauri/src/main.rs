@@ -288,6 +288,10 @@ async fn system_stats(state: State<'_, AppState>) -> Result<Stats, String> {
 struct LiveHardware {
     cpu_mhz: Option<u32>,
     cpu_temp_c: Option<f32>,
+    ram_temp_c: Option<f32>,
+    ram_timings: Option<String>,
+    /// The program that shares what Windows does not know.
+    source: Option<String>,
     gpus: Vec<GpuReading>,
 }
 
@@ -300,7 +304,7 @@ async fn hardware_info() -> Result<Option<HardwareInfo>, String> {
 /// Temperatures, GPU load and clock speeds. Anything Windows cannot tell us is left empty, never guessed.
 #[tauri::command]
 async fn live_hardware(state: State<'_, AppState>) -> Result<LiveHardware, String> {
-    let cpu_mhz = {
+    let base_mhz = {
         let mut sys = state.sys.lock().map_err(busy)?;
         sys.refresh_cpu_specifics(CpuRefreshKind::nothing().with_frequency());
         let n = sys.cpus().len() as u64;
@@ -309,9 +313,11 @@ async fn live_hardware(state: State<'_, AppState>) -> Result<LiveHardware, Strin
     // After three misses in a row, look again only every twelfth call.
     let misses = state.cpu_temp_misses.load(Ordering::Relaxed);
     let try_temp = misses < 3 || misses % 12 == 0;
-    let (temp, gpus) = tauri::async_runtime::spawn_blocking(move || {
+    let (shared, temp, (mhz, gpus)) = tauri::async_runtime::spawn_blocking(move || {
         let sh = new_sh();
-        (if try_temp { sensors::read_cpu_temp(&sh) } else { None }, sensors::read_gpus(&sh))
+        let shared = sensors::read_shared();
+        let temp = shared.cpu_temp_c.or_else(|| if try_temp { sensors::read_cpu_temp(&sh) } else { None });
+        (shared, temp, sensors::read_live(&sh))
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -320,7 +326,7 @@ async fn live_hardware(state: State<'_, AppState>) -> Result<LiveHardware, Strin
     } else {
         state.cpu_temp_misses.fetch_add(1, Ordering::Relaxed);
     }
-    Ok(LiveHardware { cpu_mhz, cpu_temp_c: temp, gpus })
+    Ok(LiveHardware { cpu_mhz: mhz.or(base_mhz), cpu_temp_c: temp, ram_temp_c: shared.ram_temp_c, ram_timings: shared.ram_timings, source: shared.source, gpus })
 }
 
 #[tauri::command]

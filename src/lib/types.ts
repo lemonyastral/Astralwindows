@@ -118,12 +118,17 @@ export interface GpuReading {
 export interface LiveHardware {
   cpu_mhz: number | null;
   cpu_temp_c: number | null;
+  ram_temp_c: number | null;
+  /** For example "30-38-38-96". */
+  ram_timings: string | null;
+  /** The program that shares what Windows does not know, such as HWiNFO. */
+  source: string | null;
   gpus: GpuReading[];
 }
 
 export interface HardwareInfo {
   cpu: { name: string; cores: number; threads: number; max_mhz: number };
-  ram: { kind: string; speed_mts: number | null; rated_mts: number | null; modules: number };
+  ram: { kind: string; speed_mts: number | null; rated_mts: number | null; rated_cl: number | null; modules: number };
   gpus: string[];
   /** Whether Memory Integrity runs right now. */
   memory_integrity: boolean | null;

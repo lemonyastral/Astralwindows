@@ -34,6 +34,8 @@ pub struct RamStatic {
     pub speed_mts: Option<u32>,
     /// Speed the sticks are sold as, read from their part numbers. `None` when any stick does not tell.
     pub rated_mts: Option<u32>,
+    /// First timing the sticks are sold with, such as 30 for CL30. `None` when they differ or do not tell.
+    pub rated_cl: Option<u32>,
     pub modules: u32,
 }
 
@@ -88,6 +90,18 @@ pub fn rated_memory_speed(part: &str) -> Option<u32> {
         return (0..p.len()).find_map(|i| p.get(i..).and_then(|r| digits(r, 4).filter(|_| r.get(4..).is_some_and(then_latency)))).and_then(real);
     }
     None
+}
+
+/// The CL that follows the speed in the same part numbers: `6000J3038` and `6000C30` are CL30.
+pub fn rated_latency(part: &str) -> Option<u32> {
+    let p = part.trim().to_ascii_uppercase();
+    let speed = rated_memory_speed(&p)?;
+    [speed.to_string(), (speed / 100).to_string()].iter().find_map(|s| {
+        p.match_indices(s.as_str()).find_map(|(i, _)| {
+            let r = p.get(i + s.len()..)?.strip_prefix(['C', 'J'])?;
+            r.get(..2)?.parse::<u32>().ok().filter(|c| (10..=60).contains(c))
+        })
+    })
 }
 
 /// Total size in MiB of the window the processor sees into each card's memory, from `nvidia-smi -q -d MEMORY`.
@@ -204,7 +218,179 @@ Get-CimInstance Win32_VideoController | ForEach-Object { 'GPUNAME:' + $_.Name };
 $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | Measure-Object CookedValue -Sum; \
 if ($s.Count -gt 0) { 'GPUUSE:' + [math]::Round($s.Sum,1) }; exit 0";
 
-/// All graphics cards: full readings for NVIDIA, name and load for the rest.
+/// `luid_0x00000000_0x0000D1B6` in a counter's name: Windows' number for the graphics card.
+pub fn luid_of(name: &str) -> Option<(u32, u32)> {
+    let name = name.to_ascii_lowercase();
+    let mut it = name.split_once("luid_")?.1.split('_').map(|p| u32::from_str_radix(p.strip_prefix("0x")?, 16).ok());
+    Some((it.next()??, it.next()??))
+}
+
+/// Load per card as Task Manager shows it: the busiest engine, where an engine is the sum over all programs.
+pub fn engine_load(counters: &[(String, f64)]) -> std::collections::HashMap<(u32, u32), f32> {
+    let mut engines: std::collections::HashMap<((u32, u32), String), f64> = Default::default();
+    for (name, v) in counters {
+        if let (Some(id), Some((_, engine))) = (luid_of(name), name.split_once("_phys_")) {
+            *engines.entry((id, engine.to_string())).or_default() += v;
+        }
+    }
+    let mut cards = std::collections::HashMap::new();
+    for ((id, _), v) in engines {
+        let best = cards.entry(id).or_insert(0.0f32);
+        *best = best.max(v.clamp(0.0, 100.0) as f32);
+    }
+    cards
+}
+
+/// What NVIDIA's own tool says, filled in with what Windows says, and then the cards only Windows knows.
+pub fn merge_gpus(mut nvidia: Vec<GpuReading>, windows: Vec<GpuReading>) -> Vec<GpuReading> {
+    let mut used = vec![false; nvidia.len()];
+    for w in windows {
+        match (0..used.len()).find(|&i| !used[i] && nvidia[i].name.eq_ignore_ascii_case(&w.name)) {
+            Some(i) => {
+                used[i] = true;
+                let n = &mut nvidia[i];
+                n.temp_c = n.temp_c.or(w.temp_c);
+                n.usage_pct = n.usage_pct.or(w.usage_pct);
+                n.core_mhz = n.core_mhz.or(w.core_mhz);
+                n.mem_mhz = n.mem_mhz.or(w.mem_mhz);
+                n.vram_used_mb = n.vram_used_mb.or(w.vram_used_mb);
+                n.vram_total_mb = n.vram_total_mb.or(w.vram_total_mb);
+            }
+            None => nvidia.push(w),
+        }
+    }
+    nvidia
+}
+
+/// Readings that need a driver of their own, taken from a program the user already has open.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Shared {
+    /// The program they come from.
+    pub source: Option<String>,
+    pub cpu_temp_c: Option<f32>,
+    pub ram_temp_c: Option<f32>,
+    /// For example "30-38-38-96", as the memory runs now.
+    pub ram_timings: Option<String>,
+}
+
+fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(at..at.checked_add(4)?)?.try_into().ok()?))
+}
+
+fn text_at(b: &[u8], at: usize, len: usize) -> Option<String> {
+    let t = b.get(at..at.checked_add(len)?)?;
+    Some(t.iter().take_while(|c| **c != 0).map(|c| *c as char).collect::<String>().trim().to_string())
+}
+
+fn warm(c: f32) -> bool {
+    (1.0..=125.0).contains(&c)
+}
+
+/// HWiNFO's "Shared Memory Support". `now` is in seconds since 1970: old numbers are not shown as live ones.
+pub fn parse_hwinfo(b: &[u8], now: i64) -> Option<Shared> {
+    if !matches!(b.get(..4)?, b"HWiS" | b"SiWH") {
+        return None;
+    }
+    let polled = i64::from_le_bytes(b.get(12..20)?.try_into().ok()?);
+    if (now - polled).abs() > 120 {
+        return None;
+    }
+    let at = |i: usize| u32_at(b, i).map(|v| v as usize);
+    let (sensors, sensor_size, sensor_count) = (at(20)?, at(24)?, at(28)?);
+    let (start, size, count) = (at(32)?, at(36)?, at(40)?);
+    if size < 292 || count > 20_000 {
+        return None;
+    }
+    let (mut cpu, mut hub, mut dimm): (Option<(usize, f32)>, Option<f32>, Option<f32>) = (None, None, None);
+    let mut timing: [Option<u32>; 4] = [None; 4];
+    // The best one first. Every one of them is a sensor inside the processor.
+    const CPU: &[&str] = &["CPU (Tctl/Tdie)", "CPU (Tctl)", "CPU (Tdie)", "CPU Package", "CPU Die (average)", "Core Max"];
+    for i in 0..count {
+        let r = start.checked_add(i.checked_mul(size)?)?;
+        let (Some(kind), Some(owner), Some(label), Some(raw)) = (u32_at(b, r), at(r + 4), text_at(b, r + 12, 128), b.get(r + 284..r + 292)) else { break };
+        let value = f64::from_le_bytes(raw.try_into().ok()?) as f32;
+        if kind == 1 && warm(value) {
+            if let Some(rank) = CPU.iter().position(|n| label.eq_ignore_ascii_case(n)) {
+                if cpu.is_none_or(|(best, _)| rank < best) {
+                    cpu = Some((rank, value));
+                }
+            }
+            let from = if owner < sensor_count { sensors.checked_add(owner.checked_mul(sensor_size)?).and_then(|s| text_at(b, s.checked_add(8)?, 128)).unwrap_or_default() } else { String::new() };
+            if label.contains("SPD Hub") {
+                hub = Some(hub.map_or(value, |v: f32| v.max(value)));
+            } else if label.contains("DIMM") || from.contains("DIMM") {
+                dimm = Some(dimm.map_or(value, |v: f32| v.max(value)));
+            }
+        }
+        let l = label.to_ascii_lowercase();
+        if let Some(n) = ["tcas", "trcd", "trp", "tras"].iter().position(|t| l == *t || (*t == "trcd" && l == "trcdrd")) {
+            if (1.0..=300.0).contains(&value) {
+                timing[n].get_or_insert(value.round() as u32);
+            }
+        }
+    }
+    let ram_timings = timing.iter().map(|t| t.map(|v| v.to_string())).collect::<Option<Vec<_>>>().map(|t| t.join("-"));
+    Some(Shared { source: Some("HWiNFO".into()), cpu_temp_c: cpu.map(|c| c.1), ram_temp_c: hub.or(dimm), ram_timings })
+}
+
+/// MSI Afterburner shares its readings whenever it is open.
+pub fn parse_afterburner(b: &[u8]) -> Option<Shared> {
+    if !matches!(b.get(..4)?, b"MAHM" | b"MHAM") {
+        return None;
+    }
+    let at = |i: usize| u32_at(b, i).map(|v| v as usize);
+    let (head, count, size) = (at(8)?, at(12)?, at(16)?);
+    if size < 1304 || count > 5_000 {
+        return None;
+    }
+    let (mut whole, mut core): (Option<f32>, Option<f32>) = (None, None);
+    for i in 0..count {
+        let e = head.checked_add(i.checked_mul(size)?)?;
+        let (Some(name), Some(raw)) = (text_at(b, e, 260), u32_at(b, e + 1300)) else { break };
+        let value = f32::from_bits(raw);
+        if !warm(value) {
+            continue;
+        }
+        if name == "CPU temperature" {
+            whole = Some(value);
+        } else if name.strip_prefix("CPU").and_then(|n| n.strip_suffix(" temperature")).is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
+            core = Some(core.map_or(value, |v: f32| v.max(value)));
+        }
+    }
+    Some(Shared { source: Some("MSI Afterburner".into()), cpu_temp_c: whole.or(core), ..Default::default() })
+}
+
+/// HWiNFO tells the most. Afterburner fills in the processor when HWiNFO does not.
+pub fn read_shared() -> Shared {
+    #[cfg(windows)]
+    {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let first = crate::live::shared_memory("Global\\HWiNFO_SENS_SM2").and_then(|b| parse_hwinfo(&b, now)).unwrap_or_default();
+        if first.cpu_temp_c.is_some() {
+            return first;
+        }
+        if let Some(second) = crate::live::shared_memory("MAHMSharedMemory").and_then(|b| parse_afterburner(&b)).filter(|s| s.cpu_temp_c.is_some()) {
+            return Shared { cpu_temp_c: second.cpu_temp_c, source: first.source.clone().or(second.source), ..first };
+        }
+        first
+    }
+    #[cfg(not(windows))]
+    Shared::default()
+}
+
+/// The processor's speed right now, and all graphics cards of every make.
+pub fn read_live(sh: &dyn Shell) -> (Option<u32>, Vec<GpuReading>) {
+    #[cfg(windows)]
+    {
+        let (mhz, cards) = crate::live::read();
+        let gpus = merge_gpus(read_nvidia(sh), cards);
+        (mhz, if gpus.is_empty() { read_gpus(sh) } else { gpus })
+    }
+    #[cfg(not(windows))]
+    (None, read_gpus(sh))
+}
+
+/// The old way, for a PC where Windows' graphics part does not answer: name and load only, except for NVIDIA.
 pub fn read_gpus(sh: &dyn Shell) -> Vec<GpuReading> {
     let nv = read_nvidia(sh);
     if !nv.is_empty() {
@@ -228,8 +414,8 @@ pub fn parse_cpu_temp(text: &str) -> Option<f32> {
         } else {
             None
         };
-        // Zones reporting 0 K or silly values are broken sensors, not a cold or burning CPU.
-        if let Some(c) = celsius.filter(|c| (1.0..=125.0).contains(c)) {
+        // Many boards have a zone that always says 16.8 or 27.8. A processor that runs Windows is warmer than that.
+        if let Some(c) = celsius.filter(|c| (30.0..=125.0).contains(c)) {
             best = Some(best.map_or(c, |b: f32| b.max(c)));
         }
     }
@@ -289,6 +475,7 @@ pub fn parse_hardware_info(text: &str) -> Option<HardwareInfo> {
         speed_mts: mods.iter().filter_map(|m| num(&m["ConfiguredClockSpeed"]).filter(|s| *s > 0).or_else(|| num(&m["Speed"]).filter(|s| *s > 0))).max().map(|s| s as u32),
         // Sticks of different kinds run at the slowest one's speed.
         rated_mts: mods.iter().map(|m| rated_memory_speed(m["PartNumber"].as_str().unwrap_or(""))).collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().min()),
+        rated_cl: mods.iter().map(|m| rated_latency(m["PartNumber"].as_str().unwrap_or(""))).collect::<Option<Vec<_>>>().filter(|v| v.windows(2).all(|w| w[0] == w[1])).and_then(|v| v.first().copied()),
         modules: mods.len() as u32,
     };
     let gpus = items(&v["gpu"]).iter().filter_map(|g| g["Name"].as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect();
@@ -367,6 +554,84 @@ mod tests {
     fn cpu_temp_ignores_broken_sensors() {
         assert_eq!(parse_cpu_temp("ACPI:0\nACPI:99999\nPERF:abc\n"), None);
         assert_eq!(parse_cpu_temp(""), None);
+    }
+
+    #[test]
+    fn a_board_that_always_says_the_same_is_not_a_processor() {
+        assert_eq!(parse_cpu_temp("ACPI:3010\nPERF:290\n"), None);
+    }
+
+    #[test]
+    fn load_is_the_busiest_engine_of_the_right_card() {
+        let c = |pid: u32, luid: &str, eng: &str, v: f64| (format!("pid_{pid}_luid_0x00000000_{luid}_phys_0_eng_{eng}"), v);
+        let l = engine_load(&[c(1, "0x0000D1B6", "0_engtype_3D", 40.0), c(2, "0x0000D1B6", "0_engtype_3D", 25.0), c(2, "0x0000D1B6", "5_engtype_Copy", 50.0), c(1, "0x0000AAAA", "0_engtype_3D", 130.0), ("junk".into(), 9.0)]);
+        assert_eq!((l[&(0, 0xd1b6)], l[&(0, 0xaaaa)], l.len()), (65.0, 100.0, 2));
+        assert_eq!(luid_of("luid_0x00000001_0x0000d1b6_phys_0"), Some((1, 0xd1b6)));
+        assert!(luid_of("luid_x").is_none() && luid_of("").is_none());
+    }
+
+    #[test]
+    fn windows_fills_in_what_nvidia_does_not_say() {
+        let g = |name: &str, t: Option<f32>, m: Option<u32>| GpuReading { name: name.into(), temp_c: t, core_mhz: m, ..Default::default() };
+        let got = merge_gpus(vec![g("NVIDIA A", None, Some(2500))], vec![g("AMD Radeon(TM) Graphics", Some(44.0), Some(400)), g("nvidia a", Some(61.0), Some(1))]);
+        assert_eq!(got, vec![g("NVIDIA A", Some(61.0), Some(2500)), g("AMD Radeon(TM) Graphics", Some(44.0), Some(400))]);
+        assert_eq!(merge_gpus(vec![], vec![g("AMD Radeon RX 7800 XT", Some(55.0), None)]).len(), 1);
+    }
+
+    /// As HWiNFO lays it out: a head, a list of sensors, and a list of readings.
+    pub(crate) fn hwinfo(now: i64, readings: &[(u32, u32, &str, f64)]) -> Vec<u8> {
+        let sensors = ["CPU [#0]: AMD Ryzen", "DDR5 DIMM [#1]"];
+        let mut b = b"HWiS".to_vec();
+        for v in [2u32, 1] { b.extend(v.to_le_bytes()); }
+        b.extend(now.to_le_bytes());
+        for v in [44u32, 264, 2, 44 + 2 * 264, 316, readings.len() as u32] { b.extend(v.to_le_bytes()); }
+        let pad = |t: &str, n: usize| { let mut v = t.as_bytes().to_vec(); v.resize(n, 0); v };
+        for s in sensors { b.extend([0u8; 8]); b.extend(pad(s, 128)); b.extend(pad(s, 128)); }
+        for (kind, owner, label, v) in readings {
+            for n in [*kind, *owner, 0] { b.extend(n.to_le_bytes()); }
+            b.extend(pad(label, 128)); b.extend(pad("mine", 128)); b.extend(pad("", 16));
+            for _ in 0..4 { b.extend(v.to_le_bytes()); }
+        }
+        b
+    }
+
+    #[test]
+    fn hwinfo_gives_the_processor_the_memory_and_its_timings() {
+        let all = [(1, 0, "Core Max", 70.0), (1, 0, "CPU (Tctl/Tdie)", 66.5), (1, 1, "SPD Hub Temperature", 41.0), (1, 1, "SPD Hub Temperature", 43.5), (1, 1, "PMIC", 60.0), (8, 0, "Tcas", 30.0), (8, 0, "Trcd", 38.0), (8, 0, "Trp", 38.0), (8, 0, "Tras", 96.0)];
+        let b = hwinfo(1000, &all);
+        assert_eq!(parse_hwinfo(&b, 1002), Some(Shared { source: Some("HWiNFO".into()), cpu_temp_c: Some(66.5), ram_temp_c: Some(43.5), ram_timings: Some("30-38-38-96".into()) }));
+        assert_eq!(parse_hwinfo(&b, 5000), None, "old numbers are not live");
+        assert_eq!(parse_hwinfo(&hwinfo(1, &all[5..8]), 1).unwrap().ram_timings, None, "never half a line");
+        // Cut anywhere, or full of nonsense: no crash.
+        for n in 0..b.len() { let _ = parse_hwinfo(&b[..n], 1000); }
+        for at in (20..44).step_by(4) { let mut c = b.clone(); c[at..at + 4].fill(0xff); let _ = parse_hwinfo(&c, 1000); }
+    }
+
+    #[test]
+    fn afterburner_gives_the_processor() {
+        let make = |list: &[(&str, f32)]| {
+            let mut b = b"MHAM".to_vec();
+            for v in [0x20000u32, 32, list.len() as u32, 1324, 0, 0, 0] { b.extend(v.to_le_bytes()); }
+            for (name, v) in list { let mut e = name.as_bytes().to_vec(); e.resize(1300, 0); e.extend(v.to_le_bytes()); e.resize(1324, 0); b.extend(e); }
+            b
+        };
+        let t = |l: &[(&str, f32)]| parse_afterburner(&make(l)).unwrap().cpu_temp_c;
+        assert_eq!(t(&[("GPU temperature", 80.0), ("CPU1 temperature", 50.0), ("CPU2 temperature", 55.0)]), Some(55.0));
+        assert_eq!(t(&[("CPU2 temperature", 55.0), ("CPU temperature", 52.0)]), Some(52.0));
+        assert_eq!(t(&[("CPU temperature", f32::MAX)]), None);
+        let b = make(&[("CPU temperature", 52.0)]);
+        for n in 0..b.len() { let _ = parse_afterburner(&b[..n]); }
+        for at in (8..20).step_by(4) { let mut c = b.clone(); c[at..at + 4].fill(0xff); let _ = parse_afterburner(&c); }
+    }
+
+    #[test]
+    fn the_first_timing_is_read_from_the_part_number() {
+        for (part, cl) in [("F5-6000J3038F16G", 30), ("F4-3600C16-8GTZNC", 16), ("CMK32GX5M2B6000C30", 30), ("KF560C36BBE-16", 36), ("KHX3200C16D4/8GX", 16), ("CP16G60C36U5B.M8B1", 36)] {
+            assert_eq!(rated_latency(part), Some(cl), "{part}");
+        }
+        for part in ["", "HMCG78AEBSA095N", "F5-6000", "F5-6000X3038"] {
+            assert_eq!(rated_latency(part), None, "{part}");
+        }
     }
 
     #[test]

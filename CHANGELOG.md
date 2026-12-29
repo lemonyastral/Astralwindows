@@ -2,6 +2,13 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.2.3
+
+- Temperature, speed and load for graphics cards of every make. Before, only NVIDIA cards showed temperature and speed.
+- The processor's real speed right now. Before, many PCs only showed the base speed.
+- Speed, timings and temperature are always visible on Home, without opening the details.
+- Astral shows the processor's temperature, and the memory's temperature and timings, from HWiNFO while it is open. MSI Afterburner works for the processor. Home explains how. Astral has no driver of its own for this, because anti-cheat can block such drivers.
+
 ## 0.2.2
 
 - New category, **Experimental**: 45 tweaks that can cause problems. Each one says in plain words what can go wrong, and Astral asks once more before it turns them on. Undo puts everything back, as always.

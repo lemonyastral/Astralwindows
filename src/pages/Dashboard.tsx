@@ -76,7 +76,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
 
       <CrashCard tweaks={tweaks} onUndo={onUndoGraphics} onDone={onDone} onError={onError} />
 
-      <HardwareCards latency={stats?.latency_ms ?? null} stats={stats} live={live} hw={hw} history={history} />
+      <HardwareCards latency={stats?.latency_ms ?? null} stats={stats} live={live} hw={hw} history={history} onPrograms={() => onNavigate("apps")} />
 
       <FpsChecks hw={hw} tweaks={tweaks} onShow={onShowTweak} onError={onError} />
 
