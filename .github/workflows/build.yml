@@ -167,6 +167,29 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures from the virtual PC"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-restart
 
+  update-public:
+    name: Update a public Astral
+    # After a release: does the button work for people who have an older one?
+    if: contains(github.event.head_commit.message, '[update]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ["0.2.0", "0.2.1"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install it and press the button
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright-core@1
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/update-public.cjs ${{ matrix.from }}
+
   game-models:
     name: Game models
     runs-on: ubuntu-latest
