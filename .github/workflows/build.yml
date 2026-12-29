@@ -20,6 +20,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Your files in regfiler
+        shell: bash
+        run: |
+          code=0
+          cargo run -q --manifest-path src-tauri/Cargo.toml -p astral-core --example regfiler > /tmp/regfiler.md || code=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < /tmp/regfiler.md
+          exit $code
       - name: Run unit tests
         working-directory: src-tauri
         run: cargo test -p astral-core

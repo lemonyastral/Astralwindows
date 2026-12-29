@@ -1,5 +1,7 @@
 # Adding tweaks
 
+> The easy way, without code: put a `.reg` file in [`regfiler/`](../regfiler/README.md).
+
 All tweaks live in `src-tauri/core/catalogue/tweaks.json`. The app reads this file at startup and **refuses to load it if any rule below is broken**. `cargo test -p astral-core` and CI check the same rules, so a duplicate can never reach a release.
 
 ## Kinds

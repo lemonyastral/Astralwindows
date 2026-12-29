@@ -24,6 +24,7 @@ pub mod onedrive;
 pub mod overlays;
 pub mod programs;
 pub mod regclean;
+pub mod regfiles;
 pub mod repair;
 pub mod restore;
 pub mod startup;

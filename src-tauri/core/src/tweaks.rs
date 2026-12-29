@@ -420,7 +420,7 @@ fn target(hive: Hive, key: &str, name: &str) -> String {
 
 impl Catalogue {
     pub fn embedded() -> Result<Catalogue, Vec<String>> {
-        Catalogue::parse(EMBEDDED)
+        Catalogue::parse(&crate::regfiles::with_files(EMBEDDED, crate::regfiles::FILES)?)
     }
 
     /// Parses and checks a catalogue. Returns every problem found, not just the first.
