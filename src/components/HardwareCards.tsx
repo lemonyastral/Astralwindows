@@ -35,7 +35,7 @@ function Card({ open, label, side, model, usage, usageNote, data, max, facts, mo
         <span className="ml-1 text-base text-mute">{label === "Memory" ? "GB" : "%"}</span>
       </div>
       <div className="truncate text-[.8125rem] text-dim" title={model}>{model || usageNote}</div>
-      <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+      <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
         {facts.map((m) => (
           <div key={m.label} className="min-w-0">
             <dt className="text-[.75rem] text-mute">{m.label}</dt>
@@ -68,7 +68,7 @@ export default function HardwareCards({ stats, live, hw, history, latency, onPro
 
   const cpuFacts: Metric[] = [
     { label: "Speed", value: live?.cpu_mhz != null ? `${(live.cpu_mhz / 1000).toFixed(2)} GHz` : null },
-    degrees("Temperature", live?.cpu_temp_c),
+    degrees("Temp", live?.cpu_temp_c),
   ];
   const cpuMore: Metric[] = [
     { label: "Cores", value: hw?.cpu.threads ? `${hw.cpu.cores} cores, ${hw.cpu.threads} threads` : null },
@@ -79,15 +79,14 @@ export default function HardwareCards({ stats, live, hw, history, latency, onPro
     { label: "Speed", value: mhz(hw?.ram.speed_mts) },
     // Without a program that shares the real ones, the first timing the sticks are sold with is all that is known.
     live?.ram_timings || !hw?.ram.rated_cl ? { label: "Timings", value: live?.ram_timings ?? null } : { label: "Sold as", value: `CL${hw.ram.rated_cl}` },
-    degrees("Temperature", live?.ram_temp_c),
+    degrees("Temp", live?.ram_temp_c),
   ];
   const ramMore: Metric[] = [
-    { label: "In use", value: stats ? `${stats.mem_used_gb.toFixed(1)} of ${stats.mem_total_gb.toFixed(0)} GB` : null },
     { label: "Sold as", value: hw?.ram.rated_mts ? `${hw.ram.rated_mts} MHz${hw.ram.rated_cl ? ` CL${hw.ram.rated_cl}` : ""}` : null },
     { label: "Modules", value: hw?.ram.modules ? String(hw.ram.modules) : null },
   ];
 
-  const gpuFacts: Metric[] = [{ label: "Speed", value: mhz(gpu?.core_mhz) }, degrees("Temperature", gpu?.temp_c)];
+  const gpuFacts: Metric[] = [{ label: "Speed", value: mhz(gpu?.core_mhz) }, degrees("Temp", gpu?.temp_c)];
   const gpuMore: Metric[] = [
     { label: "Video memory speed", value: mhz(gpu?.mem_mhz) },
     { label: "Video memory", value: gpu?.vram_total_mb != null ? `${gpu.vram_used_mb != null ? `${(gpu.vram_used_mb / 1024).toFixed(1)} of ` : ""}${(gpu.vram_total_mb / 1024).toFixed(gpu.vram_total_mb < 1024 ? 1 : 0)} GB` : null },
