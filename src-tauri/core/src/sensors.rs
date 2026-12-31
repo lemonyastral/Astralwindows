@@ -16,6 +16,9 @@ pub struct GpuReading {
     pub mem_mhz: Option<u32>,
     pub vram_used_mb: Option<u32>,
     pub vram_total_mb: Option<u32>,
+    pub power_w: Option<f32>,
+    pub fan_pct: Option<u32>,
+    pub fan_rpm: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -174,6 +177,7 @@ pub fn parse_nvidia_smi(text: &str) -> Vec<GpuReading> {
                 mem_mhz: v[3].map(|x| x as u32),
                 vram_used_mb: v[4].map(|x| x as u32),
                 vram_total_mb: v[5].map(|x| x as u32),
+                ..Default::default()
             })
         })
         .collect()
@@ -241,6 +245,14 @@ pub fn engine_load(counters: &[(String, f64)]) -> std::collections::HashMap<(u32
     cards
 }
 
+/// Graphics inside the processor. It is the same piece of silicon, so it is as warm as the processor.
+pub fn inside_processor(gpu: &str) -> bool {
+    let n = gpu.to_ascii_lowercase().replace("(tm)", "").replace("(r)", "");
+    let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
+    n == "amd radeon graphics" || (n.starts_with("amd radeon ") && n.split(' ').nth(2).is_some_and(|m| m.len() == 4 && m.ends_with('m') && m[..3].bytes().all(|b| b.is_ascii_digit())))
+        || (n.contains("radeon") && n.contains("vega") && n.ends_with("graphics")) || n.starts_with("intel uhd") || n.starts_with("intel iris") || n == "intel graphics" || n == "intel arc graphics" || (n.starts_with("intel arc 1") && n.contains("gpu"))
+}
+
 /// What NVIDIA's own tool says, filled in with what Windows says, and then the cards only Windows knows.
 pub fn merge_gpus(mut nvidia: Vec<GpuReading>, windows: Vec<GpuReading>) -> Vec<GpuReading> {
     let mut used = vec![false; nvidia.len()];
@@ -255,6 +267,7 @@ pub fn merge_gpus(mut nvidia: Vec<GpuReading>, windows: Vec<GpuReading>) -> Vec<
                 n.mem_mhz = n.mem_mhz.or(w.mem_mhz);
                 n.vram_used_mb = n.vram_used_mb.or(w.vram_used_mb);
                 n.vram_total_mb = n.vram_total_mb.or(w.vram_total_mb);
+                n.fan_rpm = n.fan_rpm.or(w.fan_rpm);
             }
             None => nvidia.push(w),
         }
@@ -383,7 +396,7 @@ pub fn read_live(sh: &dyn Shell) -> (Option<u32>, Vec<GpuReading>) {
     #[cfg(windows)]
     {
         let (mhz, cards) = crate::live::read();
-        let gpus = merge_gpus(read_nvidia(sh), cards);
+        let gpus = merge_gpus(crate::nvml::read().unwrap_or_default(), cards);
         (mhz, if gpus.is_empty() { read_gpus(sh) } else { gpus })
     }
     #[cfg(not(windows))]
@@ -568,6 +581,12 @@ mod tests {
         assert_eq!((l[&(0, 0xd1b6)], l[&(0, 0xaaaa)], l.len()), (65.0, 100.0, 2));
         assert_eq!(luid_of("luid_0x00000001_0x0000d1b6_phys_0"), Some((1, 0xd1b6)));
         assert!(luid_of("luid_x").is_none() && luid_of("").is_none());
+    }
+
+    #[test]
+    fn graphics_inside_the_processor_are_known() {
+        for n in ["AMD Radeon(TM) Graphics", "AMD Radeon 780M Graphics", "AMD Radeon(TM) Vega 8 Graphics", "Intel(R) UHD Graphics 770", "Intel(R) Iris(R) Xe Graphics", "Intel(R) Arc(TM) Graphics"] { assert!(inside_processor(n), "{n}"); }
+        for n in ["AMD Radeon RX 7800 XT", "AMD Radeon RX 6700M", "Radeon RX Vega", "Intel(R) Arc(TM) B580 Graphics", "NVIDIA GeForce RTX 3070", ""] { assert!(!inside_processor(n), "{n}"); }
     }
 
     #[test]

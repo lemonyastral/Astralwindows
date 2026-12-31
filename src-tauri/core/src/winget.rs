@@ -11,6 +11,9 @@ pub struct Package {
     pub title: String,
     pub sub: String,
     pub group: String,
+    /// How Windows lists it, see [`listed`].
+    #[serde(default, skip_serializing)]
+    pub find: Vec<String>,
     #[serde(skip_deserializing)]
     pub installed: bool,
 }
@@ -30,6 +33,21 @@ pub fn packages() -> &'static [Package] {
 
 pub fn id_ok(id: &str) -> bool {
     id.len() > 2 && id.len() < 128 && id.contains('.') && !id.starts_with(['-', '.']) && id.chars().all(|c| c.is_ascii_alphanumeric() || ".-_+".contains(c))
+}
+
+/// Whether a name in Windows' list of programs is this one. A version, a language or "(x64)" may follow, but no other word:
+/// "Steam" is not "Steam Link". A `*` stands for anything.
+pub fn listed(find: &str, name: &str) -> bool {
+    let (find, name) = (find.to_lowercase(), name.trim().to_lowercase());
+    if let Some((start, end)) = find.split_once('*') {
+        return name.strip_prefix(start).is_some_and(|r| r.contains(end));
+    }
+    name.strip_prefix(&find).is_some_and(|r| r.is_empty() || (r.starts_with(' ') && r.trim_start().trim_start_matches(['-', ' ']).trim_start_matches("version ").trim_start_matches('v').starts_with(|c: char| c == '(' || c.is_ascii_digit())))
+}
+
+/// The list with what the registry already tells. Takes no time, and finds programs that winget does not know it could have installed.
+pub fn mark(names: &[String]) -> Vec<Package> {
+    packages().iter().cloned().map(|mut p| { p.installed = names.iter().any(|n| p.find.iter().any(|f| listed(f, n))); p }).collect()
 }
 
 /// Ids in the file `winget export` writes.
@@ -144,13 +162,21 @@ mod real {
             .ok_or_else(|| "winget was not found. Update \"App Installer\" in the Microsoft Store and try again.".to_string())
     }
 
-    pub fn list() -> Result<Vec<Package>, String> {
+    /// `names` is what Windows lists. winget adds what it knows, and is not needed.
+    pub fn list(names: &[String]) -> Result<Vec<Package>, String> {
+        Ok(match exported() {
+            Ok(have) => mark(names).into_iter().map(|mut p| { p.installed |= have.contains(&p.id.to_lowercase()); p }).collect(),
+            Err(_) => mark(names),
+        })
+    }
+
+    fn exported() -> Result<BTreeSet<String>, String> {
         let file = std::env::temp_dir().join(format!("astral-winget-{}.json", std::process::id()));
         // Its exit code also complains about programs it does not know, so the file decides.
         job::run(&find()?, &["export", "--output", &file.display().to_string(), "--source", "winget", "--accept-source-agreements", "--disable-interactivity"])?;
         let have = parse_export(&std::fs::read_to_string(&file).unwrap_or_default());
         let _ = std::fs::remove_file(&file);
-        Ok(packages().iter().cloned().map(|mut p| { p.installed = have.contains(&p.id.to_lowercase()); p }).collect())
+        Ok(have)
     }
 
     pub fn upgrades() -> Result<Vec<Newer>, String> {
@@ -181,6 +207,24 @@ pub use real::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programs_are_recognised_by_the_name_windows_lists() {
+        for (id, name) in [
+            ("Guru3D.Afterburner", "MSI Afterburner 4.6.6"), ("Valve.Steam", "Steam"), ("Mozilla.Firefox", "Mozilla Firefox (x64 sv-SE)"), ("7zip.7zip", "7-Zip 25.01 (x64)"), ("VideoLAN.VLC", "VLC media player"),
+            ("Discord.Discord", "Discord"), ("OBSProject.OBSStudio", "OBS Studio"), ("REALiX.HWiNFO", "HWiNFO® 64"), ("REALiX.HWiNFO", "HWiNFO64 Version 8.30"), ("CPUID.CPU-Z", "CPUID CPU-Z 2.16"), ("Notepad++.Notepad++", "Notepad++ (64-bit x64)"),
+            ("Microsoft.VisualStudioCode", "Microsoft Visual Studio Code (User)"), ("Microsoft.PowerToys", "PowerToys (Preview) x64"), ("Zoom.Zoom", "Zoom Workplace (64-bit)"), ("TheDocumentFoundation.LibreOffice", "LibreOffice 25.8.1.1"),
+            ("Microsoft.VCRedist.2015+.x64", "Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.44.35211"), ("Microsoft.VCRedist.2015+.x86", "Microsoft Visual C++ v14 Redistributable (x86) - 14.50.35719"),
+            ("Microsoft.DotNet.DesktopRuntime.8", "Microsoft Windows Desktop Runtime - 8.0.22 (x64)"), ("Intel.IntelDriverAndSupportAssistant", "Intel® Driver & Support Assistant"), ("ElectronicArts.EADesktop", "EA app"), ("GIMP.GIMP.3", "GIMP 3.0.6"),
+        ] {
+            let on: Vec<_> = mark(&[name.to_string()]).into_iter().filter(|p| p.installed).map(|p| p.id).collect();
+            assert_eq!(on, [id], "{name}");
+        }
+        for name in ["Steam Link", "Discord PTB", "Microsoft Visual C++ 2013 Redistributable (x64) - 12.0.40664", "Microsoft Windows Desktop Runtime - 9.0.1 (x64)", "Everything Toolbar", "Signalizer", "GIMP 2.10.38", ""] {
+            assert!(mark(&[name.to_string()]).iter().all(|p| !p.installed), "{name}");
+        }
+        assert!(packages().iter().all(|p| !p.find.is_empty() && p.find.iter().all(|f| f.len() > 3)));
+    }
 
     #[test]
     fn the_shipped_programs_are_unique() {

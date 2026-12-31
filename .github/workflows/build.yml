@@ -47,6 +47,7 @@ jobs:
         env:
           # ASTRAL_REPAIR: "1" also repairs Windows' files for real. Passed 2026-12-26, takes 15 minutes.
           ASTRAL_REMOVE_EDGE: "1" # the machine is thrown away afterwards
+          ASTRAL_SENSORS: "1" # installs the PawnIO driver
         run: cargo test -p astral-core --test windows_real -- --nocapture --test-threads=1
 
   windows:

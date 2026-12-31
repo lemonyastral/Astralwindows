@@ -36,10 +36,32 @@ pub fn job_stop() {
 
 // ---------- installing ----------
 
+/// The names of every program Windows lists.
+fn listed_names() -> Result<Vec<String>, String> {
+    Ok(astral_core::programs::scan(&crate::new_reg(), &|n| crate::env_var(n))?.into_iter().map(|p| p.name).collect())
+}
+
+/// The same list as `winget_list`, at once, from the registry alone.
+#[tauri::command]
+pub async fn programs_present() -> Result<Vec<Package>, String> {
+    work(|| Ok(winget::mark(&listed_names()?))).await
+}
+
+/// Installs or updates the driver that reads the processor's and the memory's temperatures. Only when the user pressed the button.
+#[tauri::command]
+pub fn sensors_install() -> Result<(), String> {
+    job::begin("Turn on temperatures", false, || {
+        #[cfg(windows)]
+        return astral_core::chip::install();
+        #[cfg(not(windows))]
+        Err(ONLY.into())
+    })
+}
+
 #[tauri::command]
 pub async fn winget_list() -> Result<Vec<Package>, String> {
     #[cfg(windows)]
-    return work(winget::list).await;
+    return work(|| winget::list(&listed_names()?)).await;
     #[cfg(not(windows))]
     Err(ONLY.into())
 }

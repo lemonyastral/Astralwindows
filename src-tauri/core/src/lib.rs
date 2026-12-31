@@ -36,10 +36,13 @@ pub mod types;
 pub mod update;
 pub mod winget;
 
+pub mod chip;
 #[cfg(windows)]
 pub mod live;
 #[cfg(windows)]
 pub mod native;
+#[cfg(windows)]
+pub mod nvml;
 #[cfg(windows)]
 pub mod real;
 

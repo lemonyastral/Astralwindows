@@ -31,6 +31,11 @@ pub async fn uninstall_program(id: String) -> Result<(), String> {
         let all = programs::scan(&new_reg(), &|n| env_var(n))?;
         let p = programs::find(&new_reg(), &|n| env_var(n), &id)?;
         log::scope(&format!("Uninstall {}", p.name), || {
+            // Its uninstaller cannot remove a driver that Astral has open.
+            #[cfg(windows)]
+            if p.name.eq_ignore_ascii_case("PawnIO") {
+                astral_core::chip::rest(300);
+            }
             #[cfg(windows)]
             programs::start(&p, &new_sh())?;
             log::line(Level::Info, "Its own uninstaller is open");

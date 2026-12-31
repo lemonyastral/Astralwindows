@@ -18,7 +18,7 @@ use astral_core::update::{self, Update};
 use astral_core::{Engine, Listing, RestoreOutcome};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use sysinfo::{CpuRefreshKind, System};
@@ -92,8 +92,6 @@ struct AppState {
     /// `Err` holds the problems found in the tweak catalogue, such as a duplicate.
     engine: Mutex<Result<Eng, Vec<String>>>,
     sys: Mutex<System>,
-    /// Counts calls where the CPU temperature was unavailable, so a PC without the sensor is not polled every few seconds.
-    cpu_temp_misses: AtomicU32,
 }
 
 fn busy<T>(_: T) -> String {
@@ -160,6 +158,22 @@ fn is_admin() -> bool {
     {
         false
     }
+}
+
+/// The last ping. A new one is taken in the background every five seconds, so nothing waits for the network.
+fn last_latency() -> Option<u32> {
+    static LAST: Mutex<(Option<u32>, Option<Instant>)> = Mutex::new((None, None));
+    let mut l = LAST.lock().ok()?;
+    if l.1.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
+        l.1 = Some(Instant::now());
+        std::thread::spawn(|| {
+            let ms = latency_ms();
+            if let Ok(mut l) = LAST.lock() {
+                l.0 = ms;
+            }
+        });
+    }
+    l.0
 }
 
 fn latency_ms() -> Option<u32> {
@@ -279,7 +293,7 @@ async fn system_stats(state: State<'_, AppState>) -> Result<Stats, String> {
         sys.refresh_memory();
         (sys.global_cpu_usage(), sys.used_memory(), sys.total_memory())
     };
-    let latency = tauri::async_runtime::spawn_blocking(latency_ms).await.unwrap_or(None);
+    let latency = last_latency();
     let gb = |b: u64| (b as f64 / 1_073_741_824.0) as f32;
     Ok(Stats { cpu, mem_used_gb: gb(used), mem_total_gb: gb(total), latency_ms: latency })
 }
@@ -288,10 +302,13 @@ async fn system_stats(state: State<'_, AppState>) -> Result<Stats, String> {
 struct LiveHardware {
     cpu_mhz: Option<u32>,
     cpu_temp_c: Option<f32>,
+    cpu_watts: Option<f32>,
     ram_temp_c: Option<f32>,
     ram_timings: Option<String>,
     /// The program that shares what Windows does not know.
     source: Option<String>,
+    /// The driver for temperatures: "missing", "old", "silent" (there, but it does not answer) or "ready".
+    driver: &'static str,
     gpus: Vec<GpuReading>,
 }
 
@@ -310,23 +327,47 @@ async fn live_hardware(state: State<'_, AppState>) -> Result<LiveHardware, Strin
         let n = sys.cpus().len() as u64;
         (n > 0).then(|| (sys.cpus().iter().map(|c| c.frequency()).sum::<u64>() / n) as u32).filter(|m| *m > 0)
     };
-    // After three misses in a row, look again only every twelfth call.
-    let misses = state.cpu_temp_misses.load(Ordering::Relaxed);
-    let try_temp = misses < 3 || misses % 12 == 0;
-    let (shared, temp, (mhz, gpus)) = tauri::async_runtime::spawn_blocking(move || {
-        let sh = new_sh();
-        let shared = sensors::read_shared();
-        let temp = shared.cpu_temp_c.or_else(|| if try_temp { sensors::read_cpu_temp(&sh) } else { None });
-        (shared, temp, sensors::read_live(&sh))
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        let own = astral_core::chip::read();
+        #[cfg(not(windows))]
+        let own: Option<astral_core::chip::Reading> = None;
+        let mut driver = astral_core::chip::driver_state(&new_reg());
+        if driver == "ready" && own.is_none() {
+            driver = "silent";
+        }
+        let own = own.unwrap_or_default();
+        // Another program is only asked for what is missing.
+        let shared = if own.cpu_temp_c.is_none() || own.ram_temp_c.is_none() || own.ram_timings.is_none() { sensors::read_shared() } else { Default::default() };
+        let cpu_temp_c = own.cpu_temp_c.or(shared.cpu_temp_c).or_else(board_temp);
+        let (mhz, mut gpus) = sensors::read_live(&new_sh());
+        for g in &mut gpus {
+            if g.temp_c.is_none() && sensors::inside_processor(&g.name) {
+                g.temp_c = cpu_temp_c;
+            }
+        }
+        LiveHardware { cpu_mhz: mhz.or(base_mhz), cpu_temp_c, cpu_watts: own.cpu_watts, ram_temp_c: own.ram_temp_c.or(shared.ram_temp_c), ram_timings: own.ram_timings.or(shared.ram_timings), source: shared.source, driver, gpus }
     })
     .await
-    .map_err(|e| e.to_string())?;
-    if temp.is_some() {
-        state.cpu_temp_misses.store(0, Ordering::Relaxed);
-    } else {
-        state.cpu_temp_misses.fetch_add(1, Ordering::Relaxed);
+    .map_err(|e| e.to_string())
+}
+
+/// What the motherboard tells Windows about the processor. Asking takes seconds, so it goes on in the background and the last answer is used.
+fn board_temp() -> Option<f32> {
+    static LAST: Mutex<(Option<f32>, Option<Instant>, u32)> = Mutex::new((None, None, 0));
+    let mut l = LAST.lock().ok()?;
+    // Most desktops never answer. After three misses it is asked once a minute.
+    let wait = Duration::from_secs(if l.2 < 3 { 5 } else { 60 });
+    if l.1.is_none_or(|t| t.elapsed() > wait) {
+        l.1 = Some(Instant::now());
+        std::thread::spawn(|| {
+            let t = sensors::read_cpu_temp(&new_sh());
+            if let Ok(mut l) = LAST.lock() {
+                *l = (t, Some(Instant::now()), if t.is_some() { 0 } else { l.2 + 1 });
+            }
+        });
     }
-    Ok(LiveHardware { cpu_mhz: mhz.or(base_mhz), cpu_temp_c: temp, ram_temp_c: shared.ram_temp_c, ram_timings: shared.ram_timings, source: shared.source, gpus })
+    l.0
 }
 
 #[tauri::command]
@@ -630,7 +671,7 @@ fn main() {
             system::keep_power();
             Ok(())
         })
-        .manage(AppState { engine: Mutex::new(engine), sys: Mutex::new(sys), cpu_temp_misses: AtomicU32::new(0) })
+        .manage(AppState { engine: Mutex::new(engine), sys: Mutex::new(sys) })
         .invoke_handler(tauri::generate_handler![
             toggle_fullscreen,
             app_info,
@@ -669,6 +710,8 @@ fn main() {
             system::job_status,
             system::job_stop,
             system::winget_list,
+            system::programs_present,
+            system::sensors_install,
             system::winget_updates,
             system::winget_run,
             system::windows_repair,

@@ -347,6 +347,26 @@ fn sensors_report_what_this_machine_has_without_crashing() {
     println!("shared: {:?}", sensors::read_shared());
 }
 
+/// Installs the real driver and runs the real modules. A virtual PC hides most sensors, so only the way there is certain.
+#[test]
+fn the_sensor_driver_installs_and_takes_the_modules() {
+    use astral_core::chip;
+    if std::env::var_os("ASTRAL_SENSORS").is_none() {
+        return;
+    }
+    assert_eq!(chip::driver_state(&WinRegistry), "missing");
+    assert!(chip::read().is_none());
+    println!("install: {:?}", chip::install());
+    assert_eq!(chip::driver_state(&WinRegistry), "ready");
+    chip::rest(0);
+    for _ in 0..3 {
+        let started = std::time::Instant::now();
+        println!("sensors: {:?}, sticks {:?}, {} ms", chip::read(), chip::loaded(), started.elapsed().as_millis());
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    assert!(chip::loaded().is_some(), "the driver did not take the module");
+}
+
 /// Shares numbers the way MSI Afterburner does, and reads them back through Windows.
 #[test]
 fn readings_shared_by_another_program_are_found() {

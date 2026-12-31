@@ -183,6 +183,9 @@ fn card(info: &d3d::D3DKMT_ADAPTERINFO, counted: &Counted) -> Option<GpuReading>
         mem_mhz: if has_perf { mhz(perf.MemoryFrequency) } else { None },
         vram_used_mb: counted.vram.get(&id).map(|b| (b / 1_048_576.0) as u32),
         vram_total_mb: has_mem.then_some((mem.DedicatedVideoMemorySize / 1_048_576) as u32).filter(|m| *m > 0),
+        power_w: None,
+        fan_pct: None,
+        fan_rpm: has_perf.then_some(perf.FanRPM).filter(|r| (1..=20_000).contains(r)),
     })
 }
 
