@@ -365,6 +365,8 @@ fn the_sensor_driver_installs_and_takes_the_modules() {
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
     assert!(chip::loaded().is_some(), "the driver did not take the module");
+    // Azure answers 0 to every sensor, which must not be shown as a temperature.
+    assert_ne!(chip::read().and_then(|r| r.cpu_temp_c), Some(100.0));
 }
 
 /// Shares numbers the way MSI Afterburner does, and reads them back through Windows.

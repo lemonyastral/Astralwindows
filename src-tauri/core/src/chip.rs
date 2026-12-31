@@ -33,8 +33,12 @@ fn sane(c: f32) -> Option<f32> {
 
 /// Intel: how far the package is below its limit, and the limit.
 pub fn intel_temp(status: u64, target: u64) -> Option<f32> {
-    let limit = match (target >> 16) & 0xff { 0 => 100, t => t } as f32;
-    sane(limit - ((status >> 16) & 0x7f) as f32)
+    let limit = (target >> 16) & 0xff;
+    // A virtual PC answers 0 to everything. That is no answer, not a processor at its limit.
+    if limit == 0 || status == 0 {
+        return None;
+    }
+    sane(limit as f32 - ((status >> 16) & 0x7f) as f32)
 }
 
 /// Ryzen: eighths of a degree at the top. Two bits say that the scale starts at -49. The first Ryzens add a number for their fans.
@@ -340,7 +344,7 @@ mod tests {
     #[test]
     fn processors_tell_their_temperature() {
         assert_eq!(intel_temp(0x8828_0000 & !0x8000_0000, 0x0064_0000), Some(60.0));
-        assert_eq!(intel_temp(40 << 16, 0), Some(60.0), "100 when the limit is not told");
+        assert_eq!((intel_temp(40 << 16, 0), intel_temp(0, 0), intel_temp(0, 100 << 16)), (None, None, None), "never made up");
         assert_eq!(amd_temp((488 << 21) | (3 << 16), ""), Some(12.0));
         assert_eq!(amd_temp(((62 + 49) * 8) << 21 | 1 << 19, "AMD Ryzen 7 7800X3D"), Some(62.0));
         assert_eq!(amd_temp((70 * 8) << 21, "AMD Ryzen 7 2700X Eight-Core"), Some(60.0));

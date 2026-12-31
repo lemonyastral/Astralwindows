@@ -397,7 +397,16 @@ pub fn read_live(sh: &dyn Shell) -> (Option<u32>, Vec<GpuReading>) {
     {
         let (mhz, cards) = crate::live::read();
         let gpus = merge_gpus(crate::nvml::read().unwrap_or_default(), cards);
-        (mhz, if gpus.is_empty() { read_gpus(sh) } else { gpus })
+        if !gpus.is_empty() {
+            return (mhz, gpus);
+        }
+        // Takes seconds, so not every time.
+        static OLD: std::sync::Mutex<Option<(Vec<GpuReading>, std::time::Instant)>> = std::sync::Mutex::new(None);
+        let mut old = OLD.lock().unwrap_or_else(|e| e.into_inner());
+        if old.as_ref().is_none_or(|o| o.1.elapsed().as_secs() > 20) {
+            *old = Some((read_gpus(sh), std::time::Instant::now()));
+        }
+        (mhz, old.as_ref().map(|o| o.0.clone()).unwrap_or_default())
     }
     #[cfg(not(windows))]
     (None, read_gpus(sh))
