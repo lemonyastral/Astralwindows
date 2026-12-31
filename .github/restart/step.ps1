@@ -93,8 +93,9 @@ try {
     0 {
       # Windows finishes its own first sign-in with the next start. What it changes then is not Astral's doing.
       if (-not (Test-Path "$dir\second.txt")) { Set-Content "$dir\second.txt" 1; Restart-To 0 }
-      T 'state()' | Set-Content "$dir\before.json"
       Tell "pages: $(T 'pages()')"
+      # As late as possible: Windows turns the advertising ID off by itself some minutes after the first sign-in.
+      T 'state()' | Set-Content "$dir\before.json"
       Tell "all on: $(T 'allOn(false)')"
       Shot 'all-on'
       Restart-To 1
