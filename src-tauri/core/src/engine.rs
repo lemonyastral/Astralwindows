@@ -442,7 +442,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     }
 
     fn announce(&self, ops: &[RegOp]) {
-        let keys: Vec<String> = ops.iter().map(|o| o.key.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+        let keys: Vec<String> = ops.iter().map(|o| format!("{}\\{}", o.key, o.name)).collect::<BTreeSet<_>>().into_iter().collect();
         if !keys.is_empty() {
             self.sh.settings_changed(&keys);
         }
@@ -584,12 +584,13 @@ impl<R: Registry, S: Shell> Engine<R, S> {
     /// An empty key under the user's own CLSID list still overrides Windows' own, so keys Astral created there must go too.
     /// Only empty keys are removed.
     fn drop_empty_class(&mut self, s: &Saved) {
-        const ROOT: &str = "software\\classes\\clsid\\";
+        // Astral's own entries in the right-click menu would stay as empty ones.
+        const ROOTS: [&str; 3] = ["software\\classes\\clsid\\", "software\\classes\\exefile\\shell\\astral", "software\\classes\\desktopbackground\\shell\\astral"];
         if s.hive != Hive::Hkcu {
             return;
         }
         let mut key = s.key.clone();
-        while key.to_lowercase().starts_with(ROOT) {
+        while ROOTS.iter().any(|r| key.to_lowercase().starts_with(r)) {
             let empty = matches!((self.reg.list_values(s.hive, &key), self.reg.list_subkeys(s.hive, &key)), (Ok(v), Ok(k)) if v.is_empty() && k.is_empty());
             if !empty || self.reg.delete_key(s.hive, &key).is_err() {
                 return;
@@ -1121,7 +1122,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let _ = self.game_mode_stop();
         let mut j = self.load()?;
         let ids: Vec<String> = j.tweaks.keys().cloned().collect();
-        let keys: Vec<String> = j.tweaks.values().flatten().map(|s| s.key.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+        let keys: Vec<String> = j.tweaks.values().flatten().map(|s| format!("{}\\{}", s.key, s.name)).collect::<BTreeSet<_>>().into_iter().collect();
         for id in ids {
             let saved = j.tweaks.get(&id).cloned().unwrap_or_default();
             let errors: Vec<String> = saved.iter().filter_map(|s| self.restore_and_start(s).err()).collect();

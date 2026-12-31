@@ -1096,6 +1096,63 @@
       ]
     },
     {
+      "id": "office-data",
+      "title": "Turn off Office data collection",
+      "sub": "Word, Excel and Outlook send less about how you use them",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["word", "excel", "telemetry"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Policies\\Microsoft\\office\\common\\clienttelemetry", "name": "SendTelemetry", "value": { "dword": 3 } },
+        { "hive": "HKCU", "key": "Software\\Policies\\Microsoft\\office\\16.0\\common", "name": "sendcustomerdata", "value": { "dword": 0 } },
+        { "hive": "HKCU", "key": "Software\\Policies\\Microsoft\\office\\16.0\\common", "name": "qmenable", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "search-history",
+      "title": "Search keeps no history",
+      "sub": "No history, no cloud files and no pictures in the search box",
+      "category": "Privacy",
+      "kind": "registry",
+      "tags": ["search highlights", "onedrive", "start"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "name": "IsDeviceSearchHistoryEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "name": "IsMSACloudSearchEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "name": "IsAADCloudSearchEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "name": "IsDynamicSearchBoxEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "usage-logs",
+      "title": "Stop usage logs that start with Windows",
+      "sub": "Two logs for Microsoft's usage data, and typing insights",
+      "category": "Privacy",
+      "kind": "registry",
+      "requires": "restart",
+      "advanced": true,
+      "tags": ["telemetry", "diagtrack", "sqm"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\AutoLogger-Diagtrack-Listener", "name": "Start", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\SQMLogger", "name": "Start", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Input\\Settings", "name": "InsightsEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "remote-assistance",
+      "title": "Turn off Remote Assistance",
+      "sub": "Nobody can be invited to see or control this PC the old way",
+      "category": "Privacy",
+      "kind": "registry",
+      "note": "Quick Assist, Discord and TeamViewer work as before.",
+      "advanced": true,
+      "tags": ["remote help", "security"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "name": "fAllowToGetHelp", "value": { "dword": 0 }, "default": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "name": "fAllowFullControl", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
       "id": "game-priority",
       "title": "Processor priority for esports games",
       "sub": "Windows starts Counter-Strike 2, Valorant, Fortnite, PUBG, Marvel Rivals and four more games ahead of other programs",
@@ -1489,6 +1546,35 @@
       ]
     },
     {
+      "id": "accessibility-shortcuts",
+      "title": "No accidental Narrator, mouse keys or contrast",
+      "sub": "Their shortcuts stop working, so a wrong key press does not take you out of a game",
+      "category": "Gaming",
+      "kind": "registry",
+      "requires": "signout",
+      "note": "Leave this off if you use these accessibility features.",
+      "advanced": true,
+      "tags": ["keyboard", "narrator", "shortcut"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Accessibility\\HighContrast", "name": "Flags", "value": { "sz": "4194" }, "default": { "sz": "126" } },
+        { "hive": "HKCU", "key": "Control Panel\\Accessibility\\MouseKeys", "name": "Flags", "value": { "sz": "186" }, "default": { "sz": "62" } },
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Narrator\\NoRoam", "name": "WinEnterLaunchEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "print-screen",
+      "title": "Print Screen does not open Snipping Tool",
+      "sub": "The key is free for ShareX, Steam and your games",
+      "category": "Gaming",
+      "kind": "registry",
+      "requires": "signout",
+      "advanced": true,
+      "tags": ["screenshot", "sharex", "keyboard"],
+      "ops": [
+        { "hive": "HKCU", "key": "Control Panel\\Keyboard", "name": "PrintScreenKeyForSnippingEnabled", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
       "id": "taskbar-alignment",
       "title": "Taskbar alignment",
       "sub": "Left-aligned or centered icons",
@@ -1831,6 +1917,147 @@
       ]
     },
     {
+      "id": "window-shake",
+      "title": "Do not minimise windows by shaking one",
+      "sub": "Shaking a window leaves the others alone",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["aero shake", "windows"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "DisallowShaking", "value": { "dword": 1 }, "default": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "shortcut-text",
+      "title": "No \"Shortcut\" in the name of new shortcuts",
+      "sub": "New shortcuts get the program's own name",
+      "category": "Appearance",
+      "kind": "registry",
+      "requires": "signout",
+      "advanced": true,
+      "tags": ["desktop", "icons"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\NamingTemplates", "name": "ShortcutNameTemplate", "value": { "sz": "\"%s.lnk\"" } }
+      ]
+    },
+    {
+      "id": "many-files-menu",
+      "title": "Full right-click menu for many files",
+      "sub": "Open and Print are still there with more than 15 files chosen",
+      "category": "Appearance",
+      "kind": "registry",
+      "requires": "signout",
+      "advanced": true,
+      "tags": ["context menu", "explorer"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "name": "MultipleInvokePromptMinimum", "value": { "dword": 100 }, "default": { "dword": 15 } }
+      ]
+    },
+    {
+      "id": "status-messages",
+      "title": "Show what Windows does when it starts",
+      "sub": "Start and shutdown say what they wait for",
+      "category": "Appearance",
+      "kind": "registry",
+      "requires": "restart",
+      "advanced": true,
+      "tags": ["slow start", "shutdown", "verbose"],
+      "ops": [
+        { "hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "name": "VerboseStatus", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "explorer-home",
+      "title": "Remove Home from File Explorer",
+      "sub": "One place less in the side panel",
+      "category": "Appearance",
+      "kind": "registry",
+      "note": "Also set \"File Explorer opens to\" to This PC, or it still opens Home.",
+      "advanced": true,
+      "tags": ["side panel", "quick access", "clean"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\CLSID\\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}", "name": "System.IsPinnedToNameSpaceTree", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "explorer-network",
+      "title": "Remove Network from File Explorer",
+      "sub": "One place less in the side panel. Shared folders still work",
+      "category": "Appearance",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["side panel", "clean"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\CLSID\\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}", "name": "System.IsPinnedToNameSpaceTree", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "start-pins",
+      "title": "More pins in Start",
+      "sub": "More room for your own apps and less for recommendations",
+      "category": "Appearance",
+      "kind": "registry",
+      "note": "The new Start menu in the latest Windows 11 has its own layout and ignores this.",
+      "advanced": true,
+      "tags": ["start menu", "layout"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "Start_Layout", "value": { "dword": 1 }, "default": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "long-paths",
+      "title": "Allow long file paths",
+      "sub": "Programs that support it can use paths over 260 characters",
+      "category": "Appearance",
+      "kind": "registry",
+      "requires": "restart",
+      "advanced": true,
+      "tags": ["mods", "folders", "path too long"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "name": "LongPathsEnabled", "value": { "dword": 1 }, "default": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "priority-menu",
+      "title": "\"Run with priority\" in the right-click menu",
+      "sub": "Start a program with high, normal or low processor priority",
+      "category": "Appearance",
+      "kind": "registry",
+      "note": "In Windows 11 it is under Show more options. Realtime is left out, because it can freeze the PC. Programs that ask for administrator rights ignore the choice.",
+      "advanced": true,
+      "tags": ["context menu", "cpu", "process"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority", "name": "MUIVerb", "value": { "sz": "Run with priority" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority", "name": "SubCommands", "value": { "sz": "" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority", "name": "Icon", "value": { "sz": "imageres.dll,-5323" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\1high", "name": "MUIVerb", "value": { "sz": "High" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\1high\\command", "name": "", "value": { "expand_sz": "%SystemRoot%\\System32\\cmd.exe /d /c start \"\" /High \"%1\"" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\2above", "name": "MUIVerb", "value": { "sz": "Above normal" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\2above\\command", "name": "", "value": { "expand_sz": "%SystemRoot%\\System32\\cmd.exe /d /c start \"\" /AboveNormal \"%1\"" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\3normal", "name": "MUIVerb", "value": { "sz": "Normal" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\3normal\\command", "name": "", "value": { "expand_sz": "%SystemRoot%\\System32\\cmd.exe /d /c start \"\" /Normal \"%1\"" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\4below", "name": "MUIVerb", "value": { "sz": "Below normal" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\exefile\\shell\\AstralPriority\\shell\\4below\\command", "name": "", "value": { "expand_sz": "%SystemRoot%\\System32\\cmd.exe /d /c start \"\" /BelowNormal \"%1\"" } }
+      ]
+    },
+    {
+      "id": "explorer-restart-menu",
+      "title": "\"Restart File Explorer\" on the desktop",
+      "sub": "Right-click the desktop when the taskbar or Explorer hangs",
+      "category": "Appearance",
+      "kind": "registry",
+      "note": "In Windows 11 it is under Show more options. Open folder windows close.",
+      "advanced": true,
+      "tags": ["context menu", "taskbar", "frozen"],
+      "ops": [
+        { "hive": "HKCU", "key": "Software\\Classes\\DesktopBackground\\Shell\\AstralRestartExplorer", "name": "MUIVerb", "value": { "sz": "Restart File Explorer" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\DesktopBackground\\Shell\\AstralRestartExplorer", "name": "Icon", "value": { "sz": "explorer.exe" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\DesktopBackground\\Shell\\AstralRestartExplorer", "name": "Position", "value": { "sz": "Bottom" } },
+        { "hive": "HKCU", "key": "Software\\Classes\\DesktopBackground\\Shell\\AstralRestartExplorer\\command", "name": "", "value": { "expand_sz": "%SystemRoot%\\System32\\cmd.exe /d /c %SystemRoot%\\System32\\taskkill.exe /f /im explorer.exe & start \"\" \"%SystemRoot%\\explorer.exe\"" } }
+      ]
+    },
+    {
       "id": "delivery-optimization",
       "title": "Do not share updates with other PCs",
       "sub": "Windows Update stops uploading over your connection",
@@ -1867,6 +2094,20 @@
       "tags": ["llmnr", "security", "wifi"],
       "ops": [
         { "hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient", "name": "EnableMulticast", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "network-copies",
+      "title": "Do not hold back copies over the home network",
+      "sub": "For copying to a NAS or another PC",
+      "category": "Network",
+      "kind": "registry",
+      "requires": "restart",
+      "note": "Only for shared folders. Games and downloads are not affected.",
+      "advanced": true,
+      "tags": ["smb", "nas", "shared folders"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters", "name": "DisableBandwidthThrottling", "value": { "dword": 1 }, "default": { "dword": 0 } }
       ]
     },
     {
@@ -5858,6 +6099,101 @@
           "default": "automatic"
         }
       ]
+    },
+    {
+      "id": "exp-storage-power",
+      "title": "Stop power saving for disks",
+      "sub": "NVMe and other disks stay awake",
+      "risk": "The disk gets warmer and a laptop's battery lasts shorter. Sleep can use much more power. No gain in games is known.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "ssd", "nvme", "sleep"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Storage", "name": "StorageD3InModernStandby", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Services\\stornvme\\Parameters\\Device", "name": "IdlePowerMode", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "exp-usb-controller",
+      "title": "USB controllers never idle",
+      "sub": "Two more values that keep USB awake",
+      "risk": "A USB device can stop working until the PC restarts. Higher power use, and the PC may not sleep as deep. No gain is known.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "usb", "mouse"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\usbflags", "name": "DisableHCS0Idle", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\usbflags", "name": "Allow64KLowOrFullSpeedControlTransfers", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "exp-kernel-interrupts",
+      "title": "Kernel interrupt values",
+      "sub": "Two hidden values for which core answers devices, and for timer checks",
+      "risk": "Microsoft does not describe them and no gain is known. They can cause stutter or an unstable PC.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "interrupts", "dpc", "latency"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "InterruptSteeringFlags", "value": { "dword": 2 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel", "name": "TimerCheckFlags", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "exp-power-events",
+      "title": "Power event values",
+      "sub": "Two hidden values for how Windows handles power events",
+      "risk": "Microsoft does not describe them and no gain is known. Sleep and battery reports can stop working.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "power", "timer coalescing"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "EventProcessorEnabled", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "CoalescingFlushInterval", "value": { "dword": 0 } }
+      ]
+    },
+    {
+      "id": "exp-sleep-logging",
+      "title": "No sleep and driver logging",
+      "sub": "Turns off what Windows writes down about sleep and drivers",
+      "risk": "Battery and sleep reports get empty, and driver problems are harder to find. The gain is very small.",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "logs", "sleep study"],
+      "ops": [
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "SleepstudyAccountingEnabled", "value": { "dword": 0 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Power", "name": "FxAccountingTelemetryDisabled", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Wdf", "name": "WdfGlobalSleepStudyDisabled", "value": { "dword": 1 } },
+        { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Wdf", "name": "WdfGlobalLogsDisabled", "value": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "exp-network-discovery",
+      "title": "Turn off network discovery",
+      "sub": "Five services that look for other devices at home",
+      "risk": "Other PCs, NAS, TVs and printers no longer show up by themselves. Games that open ports in the router can get a strict NAT, with trouble in voice chat and matchmaking.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "tags": ["experimental", "services", "upnp"],
+      "services": [
+        { "name": "SSDPSRV", "start": "disabled", "default": "manual" },
+        { "name": "upnphost", "start": "disabled", "default": "manual" },
+        { "name": "fdPHost", "start": "disabled", "default": "manual" },
+        { "name": "FDResPub", "start": "disabled", "default": "manual" },
+        { "name": "lltdsvc", "start": "disabled", "default": "manual" }
+      ],
+      "requires": "restart"
     }
   ]
 }

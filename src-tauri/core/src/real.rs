@@ -323,7 +323,8 @@ impl Shell for WinShell {
         if has("control panel\\desktop") {
             native::use_menu_delay(number("Control Panel\\Desktop", "MenuShowDelay").unwrap_or(400));
         }
-        if has("control panel\\keyboard") {
+        // The value itself, not only its key: other tweaks there must not press Num Lock.
+        if has("\\initialkeyboardindicators") {
             if let Some(n) = number("Control Panel\\Keyboard", "InitialKeyboardIndicators") {
                 native::use_num_lock(n & 2 != 0);
             }

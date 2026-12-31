@@ -1135,3 +1135,33 @@ fn the_priority_in_the_registry_gives_a_game_more_processor() {
     println!("PRIORITY busy PC: normal {:.0}%, above normal {:.0}%, high {:.0}%. Quiet PC with high: {:.0}%", normal / alone * 100.0, above / alone * 100.0, high / alone * 100.0, quiet / alone * 100.0);
     assert!(high > normal);
 }
+
+/// Runs the menu entries' own commands on a file with a difficult name, and checks that undo leaves no empty entries.
+#[test]
+fn the_right_click_menu_entries_work_and_leave_nothing_behind() {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    const MENU: &str = "Software\\Classes\\exefile\\shell\\AstralPriority";
+    let mut eng = engine("menus");
+    eng.set("priority-menu", true).unwrap();
+    eng.set("explorer-restart-menu", true).unwrap();
+    let dir = std::env::temp_dir().join("astral A & B (1)");
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("astral test.exe");
+    std::fs::copy("C:\\Windows\\System32\\charmap.exe", &app).unwrap();
+    for (key, want) in [("1high", "High"), ("2above", "AboveNormal"), ("3normal", "Normal"), ("4below", "BelowNormal")] {
+        let Ok(Some(RawVal::ExpandStr(line))) = WinRegistry.read(Hive::Hkcu, &format!("{MENU}\\shell\\{key}\\command"), "") else { panic!("{key} has no command") };
+        // As Explorer does it: the program in the line, and the rest exactly as written.
+        let line = line.replace("%SystemRoot%", "C:\\Windows").replace("%1", &app.display().to_string());
+        let (exe, rest) = line.split_once(' ').unwrap();
+        assert!(Command::new(exe).raw_arg(rest).status().unwrap().success(), "{line}");
+        let ask = "$p = $null; foreach ($i in 1..40) { $p = Get-Process 'astral test' -ErrorAction SilentlyContinue; if ($p) { break }; Start-Sleep -Milliseconds 250 }; \"$($p.PriorityClass)\"; $p | Stop-Process -Force; $p | Wait-Process -Timeout 10";
+        let out = Command::new("powershell").args(["-NoProfile", "-Command", ask]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), want);
+    }
+    eng.revert_all().unwrap();
+    for (root, name) in [("Software\\Classes\\exefile\\shell", "AstralPriority"), ("Software\\Classes\\DesktopBackground\\Shell", "AstralRestartExplorer")] {
+        assert!(!WinRegistry.list_subkeys(Hive::Hkcu, root).unwrap().iter().any(|k| k == name), "{name} is still there");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

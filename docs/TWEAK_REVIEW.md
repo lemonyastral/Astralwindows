@@ -1,6 +1,6 @@
 # What each tweak really does
 
-Reviewed 2026-12-28, 173 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-31, 196 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
@@ -30,7 +30,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Do not slow down games that crashed | Only for a game Windows has put on its slower memory after crashes. Microsoft documents it for Windows 7, and the setting is still there. |
 | Keep the network card awake | Against short drops from power saving. No lower ping otherwise. |
 
-## No proven gain (11)
+## No proven gain (12)
 
 | Tweak | Verdict |
 |---|---|
@@ -45,8 +45,9 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Fewer mouse messages to background windows | Documented by Microsoft. No FPS test found. |
 | Reserve less CPU for background tasks | One public test (Verified-Tweaks) saw no clear difference. |
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
+| "Run with priority" in the right-click menu | Windows own way to start a program with a priority. See the tweak for esports games for our test. |
 
-## Works, not FPS (45)
+## Works, not FPS (47)
 
 | Tweak | Verdict |
 |---|---|
@@ -92,11 +93,13 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Turn off the Windows key | Stops slips. No FPS gain. |
 | Shortest key repeat delay | Works where Windows key repeat is used. Not in most shooters. |
 | No Game Bar tips | Removes a pop-up. |
+| Allow long file paths | Documented by Microsoft. |
 | Do not share updates with other PCs | Does what it says. No lower ping. |
 | Encrypt website lookups | Does what it says. No lower ping. |
 | Stop asking the local network for names | Does what it says. No lower ping. |
+| Do not hold back copies over the home network | Documented by Microsoft for slow, distant links. Often no difference at home. |
 
-## Privacy (24)
+## Privacy (28)
 
 | Tweak | Verdict |
 |---|---|
@@ -124,11 +127,17 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Remove extras from Edge | Does what it says. |
 | Turn off AutoPlay | Does what it says. |
 | Turn off NVIDIA driver telemetry | Two values from NVIDIA's own code. No FPS gain. |
+| Turn off Office data collection | Policies documented by Microsoft for Office 2016 and later. |
+| Search keeps no history | The same switches as in Settings, Search. |
+| Stop usage logs that start with Windows | Two trace sessions for usage data. Not every PC has them. |
+| Turn off Remote Assistance | Documented by Microsoft. |
 
-## Look and habit (27)
+## Look and habit (37)
 
 | Tweak | Verdict |
 |---|---|
+| No accidental Narrator, mouse keys or contrast | The documented flag for the shortcut is removed. Stops a game from losing focus by accident. |
+| Print Screen does not open Snipping Tool | The same switch as in Settings, Accessibility, Keyboard. |
 | Taskbar alignment | Does what it says. |
 | Windows theme | Does what it says. |
 | Show seconds in the clock | Does what it says. |
@@ -156,8 +165,16 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Full quality wallpaper | Does what it says. |
 | Hide user switching | Does what it says. |
 | No pop-ups from your phone | Does what it says. |
+| Do not minimise windows by shaking one | Does what it says. |
+| No "Shortcut" in the name of new shortcuts | Does what it says. |
+| Full right-click menu for many files | Does what it says. |
+| Show what Windows does when it starts | Does what it says. |
+| Remove Home from File Explorer | Does what it says. |
+| Remove Network from File Explorer | Does what it says. |
+| More pins in Start | Does what it says. |
+| "Restart File Explorer" on the desktop | Does what it says. |
 
-## Experimental, with a warning (45)
+## Experimental, with a warning (51)
 
 | Tweak | Verdict |
 |---|---|
@@ -206,6 +223,12 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Turn off troubleshooting and data usage | Windows can no longer find or fix problems by itself, and network settings can show errors. |
 | Turn off themes | Windows can look wrong, and settings for colours and backgrounds can stop working. |
 | Turn off eight more services | Parental controls, location, VR streaming, some VPNs and old network names can stop working. Shortcuts to files that move break. |
+| Stop power saving for disks | The disk gets warmer and a laptop's battery lasts shorter. Sleep can use much more power. No gain in games is known. |
+| USB controllers never idle | A USB device can stop working until the PC restarts. Higher power use, and the PC may not sleep as deep. No gain is known. |
+| Kernel interrupt values | Microsoft does not describe them and no gain is known. They can cause stutter or an unstable PC. |
+| Power event values | Microsoft does not describe them and no gain is known. Sleep and battery reports can stop working. |
+| No sleep and driver logging | Battery and sleep reports get empty, and driver problems are harder to find. The gain is very small. |
+| Turn off network discovery | Other PCs, NAS, TVs and printers no longer show up by themselves. Games that open ports in the router can get a strict NAT, with trouble in voice chat and matchmaking. |
 
 ## Duplicates removed 2026-12-26
 

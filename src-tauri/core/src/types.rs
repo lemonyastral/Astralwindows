@@ -93,6 +93,6 @@ pub trait Shell {
         Ok(())
     }
 
-    /// Makes running programs notice changed settings now instead of at the next sign-in. `keys` are the registry keys that changed.
+    /// Makes running programs notice changed settings now instead of at the next sign-in. `keys` are the registry keys that changed, each with the value's name at the end.
     fn settings_changed(&self, _keys: &[String]) {}
 }
