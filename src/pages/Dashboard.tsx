@@ -7,6 +7,8 @@ import Stage from "../components/Stage";
 import CrashCard from "../components/CrashCard";
 import FpsChecks from "../components/FpsChecks";
 import HardwareCards from "../components/HardwareCards";
+import type { Part } from "../components/HardwareDetail";
+import type { Sample } from "../lib/samples";
 import type { AppInfo, HardwareInfo, LiveHardware, Stats, TweakInfo } from "../lib/types";
 
 export interface Activity {
@@ -20,7 +22,9 @@ interface Props {
   game: boolean;
   onGame: (active: boolean) => Promise<void>;
   stats: Stats | null;
-  history: { cpu: number[]; mem: number[]; lat: number[]; gpu: number[] };
+  samples: Sample[];
+  part: Part | null;
+  onPart: (p: Part | null) => void;
   live: LiveHardware | null;
   hw: HardwareInfo | null;
   onRestorePoint: () => Promise<void>;
@@ -43,7 +47,7 @@ function timeLabel(t: number) {
   return d.toDateString() === today.toDateString() ? `Today, ${hm}` : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${hm}`;
 }
 
-export default function Dashboard({ info, tweaks, game, onGame, stats, history, live, hw, onRestorePoint, activity, onNavigate, onRecommended, onUndoGraphics, onDone, onToggle, onShowTweak, onError }: Props) {
+export default function Dashboard({ info, tweaks, game, onGame, stats, samples, part, onPart, live, hw, onRestorePoint, activity, onNavigate, onRecommended, onUndoGraphics, onDone, onToggle, onShowTweak, onError }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const impl = tweaks.filter((t) => t.implemented);
   const on = impl.filter((t) => t.applied).length;
@@ -76,7 +80,7 @@ export default function Dashboard({ info, tweaks, game, onGame, stats, history, 
 
       <CrashCard tweaks={tweaks} onUndo={onUndoGraphics} onDone={onDone} onError={onError} />
 
-      <HardwareCards latency={stats?.latency_ms ?? null} stats={stats} live={live} hw={hw} history={history} onPrograms={() => onNavigate("apps")} />
+      <HardwareCards stats={stats} live={live} hw={hw} samples={samples} part={part} onPart={onPart} onError={onError} />
 
       <FpsChecks hw={hw} tweaks={tweaks} onShow={onShowTweak} onError={onError} />
 

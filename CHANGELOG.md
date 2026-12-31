@@ -2,6 +2,14 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.2.4
+
+- Astral reads the processor's and memory's temperatures itself, without HWiNFO. Press "Turn on" on Home once. It installs PawnIO, a small signed driver, because Windows lets only drivers read them.
+- Processor power, and on Ryzen the memory's real timings, are read the same way. Not every DDR4 stick has a temperature sensor.
+- Everything live updates every second, and twice a second with the graphs open. Before it was every fourth second.
+- Click Processor, Memory or Graphics on Home for live graphs of temperature, speed, usage, power and more, up to 15 minutes back.
+- Apps shows at once which programs you already have, and finds more of them.
+
 ## 0.2.3
 
 - Temperature, speed and load for graphics cards of every make. Before, only NVIDIA cards showed temperature and speed.

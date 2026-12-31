@@ -113,16 +113,22 @@ export interface GpuReading {
   mem_mhz: number | null;
   vram_used_mb: number | null;
   vram_total_mb: number | null;
+  power_w: number | null;
+  fan_pct: number | null;
+  fan_rpm: number | null;
 }
 
 export interface LiveHardware {
   cpu_mhz: number | null;
   cpu_temp_c: number | null;
+  cpu_watts: number | null;
   ram_temp_c: number | null;
   /** For example "30-38-38-96". */
   ram_timings: string | null;
   /** The program that shares what Windows does not know, such as HWiNFO. */
   source: string | null;
+  /** The driver that reads temperatures. "silent" is there but does not answer. */
+  driver: "missing" | "old" | "silent" | "ready";
   gpus: GpuReading[];
 }
 

@@ -842,7 +842,7 @@ fn programs_are_installed_with_winget() {
     let r = winget::each(&[("voidtools.Everything".into(), "Everything".into())], false);
     println!("install: {r:?}");
     assert!(r.is_ok());
-    let have: Vec<_> = winget::list().unwrap().into_iter().filter(|p| p.installed).map(|p| p.id).collect();
+    let have: Vec<_> = winget::list(&[]).unwrap().into_iter().filter(|p| p.installed).map(|p| p.id).collect();
     println!("installed: {have:?}");
     assert!(have.iter().any(|i| i == "voidtools.Everything"));
 }

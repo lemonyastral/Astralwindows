@@ -47,7 +47,9 @@ function Install({ say, job }: Props & { job: Job | null }) {
   useEffect(() => {
     if (running) return;
     let gone = false;
-    api.wingetList().then((l) => { if (!gone) { setList(l); setKnown(true); setSel({}); } }).catch((e) => { if (!gone) say({ kind: "error", text: message(e) }); });
+    // The registry answers at once. winget takes some seconds and may know a few more.
+    api.programsPresent().then((l) => { if (!gone) { setList((o) => l.map((p) => ({ ...p, installed: p.installed || !!o.find((x) => x.id === p.id)?.installed }))); setKnown(true); } }).catch(() => undefined);
+    api.wingetList().then((l) => { if (!gone) { setList(l); setKnown(true); } }).catch((e) => { if (!gone) say({ kind: "error", text: message(e) }); });
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
@@ -68,7 +70,7 @@ function Install({ say, job }: Props & { job: Job | null }) {
                 <input type="checkbox" className={box} disabled={p.installed} checked={p.installed || !!sel[p.id]} onChange={(e) => setSel((s) => ({ ...s, [p.id]: e.target.checked }))} />
                 <span className="min-w-0">
                   <span className="block text-[0.9063rem] font-medium">{p.title}</span>
-                  <span className="block text-[0.7812rem] text-mute">{p.installed ? "Installed" : p.sub}</span>
+                  <span className={`block text-[0.7812rem] ${p.installed ? "text-accent-soft" : "text-mute"}`}>{p.installed ? "Already installed" : p.sub}</span>
                 </span>
               </label>
             ))}
@@ -76,7 +78,7 @@ function Install({ say, job }: Props & { job: Job | null }) {
         </section>
       ))}
       {!running && <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-4 rounded-[1.125rem] border border-white/10 bg-[#120c1e] px-6 py-4">
-        <div className="max-w-md text-[0.8125rem] text-mute">{picked.length ? `${picked.length} chosen. By installing you accept each program's own terms.` : known ? "Pick the programs you want" : "Looking for what is already installed"}</div>
+        <div className="max-w-md text-[0.8125rem] text-mute">{picked.length ? `${picked.length} chosen. By installing you accept each program's own terms.` : known ? `Pick the programs you want. ${list.filter((p) => p.installed).length} of ${list.length} are already on this PC.` : "Looking for what is already installed"}</div>
         <button className="btn-primary px-6 py-3 text-sm" disabled={picked.length === 0} onClick={() => void start()}>Install {picked.length || ""}</button>
       </div>}
     </>

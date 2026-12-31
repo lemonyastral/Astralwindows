@@ -105,7 +105,7 @@ let demoPrograms: Program[] = [
   { id: "m:obs", name: "OBS Studio", publisher: "OBS Project", version: "31.0", bytes: 412_000_000, locked: null },
 ];
 let demoGone = "";
-export const PACKAGES: Package[] = programList.map((p) => ({ ...p, installed: false }));
+export const PACKAGES: Package[] = programList.map(({ id, title, sub, group }) => ({ id, title, sub, group, installed: false }));
 let demoJob: Job | null = null;
 // Opening the preview with ?fps shows how results look. The numbers are an example of the layout, not a measurement.
 let demoFps: FpsRun[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("fps")
@@ -236,10 +236,12 @@ export const api = {
     return {
       cpu_mhz: Math.round(w(4200, 250)),
       cpu_temp_c: bare ? null : Math.round(w(56, 4) * 10) / 10,
+      cpu_watts: bare ? null : Math.round(w(74, 14)),
       ram_temp_c: bare ? null : Math.round(w(42, 1)),
       ram_timings: bare ? null : "16-19-19-39",
-      source: bare ? null : "HWiNFO",
-      gpus: [{ name: "NVIDIA GeForce RTX 3070", temp_c: Math.round(w(61, 3)), usage_pct: Math.round(w(34, 12)), core_mhz: Math.round(w(1905, 60)), mem_mhz: 7001, vram_used_mb: 2310, vram_total_mb: 8192 }],
+      source: null,
+      driver: bare ? "missing" : "ready",
+      gpus: [{ name: "NVIDIA GeForce RTX 3070", temp_c: Math.round(w(61, 3)), usage_pct: Math.round(w(34, 12)), core_mhz: Math.round(w(1905, 60)), mem_mhz: 7001, vram_used_mb: Math.round(w(2310, 120)), vram_total_mb: 8192, power_w: Math.round(w(118, 25)), fan_pct: Math.round(w(42, 4)), fan_rpm: null }],
     };
   },
   async scanJunk(): Promise<JunkItem[]> {
@@ -356,6 +358,15 @@ export const api = {
   async jobStop(): Promise<void> {
     if (inTauri) return call("job_stop");
     if (demoJob) demoJob = { ...demoJob, running: false, error: "Stopped." };
+  },
+  /** What the registry says is installed. Comes at once. */
+  async programsPresent(): Promise<Package[]> {
+    if (inTauri) return call("programs_present");
+    return PACKAGES.map((p) => ({ ...p, installed: ["Valve.Steam", "Discord.Discord"].includes(p.id) }));
+  },
+  async sensorsInstall(): Promise<void> {
+    if (inTauri) return call("sensors_install");
+    demoRun("Turn on temperatures", "Sensor driver (1 of 1)", "Temperatures are on.");
   },
   async wingetList(): Promise<Package[]> {
     if (inTauri) return call("winget_list");

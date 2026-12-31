@@ -25,14 +25,14 @@ import Startup from "./pages/Startup";
 import RiskDialog from "./components/RiskDialog";
 import WindowBar from "./components/WindowBar";
 import Tweaks from "./pages/Tweaks";
+import type { Part } from "./components/HardwareDetail";
+import { add, sample, type Sample } from "./lib/samples";
 
 interface Notice {
   kind: "ok" | "error" | "info";
   text: string;
 }
 
-const HISTORY = 30;
-const push = (arr: number[], v: number) => [...arr, v].slice(-HISTORY);
 
 function loadActivity(): Activity[] {
   try {
@@ -55,7 +55,8 @@ export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
   const [recommend, setRecommend] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [history, setHistory] = useState({ cpu: [] as number[], mem: [] as number[], lat: [] as number[], gpu: [] as number[] });
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [part, setPart] = useState<Part | null>(null);
   const [live, setLive] = useState<LiveHardware | null>(null);
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [activity, setActivity] = useState<Activity[]>(loadActivity);
@@ -215,62 +216,33 @@ export default function App() {
     }
   }, [ready, info, log, say]);
 
-  // Live numbers every 2 seconds.
+  // Everything live, read together so that the graphs line up: once a second, twice with the graphs open.
+  const watching = part !== null;
   useEffect(() => {
     if (!ready) return;
-    let alive = true;
-    let running = false;
+    let alive = true, running = false, skipped = 0;
     const tick = async () => {
-      if (running) return;
+      // A game in front gets fewer questions, unless the graphs are open, for example on a second screen.
+      if (running || document.hidden || (!document.hasFocus() && ++skipped % (watching ? 2 : 4))) return;
       running = true;
       try {
-        const s = await api.stats();
+        const [s, l] = await Promise.all([api.stats().catch(() => null), api.liveHardware().catch(() => null)]);
         if (!alive) return;
-        setStats(s);
-        setHistory((h) => ({ ...h, cpu: push(h.cpu, s.cpu), mem: push(h.mem, s.mem_used_gb), lat: push(h.lat, s.latency_ms ?? 0) }));
-      } catch {
-        /* a missed reading is not worth an error */
+        if (s) setStats(s);
+        if (l) setLive(l);
+        if (s || l) setSamples((list) => add(list, sample(Date.now(), s, l)));
       } finally {
         running = false;
       }
     };
-    tick();
-    const id = window.setInterval(tick, 2000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, [ready]);
-
-  // Hardware: facts once, then temperatures, GPU load and speeds every 4 seconds.
+    void tick();
+    const id = window.setInterval(() => void tick(), watching ? 500 : 1000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [ready, watching]);
   useEffect(() => {
-    if (!ready) return;
-    let alive = true;
-    let running = false;
-    let skipped = 0;
-    api.hardwareInfo().then((h) => alive && setHw(h)).catch(() => {});
-    const tick = async () => {
-      // Asking Windows for temperatures costs processor time, so a game in front gets five times fewer questions.
-      if (running || document.hidden || (!document.hasFocus() && ++skipped % 5)) return;
-      running = true;
-      try {
-        const l = await api.liveHardware();
-        if (!alive) return;
-        setLive(l);
-        setHistory((h) => ({ ...h, gpu: push(h.gpu, l.gpus[0]?.usage_pct ?? 0) }));
-      } catch {
-        /* a missed reading is not worth an error */
-      } finally {
-        running = false;
-      }
-    };
-    tick();
-    const id = window.setInterval(tick, 4000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
+    if (ready) api.hardwareInfo().then(setHw).catch(() => undefined);
   }, [ready]);
+  useEffect(() => { if (page !== "dashboard") setPart(null); }, [page]);
 
   async function createRestorePoint() {
     try {
@@ -479,7 +451,7 @@ export default function App() {
             <AnimatePresence mode="wait">
               <motion.div key={page} initial={{ opacity: 0, x: 24, filter: "blur(8px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)", transitionEnd: { filter: "none", transform: "none" } }} exit={{ opacity: 0, x: -16, filter: "blur(6px)" }} transition={{ duration: 0.24 }} className="page min-h-full">
                 {page === "dashboard" && (
-                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} history={history} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onUndoGraphics={async (ids) => void (await applyChanges(ids.map((id) => ({ id, enabled: false }))))} onDone={(text) => say({ kind: "ok", text })} onToggle={async (id, enabled) => void (await applyChanges([{ id, enabled }]))} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
+                  <Dashboard info={info} tweaks={tweaks} game={game} onGame={setGameMode} stats={stats} samples={samples} part={part} onPart={setPart} live={live} hw={hw} onRestorePoint={createRestorePoint} activity={activity} onNavigate={setPage} onRecommended={recommended} onUndoGraphics={async (ids) => void (await applyChanges(ids.map((id) => ({ id, enabled: false }))))} onDone={(text) => say({ kind: "ok", text })} onToggle={async (id, enabled) => void (await applyChanges([{ id, enabled }]))} onShowTweak={(title) => { setJump((j) => ({ query: title, n: j.n + 1 })); setPage("tweaks"); }} onError={(text) => say({ kind: "error", text })} />
                 )}
                 {page === "tweaks" && <Tweaks hw={hw} onGames={() => setPage("games")} onPrograms={() => setPage("apps")} onDone={(text) => say({ kind: "ok", text })} onError={(text) => say({ kind: "error", text })} findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
