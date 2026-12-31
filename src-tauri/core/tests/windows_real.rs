@@ -1148,7 +1148,8 @@ fn the_right_click_menu_entries_work_and_leave_nothing_behind() {
     let dir = std::env::temp_dir().join("astral A & B (1)");
     std::fs::create_dir_all(&dir).unwrap();
     let app = dir.join("astral test.exe");
-    std::fs::copy("C:\\Windows\\System32\\charmap.exe", &app).unwrap();
+    // Waits for input in its own window, and starts from any folder.
+    std::fs::copy("C:\\Windows\\System32\\cmd.exe", &app).unwrap();
     for (key, want) in [("1high", "High"), ("2above", "AboveNormal"), ("3normal", "Normal"), ("4below", "BelowNormal")] {
         let Ok(Some(RawVal::ExpandStr(line))) = WinRegistry.read(Hive::Hkcu, &format!("{MENU}\\shell\\{key}\\command"), "") else { panic!("{key} has no command") };
         // As Explorer does it: the program in the line, and the rest exactly as written.
