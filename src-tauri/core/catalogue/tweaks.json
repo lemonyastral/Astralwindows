@@ -1080,6 +1080,231 @@
       ]
     },
     {
+      "id": "health-service",
+      "title": "Stop the service that watches for a slow PC",
+      "sub": "Windows Health and Optimized Experiences records what happens when Windows is slow",
+      "category": "Performance",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Feedback Hub can no longer attach those recordings. Only newer Windows 11 has this service.",
+      "tags": ["whesvc", "services", "background", "diagnostics"],
+      "services": [
+        {"name": "whesvc", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "program-check-services",
+      "title": "Stop the services that check your programs",
+      "sub": "No more checks in the background of installed programs and old problems",
+      "category": "Performance",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Old programs get no automatic help. A big Windows upgrade can take longer to check the PC first.",
+      "tags": ["pcasvc", "inventorysvc", "compatibility", "services", "cpu"],
+      "services": [
+        {"name": "PcaSvc", "start": "disabled", "default": "automatic"},
+        {"name": "InventorySvc", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "program-check-tasks",
+      "title": "No background jobs that go through your programs",
+      "sub": "Five scheduled jobs that read all programs and startup apps",
+      "category": "Performance",
+      "kind": "tasks",
+      "advanced": true,
+      "note": "Windows no longer warns you about apps that add themselves to startup, and does not back up your list of programs.",
+      "tags": ["tasks", "cpu", "disk", "background"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Application Experience\\StartupAppTask",
+        "\\Microsoft\\Windows\\Application Experience\\PcaPatchDbTask",
+        "\\Microsoft\\Windows\\Application Experience\\MareBackup",
+        "\\Microsoft\\Windows\\Application Experience\\SdbinstMergeDbTask",
+        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser Exp"
+      ]
+    },
+    {
+      "id": "report-tasks",
+      "title": "No background jobs that write reports",
+      "sub": "Reports about power, disk space, network, devices and crashes",
+      "category": "Performance",
+      "kind": "tasks",
+      "advanced": true,
+      "tags": ["tasks", "disk", "background", "telemetry"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting",
+        "\\Microsoft\\Windows\\Power Efficiency Diagnostics\\AnalyzeSystem",
+        "\\Microsoft\\Windows\\DiskFootprint\\Diagnostics",
+        "\\Microsoft\\Windows\\NetTrace\\GatherNetworkInfo",
+        "\\Microsoft\\Windows\\PI\\Sqm-Tasks",
+        "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient",
+        "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload",
+        "\\Microsoft\\Windows\\Device Information\\Device",
+        "\\Microsoft\\Windows\\Device Information\\Device User"
+      ]
+    },
+    {
+      "id": "feature-tasks",
+      "title": "No background jobs for maps, speech and shop demos",
+      "sub": "Stops downloads and clean-ups for features most people never open",
+      "category": "Performance",
+      "kind": "tasks",
+      "advanced": true,
+      "note": "Offline maps and speech models no longer update by themselves.",
+      "tags": ["tasks", "maps", "network", "background"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Maps\\MapsUpdateTask",
+        "\\Microsoft\\Windows\\Maps\\MapsToastTask",
+        "\\Microsoft\\Windows\\Speech\\SpeechModelDownloadTask",
+        "\\Microsoft\\Windows\\RetailDemo\\CleanupOfflineContent"
+      ]
+    },
+    {
+      "id": "more-boot-logging",
+      "title": "Stop more logs that start with Windows",
+      "sub": "Wi-Fi, network, setup and first-start logs",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only the logs stop. The features work as before. The gain is small.",
+      "tags": ["startup", "autologger", "etw", "background"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\WiFiSession", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\LwtNetLog", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\CloudExperienceHostOobe", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\SetupPlatform", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\SetupPlatformTel", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\TileStore", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\Cellcore", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\HolographicDevice", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\Mellanox-Kernel", "name": "Start", "existing": true, "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "self-measuring",
+      "title": "Stop Windows from timing itself",
+      "sub": "No measuring of how fast Windows and its policies respond",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "The gain is small.",
+      "tags": ["perftrack", "diagnostics", "logs", "background"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WDI\\{9c5a40da-b965-4fc3-8781-88dd50a6299d}", "name": "ScenarioExecutionEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Diagnostics\\Performance", "name": "DisableDiagnosticTracing", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "RSoPLogging", "value": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "fast-startup",
+      "title": "A fresh Windows at every start",
+      "sub": "Turns off Fast Startup, so drivers and memory start clean",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "The PC takes a few seconds longer to start. In return, small faults no longer survive a shutdown.",
+      "tags": ["fast startup", "boot", "drivers", "memory"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "name": "HiberbootEnabled", "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "search-power",
+      "title": "Search follows the power mode",
+      "sub": "The search index slows down when the PC saves power",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["search", "indexing", "disk", "cpu"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows Search\\Gather\\Windows\\SystemIndex", "name": "RespectPowerModes", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "app-service-manual",
+      "title": "Start the app installer only when needed",
+      "sub": "The Store's install service no longer starts with Windows",
+      "category": "Performance",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Store apps still install and update. Microsoft made it start with Windows in December 2025.",
+      "tags": ["appxsvc", "store", "services", "cpu", "memory"],
+      "services": [
+        {"name": "AppXSvc", "start": "manual", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "icons-only",
+      "title": "Icons instead of thumbnails",
+      "sub": "File Explorer does not open every picture and video to draw a preview",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Pictures and videos show an icon until you open them.",
+      "tags": ["explorer", "thumbnails", "cpu", "disk"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "IconsOnly", "value": {"dword": 1}, "default": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "plain-desktop",
+      "title": "Simpler drawing on the desktop",
+      "sub": "No shadows under icon names, and only an outline when you move a window",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": ["visual effects", "desktop", "explorer"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewShadow", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewAlphaSelect", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Control Panel\\Desktop", "name": "DragFullWindows", "value": {"sz": "0"}, "default": {"sz": "1"}}
+      ]
+    },
+    {
+      "id": "desktop-peek",
+      "title": "No peek at the desktop",
+      "sub": "Windows keeps no saved taskbar previews and does not show the desktop through windows",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": ["visual effects", "taskbar", "dwm", "memory"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\DWM", "name": "EnableAeroPeek", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\DWM", "name": "AlwaysHibernateThumbnails", "value": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "brave-extras",
+      "title": "Remove extras from Brave",
+      "sub": "No wallet, rewards, VPN, news, talk or AI, and no Brave after you close it",
+      "category": "Performance",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Brave will say that it is managed by your organisation. That is only this setting. Do not use it if you keep money in Brave Wallet.",
+      "tags": ["browser", "memory", "brave"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BackgroundModeEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveRewardsDisabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveWalletDisabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveVPNDisabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveAIChatEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveNewsDisabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveTalkDisabled", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveStatsPingEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\BraveSoftware\\Brave", "name": "BraveP3AEnabled", "value": {"dword": 0}}
+      ]
+    },
+    {
       "id": "nvidia-telemetry",
       "title": "Turn off NVIDIA driver telemetry",
       "sub": "The graphics driver and its control panel stop sending usage data",
@@ -1150,6 +1375,65 @@
       "ops": [
         { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "name": "fAllowToGetHelp", "value": { "dword": 0 }, "default": { "dword": 1 } },
         { "hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "name": "fAllowFullControl", "value": { "dword": 0 }, "default": { "dword": 1 } }
+      ]
+    },
+    {
+      "id": "office-tasks",
+      "title": "No background jobs from Office",
+      "sub": "Office no longer starts jobs that collect how you use it",
+      "category": "Privacy",
+      "kind": "tasks",
+      "advanced": true,
+      "note": "Office still updates itself.",
+      "tags": ["office", "tasks", "telemetry"],
+      "tasks": [
+        "\\Microsoft\\Office\\OfficeTelemetryAgentLogOn2016",
+        "\\Microsoft\\Office\\OfficeTelemetryAgentFallBack2016",
+        "\\Microsoft\\Office\\Office Performance Monitor",
+        "\\Microsoft\\Office\\Office Actions Server"
+      ]
+    },
+    {
+      "id": "firefox-data",
+      "title": "Turn off Firefox data collection",
+      "sub": "No usage data, no studies and no hidden check of your default browser",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Firefox will say that it is managed by your organisation. That is only this setting.",
+      "tags": ["browser", "firefox", "telemetry"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Mozilla\\Firefox", "name": "DisableTelemetry", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Mozilla\\Firefox", "name": "DisableFirefoxStudies", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Mozilla\\Firefox", "name": "DisableDefaultBrowserAgent", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "online-tips",
+      "title": "Fetch no tips from the internet",
+      "sub": "Settings and Windows no longer download tips and suggestions",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Some editions of Windows ignore part of this.",
+      "tags": ["tips", "ads", "network"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "name": "AllowOnlineTips", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableConsumerAccountStateContent", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableCloudOptimizedContent", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableSoftLanding", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "memory-dumps",
+      "title": "Send no memory dumps",
+      "sub": "Microsoft gets no copies of what was in memory when something crashed",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "tags": ["crash", "telemetry"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "name": "LimitDumpCollection", "value": {"dword": 1}}
       ]
     },
     {
@@ -6194,6 +6478,170 @@
         { "name": "lltdsvc", "start": "disabled", "default": "manual" }
       ],
       "requires": "restart"
+    },
+    {
+      "id": "exp-connected-devices",
+      "title": "Turn off the services for connected devices",
+      "sub": "Two services that always run and look for your other devices",
+      "risk": "Night light stops working. Phone Link and nearby sharing stop too, and Bluetooth in Settings can act up.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "cdp", "services", "background"],
+      "services": [
+        {"name": "CDPSvc", "start": "disabled", "default": "automatic"},
+        {"name": "CDPUserSvc", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "exp-contact-services",
+      "title": "Turn off contacts and messages",
+      "sub": "Four services that store contacts, calendars and messages for apps",
+      "risk": "Mail, Calendar and other Store apps that use your contacts can lose them or stop working.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "background"],
+      "services": [
+        {"name": "PimIndexMaintenanceSvc", "start": "disabled", "default": "manual"},
+        {"name": "UnistoreSvc", "start": "disabled", "default": "manual"},
+        {"name": "UserDataSvc", "start": "disabled", "default": "manual"},
+        {"name": "MessagingService", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-card-readers",
+      "title": "Turn off smart cards and NFC",
+      "sub": "Card readers, contactless payments and Wallet",
+      "risk": "Card readers for the bank, work or ID cards stop working, and so do some security keys.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "smart card", "nfc"],
+      "services": [
+        {"name": "SCardSvr", "start": "disabled", "default": "manual"},
+        {"name": "ScDeviceEnum", "start": "disabled", "default": "manual"},
+        {"name": "SCPolicySvc", "start": "disabled", "default": "manual"},
+        {"name": "SEMgrSvc", "start": "disabled", "default": "manual"},
+        {"name": "WalletService", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-sensors",
+      "title": "Turn off sensors",
+      "sub": "Three services for light and motion sensors",
+      "risk": "On laptops and tablets the screen no longer turns or changes brightness by itself. Windows Hello can also have trouble.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "laptop"],
+      "services": [
+        {"name": "SensorService", "start": "disabled", "default": "manual"},
+        {"name": "SensorDataService", "start": "disabled", "default": "manual"},
+        {"name": "SensrSvc", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-scanner",
+      "title": "Turn off scanners",
+      "sub": "Two services for scanners and old cameras",
+      "risk": "Scanners, the scanner in your printer and some cameras stop working.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "scanner"],
+      "services": [
+        {"name": "stisvc", "start": "disabled", "default": "manual"},
+        {"name": "WiaRpc", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-file-sharing",
+      "title": "Stop sharing files from this PC",
+      "sub": "The service that lets other PCs open your folders and printers",
+      "risk": "Nobody can open shared folders or printers on this PC. You can still open folders on others.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "network", "smb"],
+      "services": [
+        {"name": "LanmanServer", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "exp-network-usage",
+      "title": "Turn off the data usage driver",
+      "sub": "Windows no longer counts network traffic per program",
+      "risk": "Data usage in Settings and network use per app in Task Manager can be empty.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "ndu", "network", "memory"],
+      "services": [
+        {"name": "Ndu", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "exp-report-services",
+      "title": "Turn off crash reports and test versions",
+      "sub": "Five services for error reports, troubleshooters and Windows Insider",
+      "risk": "Crashes leave no report to search in, troubleshooters fail, and you cannot get test versions of Windows. Microsoft advises against turning two of them off.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "crash", "insider"],
+      "services": [
+        {"name": "WerSvc", "start": "disabled", "default": "manual"},
+        {"name": "wercplsupport", "start": "disabled", "default": "manual"},
+        {"name": "diagsvc", "start": "disabled", "default": "manual"},
+        {"name": "TroubleshootingSvc", "start": "disabled", "default": "manual"},
+        {"name": "wisvc", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-company-services",
+      "title": "Turn off services for companies and mobile data",
+      "sub": "Ten services for office networks, old web controls and sharing the internet",
+      "risk": "Mobile hotspot, offline files, web folders and network disks (iSCSI) stop working. Do not use it on a work PC. Most of them sleep until needed, so the gain is small.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "hotspot", "work"],
+      "services": [
+        {"name": "icssvc", "start": "disabled", "default": "manual"},
+        {"name": "CscService", "start": "disabled", "default": "manual"},
+        {"name": "WebClient", "start": "disabled", "default": "manual"},
+        {"name": "MSiSCSI", "start": "disabled", "default": "manual"},
+        {"name": "SNMPTRAP", "start": "disabled", "default": "manual"},
+        {"name": "PeerDistSvc", "start": "disabled", "default": "manual"},
+        {"name": "workfolderssvc", "start": "disabled", "default": "manual"},
+        {"name": "AxInstSV", "start": "disabled", "default": "manual"},
+        {"name": "SmsRouter", "start": "disabled", "default": "manual"},
+        {"name": "autotimesvc", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-nvidia-service",
+      "title": "Turn off the NVIDIA service",
+      "sub": "NVIDIA's helper program no longer runs beside your games",
+      "risk": "NVIDIA Control Panel does not open, and the NVIDIA app and its overlay stop working. Some display settings may not be set at start. Undo it before you change anything there.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "nvidia", "services", "memory"],
+      "services": [
+        {"name": "NVDisplay.ContainerLocalSystem", "start": "disabled", "default": "automatic"}
+      ]
     }
   ]
 }

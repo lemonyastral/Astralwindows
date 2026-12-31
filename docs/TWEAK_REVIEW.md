@@ -1,6 +1,6 @@
 # What each tweak really does
 
-Reviewed 2026-12-31, 196 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2026-12-31, 224 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
@@ -47,7 +47,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
 | "Run with priority" in the right-click menu | Windows own way to start a program with a priority. See the tweak for esports games for our test. |
 
-## Works, not FPS (47)
+## Works, not FPS (61)
 
 | Tweak | Verdict |
 |---|---|
@@ -83,6 +83,20 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Stop three logs nobody reads | Three trace sessions that nothing in Windows was found to read. |
 | Stop checking programs for old problems | Windows policies. Less work in the background. |
 | Do not archive apps by itself | A Windows policy. |
+| Stop the service that watches for a slow PC | Does what it says. No FPS gain is claimed. |
+| Stop the services that check your programs | Does what it says. No FPS gain is claimed. |
+| No background jobs that go through your programs | Does what it says. No FPS gain is claimed. |
+| No background jobs that write reports | Does what it says. No FPS gain is claimed. |
+| No background jobs for maps, speech and shop demos | Does what it says. No FPS gain is claimed. |
+| Stop more logs that start with Windows | Does what it says. No FPS gain is claimed. |
+| Stop Windows from timing itself | Does what it says. No FPS gain is claimed. |
+| A fresh Windows at every start | Does what it says. No FPS gain is claimed. |
+| Search follows the power mode | Does what it says. No FPS gain is claimed. |
+| Start the app installer only when needed | Does what it says. No FPS gain is claimed. |
+| Icons instead of thumbnails | Does what it says. No FPS gain is claimed. |
+| Simpler drawing on the desktop | Does what it says. No FPS gain is claimed. |
+| No peek at the desktop | Does what it says. No FPS gain is claimed. |
+| Remove extras from Brave | Does what it says. No FPS gain is claimed. |
 | Turn off Sticky Keys shortcuts | Stops an interruption. No FPS gain. |
 | Stop Alt+Shift from switching keyboard language | Stops an interruption. No FPS gain. |
 | Let your RGB program control the lights | Stops an interruption. No FPS gain. |
@@ -99,7 +113,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Stop asking the local network for names | Does what it says. No lower ping. |
 | Do not hold back copies over the home network | Documented by Microsoft for slow, distant links. Often no difference at home. |
 
-## Privacy (28)
+## Privacy (32)
 
 | Tweak | Verdict |
 |---|---|
@@ -131,6 +145,10 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Search keeps no history | The same switches as in Settings, Search. |
 | Stop usage logs that start with Windows | Two trace sessions for usage data. Not every PC has them. |
 | Turn off Remote Assistance | Documented by Microsoft. |
+| No background jobs from Office | Does what it says. |
+| Turn off Firefox data collection | Does what it says. |
+| Fetch no tips from the internet | Does what it says. |
+| Send no memory dumps | Does what it says. |
 
 ## Look and habit (37)
 
@@ -174,7 +192,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | More pins in Start | Does what it says. |
 | "Restart File Explorer" on the desktop | Does what it says. |
 
-## Experimental, with a warning (51)
+## Experimental, with a warning (61)
 
 | Tweak | Verdict |
 |---|---|
@@ -229,6 +247,16 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Power event values | Microsoft does not describe them and no gain is known. Sleep and battery reports can stop working. |
 | No sleep and driver logging | Battery and sleep reports get empty, and driver problems are harder to find. The gain is very small. |
 | Turn off network discovery | Other PCs, NAS, TVs and printers no longer show up by themselves. Games that open ports in the router can get a strict NAT, with trouble in voice chat and matchmaking. |
+| Turn off the services for connected devices | Night light stops working. Phone Link and nearby sharing stop too, and Bluetooth in Settings can act up. |
+| Turn off contacts and messages | Mail, Calendar and other Store apps that use your contacts can lose them or stop working. |
+| Turn off smart cards and NFC | Card readers for the bank, work or ID cards stop working, and so do some security keys. |
+| Turn off sensors | On laptops and tablets the screen no longer turns or changes brightness by itself. Windows Hello can also have trouble. |
+| Turn off scanners | Scanners, the scanner in your printer and some cameras stop working. |
+| Stop sharing files from this PC | Nobody can open shared folders or printers on this PC. You can still open folders on others. |
+| Turn off the data usage driver | Data usage in Settings and network use per app in Task Manager can be empty. |
+| Turn off crash reports and test versions | Crashes leave no report to search in, troubleshooters fail, and you cannot get test versions of Windows. Microsoft advises against turning two of them off. |
+| Turn off services for companies and mobile data | Mobile hotspot, offline files, web folders and network disks (iSCSI) stop working. Do not use it on a work PC. Most of them sleep until needed, so the gain is small. |
+| Turn off the NVIDIA service | NVIDIA Control Panel does not open, and the NVIDIA app and its overlay stop working. Some display settings may not be set at start. Undo it before you change anything there. |
 
 ## Duplicates removed 2026-12-26
 
