@@ -11,12 +11,12 @@ const mean = (v: (number | null)[]) => {
   return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null;
 };
 
-/** Every jerk on a line of time. The longer it took, the taller it is. */
+/** Every hitch on a line of time. The longer it took, the taller it is. */
 function Line({ r, seconds }: { r: StutterReport; seconds: number }) {
   const top = Math.max(60, ...r.hitches.map((h) => h.ms));
   return (
     <div className="mt-4">
-      <svg viewBox="0 0 1000 60" preserveAspectRatio="none" className="h-14 w-full" role="img" aria-label={`${r.hitches.length} jerks during ${Math.round(seconds)} seconds`}>
+      <svg viewBox="0 0 1000 60" preserveAspectRatio="none" className="h-14 w-full" role="img" aria-label={`${r.hitches.length} hitches during ${Math.round(seconds)} seconds`}>
         <line x1="0" x2="1000" y1="59.5" y2="59.5" stroke="rgba(255,255,255,.14)" vectorEffect="non-scaling-stroke" />
         {r.hitches.map((h) => {
           const x = Math.min(998, (h.at / seconds) * 1000);
@@ -48,7 +48,7 @@ export default function Stutter({ report: r, seconds }: { report: StutterReport;
     <section aria-label="Stutter" className="card !rounded-[1.125rem] px-6 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="font-display text-[1.0625rem] font-semibold"><span aria-hidden="true" className="mr-2.5 inline-block h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />{l.title}</h2>
-        <span className="text-[0.8125rem] text-dim">{r.hitches.length} {r.hitches.length === 1 ? "jerk" : "jerks"}, {r.per_minute < 10 ? r.per_minute.toFixed(1) : Math.round(r.per_minute)} a minute</span>
+        <span className="text-[0.8125rem] text-dim">{r.hitches.length} {r.hitches.length === 1 ? "hitch" : "hitches"}, {r.per_minute < 10 ? r.per_minute.toFixed(1) : Math.round(r.per_minute)} a minute</span>
       </div>
       {r.hitches.length > 0 && <Line r={r} seconds={seconds} />}
       {r.causes.length > 0 && (
@@ -67,7 +67,7 @@ export default function Stutter({ report: r, seconds }: { report: StutterReport;
       </dl>
       <p className="mt-3 text-[0.7812rem] leading-relaxed text-dim">
         {r.limit === "gpu" ? "The graphics card set the pace here, so lower graphics settings give more FPS. " : r.limit === "cpu" ? "The graphics card had power left, so the processor, the memory or an FPS limit set the pace here. " : ""}
-        A jerk is a frame that took at least 2.5 times as long as the ones around it. Astral compares the jerks with the calm moments and says what was different. That is a strong hint, not a proof.
+        A hitch is a frame that took at least 2.5 times as long as the ones around it. Astral compares the hitches with the calm moments and says what was different. That is a strong hint, not a proof.
       </p>
     </section>
   );

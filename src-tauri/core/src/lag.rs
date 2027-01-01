@@ -9,8 +9,11 @@ use std::time::{Duration, Instant};
 
 /// Cloudflare's name server, close to almost everybody.
 const FAR: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
-const DOWN: &str = "https://speed.cloudflare.com/__down?bytes=25000000";
+/// Files and answers made for measuring a line. The next one is used when the one before says no.
+const DOWN: &[&str] = &["https://speed.cloudflare.com/__down?bytes=25000000", "https://hel1-speed.hetzner.com/100MB.bin", "https://fsn1-speed.hetzner.com/100MB.bin", "https://proof.ovh.net/files/100Mb.dat"];
 const UP: &str = "https://speed.cloudflare.com/__up";
+/// What the window looks for: an upload that could not be measured does not spoil the rest.
+pub const NO_SERVER: &str = "The server for this part did not answer. Try again in a few minutes.";
 const AT_ONCE: usize = 6;
 /// A fast line fills itself long before this. Stops the test from eating somebody's whole month.
 const MOST_BYTES: u64 = 700_000_000;
@@ -130,14 +133,30 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().https_only(true).timeout_connect(Some(Duration::from_secs(6))).timeout_global(Some(Duration::from_secs(40))).user_agent("Astral-Windows-Tool").build().into()
 }
 
+/// The first address that gives something, and why the others did not.
+pub fn source(go_on: &dyn Fn() -> bool) -> Result<&'static str, String> {
+    let agent = agent();
+    let mut why = Vec::new();
+    for u in DOWN.iter().take_while(|_| go_on()) {
+        let mut b = [0u8; 4096];
+        match agent.get(*u).call().map_err(|e| e.to_string()).and_then(|r| r.into_body().into_reader().read(&mut b).map_err(|e| e.to_string())) {
+            Ok(n) if n > 0 => return Ok(u),
+            Ok(_) => why.push("nothing came".to_string()),
+            Err(e) => why.push(e),
+        }
+    }
+    Err(format!("No server could fill the line ({}). Try again in a few minutes.", why.join(", ")))
+}
+
 /// Downloads nothing but noise until told to stop.
-fn fill_down(stop: &AtomicBool, bytes: &AtomicU64) {
+fn fill_down(from: &str, stop: &AtomicBool, bytes: &AtomicU64) {
     let agent = agent();
     let mut buf = vec![0u8; 64 * 1024];
     let mut misses = 0;
     while !stop.load(Ordering::Relaxed) && misses < 3 {
-        let Ok(r) = agent.get(DOWN).call() else {
+        let Ok(r) = agent.get(from).call() else {
             misses += 1;
+            std::thread::sleep(Duration::from_millis(300));
             continue;
         };
         let mut from = r.into_body().into_reader();
@@ -168,7 +187,7 @@ impl Read for Zeros<'_> {
         Ok(n)
     }
 }
-fn fill_up(stop: &AtomicBool, bytes: &AtomicU64) {
+fn fill_up(_: &str, stop: &AtomicBool, bytes: &AtomicU64) {
     let agent = agent();
     let mut misses = 0;
     while !stop.load(Ordering::Relaxed) && misses < 3 {
@@ -181,13 +200,14 @@ fn fill_up(stop: &AtomicBool, bytes: &AtomicU64) {
 
 /// One part of the test: "idle", "down" or "up". `go_on` can stop it early.
 pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stage, String> {
-    let fill: Option<fn(&AtomicBool, &AtomicU64)> = match which {
+    let fill: Option<fn(&str, &AtomicBool, &AtomicU64)> = match which {
         "idle" => None,
         "down" => Some(fill_down),
         "up" => Some(fill_up),
         _ => return Err("Unknown part of the test.".into()),
     };
     let far = way_to(FAR, &[443]).ok_or("The internet does not answer. Check the connection and try again.")?;
+    let from = if which == "down" { source(go_on)? } else { "" };
     let home = router().and_then(|r| Some((r, way_to(r, &[80, 443, 53])?)));
     let (stop, bytes) = (AtomicBool::new(false), AtomicU64::new(0));
     let (mut internet, mut near) = (Vec::new(), Vec::new());
@@ -196,7 +216,7 @@ pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stag
         if let Some(f) = fill {
             let (stop, bytes) = (&stop, &bytes);
             for _ in 0..AT_ONCE {
-                s.spawn(move || f(stop, bytes));
+                s.spawn(move || f(from, stop, bytes));
             }
             // The line needs a moment to fill.
             std::thread::sleep(Duration::from_millis(2000));
@@ -218,7 +238,7 @@ pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stag
         return Err("Stopped.".into());
     }
     if speed.is_some_and(|s| s < 0.05) {
-        return Err("The server that fills the line did not answer. Try again in a minute.".into());
+        return Err(NO_SERVER.into());
     }
     let internet = sum_up(&internet).ok_or("The internet stopped answering in the middle of the test.")?;
     Ok(Stage { internet, router: sum_up(&near), mbps: speed })
@@ -246,6 +266,24 @@ mod tests {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         assert!(knock(Ipv4Addr::LOCALHOST, port, Duration::from_secs(1)).is_some());
         assert!(stage("sideways", 1, &|| true).is_err());
+    }
+
+    /// Run by CI with [makers].
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_servers_answer() {
+        let agent = agent();
+        for u in DOWN {
+            let r = agent.get(*u).call().map(|r| (r.status().as_u16(), r.headers().get("content-length").cloned())).map_err(|e| e.to_string());
+            println!("{u}: {r:?}");
+        }
+        for n in [1_000, 1_000_000, 10_000_000] {
+            println!("up {n}: {:?}", agent.post(UP).send(&vec![0u8; n][..]).map(|r| r.status().as_u16()).map_err(|e| e.to_string()));
+        }
+        println!("chosen: {:?}", source(&|| true));
+        for part in ["down", "up"] {
+            println!("{part}: {:?}", stage(part, 4, &|| true));
+        }
     }
 
     #[test]

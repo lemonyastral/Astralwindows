@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
-const [exe, out] = process.argv.slice(2);
-const PAGES = ["Home", "Tweaks", "Games", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Startup apps", "Windows", "Network", "Settings"];
+const [exe, out, drawer] = process.argv.slice(2);
+const PAGES = ["Home", "Tweaks", "Games", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Drivers", "Startup apps", "Windows", "Network", "Settings"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -78,6 +78,54 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await page.getByRole("tab", { name: "In games" }).click();
         await sleep(3000);
         await shot(`${file}-games`);
+        // A program that draws and stands still every third second: Astral must see it, count the pauses and say what they have in common.
+        const game = spawn(path.resolve(drawer), ["70"]);
+        await page.getByRole("radio", { name: "30 s" }).click();
+        await page.getByRole("region", { name: "Overlays" }).waitFor();
+        await button("Start").click();
+        await page.getByRole("region", { name: "Stutter" }).waitFor({ timeout: 90000 });
+        await sleep(1500);
+        const told = await page.getByRole("region", { name: "Stutter" }).innerText();
+        console.log("measured the drawing program:", (await page.getByRole("region", { name: "Result" }).innerText()).replaceAll("\n", " | "), "\n", told);
+        if (!/Something happens every [23]\.\d seconds/.test(told)) throw new Error("The pauses were not recognised");
+        await shot(`${file}-games-measured`);
+        game.kill();
+        // A test that is stopped half way must put the tweak back.
+        await page.getByRole("tab", { name: "Test a tweak" }).click();
+        const on = () => page.evaluate(async (t) => (await window.__TAURI_INTERNALS__.invoke("list_tweaks")).tweaks.find((x) => x.title === t).applied, title);
+        const title = await page.locator("select option:checked").innerText();
+        const before = await on();
+        await button("Start the test").click();
+        await sleep(4000);
+        await shot(`${file}-tweak`);
+        await button("Stop the test").click();
+        await button("Start the test").waitFor({ timeout: 20000 });
+        if ((await on()) !== before) throw new Error(`The test left "${title}" changed`);
+        console.log(`the test of "${title}" was stopped and put it back`);
+      }
+      if (name === "Drivers") {
+        await button("Look for drivers").click();
+        await button("Look again").waitFor({ timeout: 120000 });
+        await sleep(1000);
+        await shot(`${file}-found`);
+        await page.getByRole("tab", { name: "Delay test" }).click();
+        await button("Start").click();
+        await page.getByRole("region", { name: "Result" }).waitFor({ timeout: 60000 });
+        await shot(`${file}-delay`);
+      }
+      if (name === "Network") {
+        await button("Start").click();
+        await button("Test again").waitFor({ timeout: 90000 });
+        await page.getByRole("region", { name: "Lag test" }).scrollIntoViewIfNeeded();
+        await sleep(1000);
+        await shot(`${file}-lag`);
+      }
+      if (name === "Games") {
+        await page.getByLabel("Add a game").fill("Counter-Strike 2");
+        await button("Add").click();
+        await sleep(800);
+        await page.getByRole("region", { name: "Profiles" }).scrollIntoViewIfNeeded();
+        await shot(`${file}-profile`);
       }
       if (name === "Windows") {
         await page.getByRole("tab", { name: "Features" }).click();
@@ -103,12 +151,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Home" }).click();
     await page.keyboard.press("Control+k");
     await sleep(1000);
-    await shot("12-Search");
+    await shot("13-Search");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+j");
     await page.getByRole("log").waitFor({ timeout: 5000 });
     await sleep(1500);
-    await shot("13-Console");
+    await shot("14-Console");
     // Astral's own title bar, on the real desktop: Windows' grey one must be gone and the buttons must work.
     const ask = (what) => page.evaluate((w) => window.__TAURI_INTERNALS__.invoke(`plugin:window|${w}`, { label: "main" }), what);
     const desktop = (file) => execFileSync("powershell", ["-NoProfile", "-Command",
@@ -118,11 +166,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!(await ask("is_maximized"))) await button("Maximize").click();
     await sleep(1500);
     must(await ask("is_maximized"), "fills the screen");
-    desktop("14-Desktop-maximized");
+    desktop("15-Desktop-maximized");
     await button("Restore").click();
     await sleep(1500);
     must(!(await ask("is_maximized")), "goes back to a window");
-    desktop("15-Desktop-window");
+    desktop("16-Desktop-window");
     await button("Minimize").click();
     await sleep(1500);
     must(await ask("is_minimized"), "minimizes");

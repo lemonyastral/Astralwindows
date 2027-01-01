@@ -33,7 +33,9 @@ jobs:
       - name: Ask the driver makers' real pages
         if: contains(github.event.head_commit.message, '[makers]')
         working-directory: src-tauri
-        run: cargo test -p astral-core --lib -- the_makers_answer --ignored --nocapture
+        run: |
+          cargo test -p astral-core --lib -- the_makers_answer --ignored --nocapture
+          cargo test -p astral-core --lib -- the_servers_answer --ignored --nocapture
       - name: The website lists exactly what the app has
         run: python3 site/build.py --check
 
@@ -105,6 +107,13 @@ jobs:
       - name: Update an installed Astral the way the app does it
         shell: pwsh
         run: .github/update-test.ps1
+      - name: Build a program that draws, for the picture test
+        working-directory: src-tauri
+        run: cargo build -p astral-core --example draw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-tools
+          path: src-tauri/target/debug/examples/draw.exe
       - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
@@ -129,6 +138,10 @@ jobs:
         with:
           name: astral-windows-tool
           path: app
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-tools
+          path: tools
       - name: Click through the installer and take pictures
         shell: powershell
         run: .github/installer-pictures.ps1 (Get-ChildItem app -Recurse -Filter *etup*.exe | Select-Object -First 1).FullName shots
@@ -136,7 +149,7 @@ jobs:
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/pw" playwright-core@1
-          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/screenshots.cjs app/astral-windows-tool.exe shots
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/screenshots.cjs app/astral-windows-tool.exe shots tools/draw.exe
       - name: Publish pictures to the ci-screenshots branch
         if: always()
         shell: bash

@@ -681,7 +681,7 @@ fn measure(wait: u32, seconds: u32, save: bool) -> Result<Vec<Run>, String> {
     const OWN: &[&str] = &["astral-windows-tool.exe", "msedgewebview2.exe", "dwm.exe", "csrss.exe"];
     let moments = seen.into_iter().map(|(m, busiest)| Moment { other: busiest.into_iter().find(|(n, _)| !n.eq_ignore_ascii_case(&game) && !OWN.contains(&n.to_lowercase().as_str())), ..m }).collect();
     let report = stutter::explain(times, moments);
-    log::line(Level::Info, format!("{} jerks, {:.1} a minute{}", report.hitches.len(), report.per_minute, report.causes.first().map(|c| format!(". {}: {}", c.title, c.seen)).unwrap_or_default()));
+    log::line(Level::Info, format!("{} hitches, {:.1} a minute{}", report.hitches.len(), report.per_minute, report.causes.first().map(|c| format!(". {}: {}", c.title, c.seen)).unwrap_or_default()));
     let run = Run { at: now_secs(), game, stats, report: Some(report) };
     if save { fps::save(&fps_file(), run) } else { Ok(vec![run]) }
 }

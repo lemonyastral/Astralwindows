@@ -117,7 +117,7 @@ const demoReport: StutterReport = {
   hitches: [[7.2, 41], [14.1, 62], [21.3, 38], [28.2, 55], [35.1, 47], [42.3, 90], [49.2, 44], [56.1, 52], [57.9, 35]].map(([at, ms]) => ({ at, ms })),
   causes: [
     { id: "background", title: "example-backup.exe was working at the same time", seen: "It took up to 31% of the whole processor in 78% of the slow moments, and much less in between.", tip: "Close it while you play. The Games page shows what takes power right now." },
-    { id: "rhythm", title: "Something happens every 7.0 seconds", seen: "7 of 8 pauses between the jerks are equally long.", tip: "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again." },
+    { id: "rhythm", title: "Something happens every 7.0 seconds", seen: "7 of 8 pauses between the hitches are equally long.", tip: "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again." },
   ],
   moments: Array.from({ length: 60 }, (_, i) => ({ at: i + 1, cpu: 48 + 6 * Math.sin(i), thread: 88, cpu_mhz: 5200, cpu_c: 71 + 3 * Math.sin(i / 6), gpu: 74, gpu_mhz: 2600, gpu_c: 64, gpu_hot_c: 77, vram: 0.61, free: 0.42, other: null })),
 };

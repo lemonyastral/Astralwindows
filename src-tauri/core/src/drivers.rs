@@ -443,15 +443,31 @@ pub fn gigabyte_offers(page: &[String]) -> Vec<Offer> {
     out
 }
 
-/// ASUS answers with groups of files.
+/// ASUS answers with groups of files. Titles end with the version and the versions of Windows.
 pub fn asus_offers(json: &str) -> Vec<Offer> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
     let Some(groups) = v["Result"]["Obj"].as_array() else { return Vec::new() };
-    groups.iter().filter_map(|g| g["Files"].as_array()).flatten().filter_map(|f| {
+    groups.iter().filter_map(|g| Some((g["Name"].as_str().unwrap_or(""), g["Files"].as_array()?))).flat_map(|(group, files)| files.iter().filter_map(move |f| {
         let s = |k: &str| f[k].as_str().unwrap_or("").trim().to_string();
-        let version = s("Version").trim_start_matches(['V', 'v']).to_string();
-        (!s("Title").is_empty() && !version.is_empty()).then(|| Offer { title: s("Title"), version, date: date_in(&s("ReleaseDate").replace('/', "-")), file: f["DownloadUrl"].as_str().or_else(|| f["DownloadUrl"]["Global"].as_str()).map(String::from).filter(|u| may_open(u)), eleven: true, ten: true })
-    }).collect()
+        let whole = s("Title");
+        let first = whole.split("<br").next().unwrap_or("").to_string();
+        let version = s("Version").trim_start_matches(['V', 'v', ' ']).to_string();
+        if first.is_empty() || numbers(&version).len() < 2 {
+            return None;
+        }
+        // "Realtek Audio Driver V6.0.9 for Windows 11" without what is shown elsewhere.
+        let b = first.as_bytes();
+        let cut = (1..b.len().saturating_sub(1)).find(|&i| b[i - 1] == b' ' && matches!(b[i], b'V' | b'v') && (b[i + 1].is_ascii_digit() || b[i + 1] == b' ')).unwrap_or(first.len());
+        let mut title = first.get(..cut).unwrap_or(&first).trim().to_string();
+        // Some only say "Audio driver". Their group tells the rest.
+        if kind(&title).is_none() && matches!(group, "LAN" | "Audio" | "Bluetooth" | "Wireless") && !title.to_lowercase().contains("ndis") {
+            title = format!("{title} ({group})");
+        }
+        let low = whole.to_lowercase();
+        let (ten, eleven) = (low.contains("windows 10"), low.contains("windows 11"));
+        let file = f["DownloadUrl"]["Global"].as_str().map(|u| if u.starts_with("/pub/") { format!("https://dlcdnets.asus.com{}", u.replace(' ', "%20")) } else { u.to_string() }).filter(|u| may_open(u));
+        Some(Offer { title, version, date: date_in(&s("ReleaseDate").replace('/', "-")), file, eleven: eleven || !ten, ten: ten || !eleven })
+    })).collect()
 }
 
 /// ASRock lists "Realtek Lan driver ver:10.72.524.2024", then Windows versions, size and date.
@@ -459,8 +475,10 @@ pub fn asrock_offers(page: &[String]) -> Vec<Offer> {
     page.iter().enumerate().filter_map(|(i, w)| {
         let (title, version) = w.split_once("ver:")?;
         let version = version.split_whitespace().next().filter(|v| numbers(v).len() >= 2)?.trim_end_matches(',').to_string();
-        let part = page[i.saturating_sub(4)..(i + 6).min(page.len())].join(" ");
-        let date = page[i..(i + 8).min(page.len())].iter().find_map(|w| {
+        let part = page[i + 1..(i + 6).min(page.len())].iter().take_while(|w| !w.contains("ver:")).cloned().collect::<Vec<_>>().join(" ");
+        // "2026/9/29" or "10/13/2026", sometimes right after the size.
+        let date = page[i + 1..(i + 8).min(page.len())].iter().take_while(|w| !w.contains("ver:")).find_map(|w| {
+            let w = w.rsplit("MB").next()?.trim();
             let p: Vec<u32> = w.split('/').map(|x| x.trim().parse().ok()).collect::<Option<_>>()?;
             match p[..] {
                 [y, m, d] if y > 2000 => Some(format!("{y}-{m:02}-{d:02}")),
@@ -468,7 +486,7 @@ pub fn asrock_offers(page: &[String]) -> Vec<Offer> {
                 _ => None,
             }
         });
-        Some(Offer { title: title.trim().into(), version, date, file: None, eleven: part.contains("11"), ten: part.contains("10 64") })
+        Some(Offer { title: title.trim().into(), version, date, file: None, eleven: part.contains("Windows® 11") || part.contains("Windows 11"), ten: part.contains("Windows® 10") || part.contains("Windows 10") })
     }).collect()
 }
 
@@ -546,7 +564,7 @@ fn board(web: &dyn Web, pc: &Pc) -> Vec<Item> {
     const OPEN: &str = "Astral cannot read this maker's list by itself. Open the page and take the newest sound and network drivers.";
     // A whole PC from one maker has its drivers on that maker's page, whoever made the board.
     let whole: &[(&str, &str, &str)] = &[("dell", "Dell", "https://www.dell.com/support/home/"), ("alienware", "Dell", "https://www.dell.com/support/home/"), ("hewlett", "HP", "https://support.hp.com/drivers"), ("hp", "HP", "https://support.hp.com/drivers"), ("lenovo", "Lenovo", "https://support.lenovo.com/"), ("acer", "Acer", "https://www.acer.com/support/drivers-and-manuals"), ("microsoft", "Microsoft", "https://support.microsoft.com/surface/drivers-and-firmware")];
-    if let Some((_, m, p)) = whole.iter().find(|w| system.starts_with(w.0)) {
+    if let Some((_, m, p)) = whole.iter().find(|w| system.starts_with(w.0)).filter(|w| w.1 != "Microsoft" || pc.model.starts_with("Surface")) {
         return only(m, p.to_string(), "The page can find the right drivers by the PC's serial number.");
     }
     let (items, maker, page) = if maker.contains("micro-star") || maker == "msi" {
@@ -572,14 +590,14 @@ fn board(web: &dyn Web, pc: &Pc) -> Vec<Item> {
         let page = format!("https://www.asus.com/supportonly/{}/helpdesk_download/", name.to_lowercase().replace(' ', "%20"));
         let os = if pc.build >= 22000 { 52 } else { 45 };
         let model = name.replace(' ', "%20");
-        let asks = [format!("https://www.asus.com/support/webapi/product/GetPDDrivers?website=global&model={model}&pdid=0&mode=&cpu=&osid={os}&active=&LevelTagId=0&systemCode=asus"), format!("https://rog.asus.com/support/webapi/product/GetPDDrivers?website=global&model={model}&pdid=0&mode=&cpu=&osid={os}&active=&LevelTagId=0&systemCode=rog")];
+        let asks = ["asus", "rog"].map(|c| format!("https://www.asus.com/support/webapi/ProductV2/GetPDDrivers?website=global&model={model}&osid={os}&systemCode={c}"));
         let (_, offers) = first_page(web, &asks, &asus_offers);
         (board_items(pc, "ASUS", &page, &offers), "ASUS", page)
     } else if maker.contains("asrock") {
         let amd = pc.cpu.to_lowercase().contains("amd");
-        let page = format!("https://www.asrock.com/mb/{}/{}/index.asp", if amd { "AMD" } else { "Intel" }, name.replace(' ', "%20").replace('/', ""));
+        let page = format!("https://www.asrock.com/mb/{}/{}/download.html", if amd { "AMD" } else { "Intel" }, name.replace(' ', "%20").replace('/', ""));
         let (_, offers) = first_page(web, &[page.clone()], &|h| asrock_offers(&words(h)));
-        (board_items(pc, "ASRock", &page, &offers), "ASRock", format!("{page}#Download"))
+        (board_items(pc, "ASRock", &page, &offers), "ASRock", page)
     } else if maker.contains("biostar") {
         (Vec::new(), "Biostar", "https://www.biostar.com.tw/app/en/support/download.php".to_string())
     } else {
@@ -720,8 +738,18 @@ mod tests {
     fn gigabyte_and_asrock_lists_are_read() {
         let p = words("<b>Description</b><i>Realtek LAN Driver</i><b>Version</b><i>11.29.50.0202</i><b>OS</b><i>Windows 11 64bit</i><b>Size</b><i>12 MB</i><b>Date</b><i>Jun 24, 2026</i><b>Description</b><b>Version</b><b>OS</b><b>Size</b><b>Date</b>");
         assert_eq!(gigabyte_offers(&p), [Offer { title: "Realtek LAN Driver".into(), version: "11.29.50.0202".into(), date: Some("2026-06-24".into()), file: None, eleven: true, ten: false }]);
-        let p = words("<td>Realtek Lan driver ver:11.21.903.2024</td><td>Windows® 11 64bit</td><td>5MB</td><td>2024/11/5</td>");
-        assert_eq!(asrock_offers(&p), [Offer { title: "Realtek Lan driver".into(), version: "11.21.903.2024".into(), date: Some("2024-11-05".into()), file: None, eleven: true, ten: false }]);
+        let p = words("<td>Intel Wireless Lan driver ver:22.2</td><td>Windows® 10 64bit</td><td>5.39MB2026/9/29</td><td>Realtek Lan driver ver:11.21.903.2024</td><td>Windows® 11 64bit</td><td>5MB</td><td>2024/11/5</td>");
+        assert_eq!(asrock_offers(&p), [Offer { title: "Intel Wireless Lan driver".into(), version: "22.2".into(), date: Some("2026-09-29".into()), file: None, eleven: false, ten: true }, Offer { title: "Realtek Lan driver".into(), version: "11.21.903.2024".into(), date: Some("2024-11-05".into()), file: None, eleven: true, ten: false }]);
+    }
+
+    #[test]
+    fn the_answer_from_asus_is_read() {
+        let o = asus_offers(r#"{"Result":{"Obj":[{"Name":"LAN","Files":[{"Title":"Intel I226 LAN driver V2.1.5.10 for Windows 11 64-bit.","Version":"2.1.5.10","ReleaseDate":"2026/03/31","DownloadUrl":{"Global":"/pub/ASUS/mb/a b.zip"}},{"Title":"Intel I225 LAN Driver V1.1.4.38 For Windows 10 64-bit.<br/>NDIS","Version":"V1.1.4.38","ReleaseDate":"2023/11/06","DownloadUrl":{"Global":"https://evil.example/x"}},{"Title":"Tool","Version":"","ReleaseDate":""}]}]}}"#);
+        assert_eq!(o, [
+            Offer { title: "Intel I226 LAN driver".into(), version: "2.1.5.10".into(), date: Some("2026-03-31".into()), file: Some("https://dlcdnets.asus.com/pub/ASUS/mb/a%20b.zip".into()), eleven: true, ten: false },
+            Offer { title: "Intel I225 LAN Driver".into(), version: "1.1.4.38".into(), date: Some("2023-11-06".into()), file: None, eleven: false, ten: true },
+        ]);
+        assert!(asus_offers(r#"{"Result":null,"Status":"FAIL"}"#).is_empty() && asus_offers("").is_empty());
     }
 
     #[test]
@@ -800,7 +828,7 @@ mod tests {
             }
         }
         // What the ones that are hard to read really send.
-        for u in ["https://www.asrock.com/mb/AMD/B650M%20Pro%20RS%20WiFi/index.asp", "https://www.gigabyte.com/Motherboard/B650-AORUS-ELITE-AX-rev-12/support", "https://www.gigabyte.com/Motherboard/B650-AORUS-ELITE-AX/support", "https://www.amd.com/en/support/downloads/drivers.html/chipsets/am5/b650.html", "https://www.intel.com/content/www/us/en/download/19347/chipset-inf-utility.html", "https://www.asus.com/supportonly/rog%20strix%20z790-f%20gaming%20wifi/helpdesk_download/", "https://www.asus.com/support/webapi/product/GetPDDrivers?website=global&model=ROG%20STRIX%20Z790-F%20GAMING%20WIFI&pdid=0&mode=&cpu=&osid=52&active=&LevelTagId=0&systemCode=asus", "https://www.asus.com/support/webapi/ProductV2/GetPDDrivers?website=global&model=ROG%20STRIX%20Z790-F%20GAMING%20WIFI&osid=52&systemCode=asus"] {
+        for u in ["https://www.asrock.com/mb/AMD/B650M%20Pro%20RS%20WiFi/download.html", "https://www.intel.com/content/www/us/en/download/19347/chipset-inf-utility.html"] {
             match Internet.get(u) {
                 Ok(t) => {
                     let w = words(&t);

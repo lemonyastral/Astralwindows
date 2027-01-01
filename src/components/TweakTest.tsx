@@ -25,7 +25,7 @@ function judge(runs: FpsRun[], key: Key) {
 
 /** Measures one tweak the fair way: four runs in the same place, with it off, on, on and off. */
 export default function TweakTest({ tweaks, onListing, say, log }: Props) {
-  const list = useMemo(() => tweaks.filter((t) => t.kind === "toggle" && t.implemented && t.requires === "none" && !t.risk && !t.unsupported_reason).sort((a, b) => Number(!!b.helps) - Number(!!a.helps) || a.title.localeCompare(b.title)), [tweaks]);
+  const list = useMemo(() => tweaks.filter((t) => t.kind === "toggle" && t.implemented && t.requires === "none" && !t.risk && !t.unsupported_reason).sort((a, b) => Number(!!b.helps) - Number(!!a.helps) || Number(b.category === "Gaming") - Number(a.category === "Gaming") || a.title.localeCompare(b.title)), [tweaks]);
   const [id, setId] = useState("");
   const [runs, setRuns] = useState<FpsRun[]>([]);
   const [from, setFrom] = useState<number | null>(null);

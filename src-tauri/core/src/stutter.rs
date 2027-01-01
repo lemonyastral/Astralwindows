@@ -84,7 +84,7 @@ pub fn hitches(t: &[i64]) -> Vec<Hitch> {
             continue;
         }
         let at = (t[i + 1] - t[0]) as f64 / 1e7;
-        // One jerk is often several slow frames in a row.
+        // One hitch is often several slow frames in a row.
         match out.last_mut().filter(|h| at - h.at < 0.25) {
             Some(h) => h.ms = h.ms.max(ms),
             None => out.push(Hitch { at, ms }),
@@ -226,7 +226,7 @@ fn rhythm(all: &[Hitch]) -> Option<Cause> {
     let usual = median(&mut between);
     let same = between.iter().filter(|b| (**b - usual).abs() <= usual * 0.1).count();
     (usual >= 1.0 && share(same, between.len()) >= 0.7).then(|| {
-        cause("rhythm", format!("Something happens every {usual:.1} seconds"), format!("{same} of {} pauses between the jerks are equally long.", between.len()), "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again.")
+        cause("rhythm", format!("Something happens every {usual:.1} seconds"), format!("{same} of {} pauses between the hitches are equally long.", between.len()), "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again.")
     })
 }
 
@@ -268,8 +268,8 @@ mod tests {
         assert!(hitches(&frames(20.0, &[], 0)).is_empty());
         assert_eq!(hitches(&frames(20.0, &[5.0, 12.0], 60)).len(), 2);
         assert!(hitches(&frames(20.0, &[5.0], 10)).is_empty(), "5 ms late is not seen");
-        assert!(hitches(&frames(20.0, &[5.0], 4000)).is_empty(), "a loading screen is not a jerk");
-        assert_eq!(hitches(&frames(20.0, &[5.0, 5.05, 5.1], 30)).len(), 1, "slow frames in a row are one jerk");
+        assert!(hitches(&frames(20.0, &[5.0], 4000)).is_empty(), "a loading screen is not a hitch");
+        assert_eq!(hitches(&frames(20.0, &[5.0, 5.05, 5.1], 30)).len(), 1, "slow frames in a row are one hitch");
         // A steady 30 FPS is slow but not uneven.
         assert!(hitches(&(0..600).map(|i| i * 333_333).collect::<Vec<_>>()).is_empty());
         assert!(hitches(&[]).is_empty() && hitches(&[1]).is_empty());

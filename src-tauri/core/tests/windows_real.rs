@@ -868,7 +868,7 @@ fn slow_frames_are_found_and_explained() {
     let mut t: Vec<i64> = frames.iter().filter(|(k, _)| k.0 == me).flat_map(|(_, v)| v.clone()).collect();
     t.sort_unstable();
     let r = stutter::explain(&t, moments.into_inner().unwrap());
-    println!("usual {:.1} ms, jerks {:?}, level {}, {} readings, {:?}", r.usual_ms, r.hitches, r.level, r.moments.len(), r.causes);
+    println!("usual {:.1} ms, hitches {:?}, level {}, {} readings, {:?}", r.usual_ms, r.hitches, r.level, r.moments.len(), r.causes);
     assert!((14.0..=17.5).contains(&r.usual_ms));
     assert!(r.moments.len() >= 5 && r.moments.iter().all(|m| m.at > 0.0 && m.at < 15.0), "the clocks do not fit: {:?}", r.moments);
 }
@@ -882,8 +882,10 @@ fn drivers_are_timed() {
     assert!(modules.len() > 50);
     for round in 0..2 {
         let start = Instant::now();
+        // The second time with something to do: real traffic must show in the network's part.
+        let busy = (round == 1).then(|| std::thread::spawn(|| astral_core::lag::stage("down", 4, &|| true).map(|s| s.mbps)));
         let r = latency::measure(|| start.elapsed() < Duration::from_secs(6)).unwrap();
-        println!("round {round}, {:.1} s", r.seconds);
+        println!("round {round}, {:.1} s, {:.0} events a second, traffic {:?}", r.seconds, r.drivers.iter().map(|d| d.per_second).sum::<f64>(), busy.map(|b| b.join().unwrap()));
         for d in &r.drivers {
             println!("  {:<22} {:<40} worst {:>8.1} us, mean {:>6.1}, {:>7.1}/s, long {}, {}", d.file, d.what, d.worst_us, d.average_us, d.per_second, d.long, d.level);
         }
@@ -901,7 +903,8 @@ fn the_ping_is_measured_with_a_full_line() {
     for part in ["idle", "down", "up"] {
         let s = lag::stage(part, 4, &|| true);
         println!("{part}: {s:?}");
-        assert!(s.is_ok());
+        // Whether a server for uploads answers is not up to us.
+        assert!(s.is_ok() || part == "up" && s == Err(lag::NO_SERVER.to_string()));
     }
 }
 
