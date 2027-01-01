@@ -568,8 +568,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 let _ = self.sh.service_start_type(&svc, *start);
             }
             if let (Some(svc), RawVal::Dword(4)) = (service_of(op.hive, &op.key, &op.name), &op.value) {
-                // Taking out a driver while it works can freeze Windows. It is gone after the next restart instead.
-                if !matches!(self.reg.read(op.hive, &op.key, "Type"), Ok(Some(RawVal::Dword(1 | 2 | 8)))) {
+                if !self.is_driver(op.hive, &op.key) {
                     let _ = self.sh.run("sc", &["stop", &svc]);
                 }
             }
@@ -584,9 +583,16 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             let _ = self.sh.service_start_type(&svc, *start);
         }
         if let (Some(svc), Some(RawVal::Dword(2))) = (service_of(s.hive, &s.key, &s.name), &s.prev) {
-            let _ = self.sh.run("sc", &["start", &svc]);
+            if !self.is_driver(s.hive, &s.key) {
+                let _ = self.sh.run("sc", &["start", &svc]);
+            }
         }
         Ok(())
+    }
+
+    /// Taking a driver out or putting it in while Windows runs can freeze the PC. Drivers change at the next restart instead.
+    fn is_driver(&self, hive: Hive, key: &str) -> bool {
+        matches!(self.reg.read(hive, key, "Type"), Ok(Some(RawVal::Dword(1 | 2 | 8))))
     }
 
     fn restore_one(&mut self, s: &Saved) -> Result<(), String> {
@@ -1862,7 +1868,7 @@ mod tests {
     }
 
     #[test]
-    fn a_driver_is_never_stopped_while_windows_runs() {
+    fn a_driver_is_never_stopped_or_started_while_windows_runs() {
         let cat = r#"{ "categories": ["Performance"], "tweaks": [ { "id": "d", "title": "Driver", "sub": "s", "category": "Performance", "kind": "service", "requires": "restart",
             "services": [ { "name": "TestDrv", "start": "disabled", "default": "automatic" }, { "name": "TestSvc", "start": "disabled", "default": "automatic" } ] } ] }"#;
         let mut e = ext("driver", cat, None, &[]);
@@ -1872,6 +1878,9 @@ mod tests {
         e.eng.set("d", true).unwrap();
         let calls = e.calls.borrow().join("\n");
         assert!(calls.contains("stop TestSvc") && !calls.contains("stop TestDrv"), "{calls}");
+        e.eng.set("d", false).unwrap();
+        let calls = e.calls.borrow().join("\n");
+        assert!(calls.contains("start TestSvc") && !calls.contains("start TestDrv"), "{calls}");
     }
 
     #[test]

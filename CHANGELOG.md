@@ -12,6 +12,8 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - 51 new tweaks, 224 in all. Among them: free the Print Screen key, stop accidental Narrator and mouse keys, "Run with priority" and "Restart File Explorer" in the right-click menu, faster copies to a NAS, long file paths, and less data from Office and Search. Six of them are in Experimental with a warning.
 - 28 of the new tweaks make Windows itself lighter: fewer services and scheduled jobs in the background, fewer logs, Fast Startup off, and less from Brave, Firefox and Office. Ten of them are in Experimental, because something stops working. No FPS gain is measured for these.
 - "Shortest key repeat delay" no longer turns Num Lock on or off.
+- Astral never stops or starts a driver while Windows runs, because that can freeze the PC. Drivers change at the next restart.
+- A scheduled job that Windows keeps for itself no longer stops the rest of a tweak.
 
 ## 0.2.3
 

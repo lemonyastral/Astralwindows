@@ -167,7 +167,7 @@ jobs:
           cp "$(find app -name '*etup*.exe' | head -1)" oem/setup.exe
           docker run -d --name pc -e VERSION=11e -e RAM_SIZE=9G -e CPU_CORES=4 -e DISK_SIZE=50G -p 8006:8006 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -v "$PWD/pc:/storage" -v "$PWD/oem:/oem" docker.io/dockurr/windows:6.06
           (docker logs -f pc 2>&1 | grep -v '%' | sed 's/^/   pc: /' &)
-          python3 .github/restart/listen.py 25
+          python3 .github/restart/listen.py 15
       - name: Publish the pictures
         if: always()
         run: |
