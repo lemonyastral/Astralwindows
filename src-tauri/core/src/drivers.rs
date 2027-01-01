@@ -459,20 +459,20 @@ pub fn asus_offers(json: &str) -> Vec<Offer> {
         let s = |k: &str| f[k].as_str().unwrap_or("").trim().to_string();
         let whole = s("Title");
         let first = whole.split("<br").next().unwrap_or("").to_string();
-        let version = s("Version").trim_start_matches(['V', 'v', ' ']).to_string();
+        let version = s("Version").trim_start_matches(|c: char| !c.is_ascii_digit()).to_string();
         if first.is_empty() || numbers(&version).len() < 2 {
             return None;
         }
         // "Realtek Audio Driver V6.0.9 for Windows 11" without what is shown elsewhere.
         let b = first.as_bytes();
-        let cut = (1..b.len().saturating_sub(1)).find(|&i| b[i - 1] == b' ' && matches!(b[i], b'V' | b'v') && (b[i + 1].is_ascii_digit() || b[i + 1] == b' ')).unwrap_or(first.len());
+        let cut = (1..b.len().saturating_sub(1)).find(|&i| b[i - 1] == b' ' && matches!(b[i], b'V' | b'v') && (b[i + 1].is_ascii_digit() || b[i + 1] == b' ' || b.get(i + 2).is_some_and(u8::is_ascii_digit))).unwrap_or(first.len());
         let mut title = first.get(..cut).unwrap_or(&first).split_whitespace().collect::<Vec<_>>().join(" ");
         // Some only say "Audio driver". Their group tells the rest.
         if kind(&title).is_none() && matches!(group, "LAN" | "Audio" | "Bluetooth" | "Wireless") && !title.to_lowercase().contains("ndis") {
             title = format!("{title} ({group})");
         }
         let low = whole.to_lowercase();
-        let (ten, eleven) = (low.contains("windows 10"), low.contains("windows 11"));
+        let (ten, eleven) = (low.contains("windows 10"), ["windows 11", "10/11", "10 & 11", "10 and 11", "10 / 11"].iter().any(|w| low.contains(w)));
         let file = f["DownloadUrl"]["Global"].as_str().map(|u| if u.starts_with("/pub/") { format!("https://dlcdnets.asus.com{}", u.replace(' ', "%20")) } else { u.to_string() }).filter(|u| may_open(u));
         Some(Offer { title, version, date: date_in(&s("ReleaseDate").replace('/', "-")), file, eleven: eleven || !ten, ten: ten || !eleven })
     })).collect()
@@ -531,12 +531,25 @@ fn device_for<'a>(devices: &'a [Device], title: &str, kind: (&str, &str)) -> Opt
     })
 }
 
+/// Realtek has one sound driver for chips on the board (6.0) and another for chips connected over USB (6.2 and up).
+fn other_realtek(installed: &str, page: &str) -> bool {
+    let on_board = |v: &str| match numbers(v)[..] {
+        [6, n, _, _] => Some(n == 0),
+        [n, _] if n >= 1000 => Some(true),
+        _ => None,
+    };
+    matches!((on_board(installed), on_board(page)), (Some(a), Some(b)) if a != b)
+}
+
 /// Keeps the drivers that are for something in this PC, the newest of each.
 pub fn board_items(pc: &Pc, maker: &str, page: &str, offers: &[Offer]) -> Vec<Item> {
     let mut out: Vec<Item> = Vec::new();
     for o in offers.iter().filter(|o| if pc.build >= 22000 { o.eleven } else { o.ten }) {
         let Some(k) = kind(&o.title) else { continue };
         let Some(d) = device_for(&pc.devices, &o.title, k) else { continue };
+        if k.0 == "Sound" && other_realtek(&d.version, &o.version) {
+            continue;
+        }
         let s = match state(Some(&d.version), Some(&o.version)) {
             // Other numbers, but a driver from after the release cannot be older than it.
             "compare" if o.date.as_ref().is_some_and(|r| !d.date.is_empty() && d.date >= *r) => "ok",
@@ -747,6 +760,12 @@ mod tests {
     }
 
     #[test]
+    fn the_two_sound_drivers_from_realtek_are_not_mixed() {
+        assert!(other_realtek("6.0.9700.1", "6.3.9600.2342") && other_realtek("6.4.0.2420", "10007.1"));
+        assert!(!other_realtek("6.0.9700.1", "6.0.9927.1") && !other_realtek("6.0.9700.1", "10007.1") && !other_realtek("6.3.9600.2342", "6.4.0.2443") && !other_realtek("1.2.3", "6.0.1.1"));
+    }
+
+    #[test]
     fn gigabyte_and_asrock_lists_are_read() {
         let p = words("<b>Description</b><i>Realtek LAN Driver</i><b>Version</b><i>11.29.50.0202</i><b>OS</b><i>Windows 11 64bit</i><b>Size</b><i>12 MB</i><b>Date</b><i>Jun 24, 2026</i><b>Description</b><b>Version</b><b>OS</b><b>Size</b><b>Date</b>");
         assert_eq!(gigabyte_offers(&p), [Offer { title: "Realtek LAN Driver".into(), version: "11.29.50.0202".into(), date: Some("2026-06-24".into()), file: None, eleven: true, ten: false }]);
@@ -756,10 +775,11 @@ mod tests {
 
     #[test]
     fn the_answer_from_asus_is_read() {
-        let o = asus_offers(r#"{"Result":{"Obj":[{"Name":"LAN","Files":[{"Title":"Intel I226 LAN driver V2.1.5.10 for Windows 11 64-bit.","Version":"2.1.5.10","ReleaseDate":"2026/03/31","DownloadUrl":{"Global":"/pub/ASUS/mb/a b.zip"}},{"Title":"Intel I225 LAN Driver V1.1.4.38 For Windows 10 64-bit.<br/>NDIS","Version":"V1.1.4.38","ReleaseDate":"2023/11/06","DownloadUrl":{"Global":"https://evil.example/x"}},{"Title":"Tool","Version":"","ReleaseDate":""}]}]}}"#);
+        let o = asus_offers(r#"{"Result":{"Obj":[{"Name":"LAN","Files":[{"Title":"Intel I226 LAN driver V2.1.5.10 for Windows 11 64-bit.","Version":"2.1.5.10","ReleaseDate":"2026/03/31","DownloadUrl":{"Global":"/pub/ASUS/mb/a b.zip"}},{"Title":"Intel I225 LAN Driver V1.1.4.38 For Windows 10 64-bit.<br/>NDIS","Version":"V1.1.4.38","ReleaseDate":"2023/11/06","DownloadUrl":{"Global":"https://evil.example/x"}},{"Title":"Realtek USB Audio Driver VB6.3.9600.2342 For Windows 10/11 64-bit.","Version":"VB6.3.9600.2342","ReleaseDate":"2023/03/31"},{"Title":"Tool","Version":"","ReleaseDate":""}]}]}}"#);
         assert_eq!(o, [
             Offer { title: "Intel I226 LAN driver".into(), version: "2.1.5.10".into(), date: Some("2026-03-31".into()), file: Some("https://dlcdnets.asus.com/pub/ASUS/mb/a%20b.zip".into()), eleven: true, ten: false },
             Offer { title: "Intel I225 LAN Driver".into(), version: "1.1.4.38".into(), date: Some("2023-11-06".into()), file: None, eleven: false, ten: true },
+            Offer { title: "Realtek USB Audio Driver".into(), version: "6.3.9600.2342".into(), date: Some("2023-03-31".into()), file: None, eleven: true, ten: true },
         ]);
         assert!(asus_offers(r#"{"Result":null,"Status":"FAIL"}"#).is_empty() && asus_offers("").is_empty());
     }
