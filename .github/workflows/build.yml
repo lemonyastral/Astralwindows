@@ -186,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ["0.2.0", "0.2.1"]
+        from: ["0.2.0", "0.2.2", "0.2.3"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
