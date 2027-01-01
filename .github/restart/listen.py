@@ -21,8 +21,9 @@ while not done.wait(10):
         errors.append(f"no word from the PC for {sys.argv[1]} minutes")
         # What is on its screen? The virtual PC's own control channel can tell even when Windows cannot.
         try:
-            subprocess.run(["docker", "exec", "pc", "bash", "-c", "exec 3<>/dev/tcp/localhost/7100; echo 'screendump /storage/frozen.ppm' >&3; sleep 4; timeout 1 cat <&3"], timeout=30)
-            with open("pc/frozen.ppm", "rb") as f: open("pictures/frozen.ppm", "wb").write(f.read())
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "vncdotool"], timeout=120)
+            at = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", "pc"], capture_output=True, text=True).stdout.strip()
+            subprocess.run([sys.executable, "-m", "vncdotool.command", "-s", at + "::5900", "capture", "pictures/frozen.png"], timeout=60)
         except Exception as e: print("no picture of the screen:", e)
         break
 print("\n".join(["", "Problems:", *errors]) if errors else "\nEverything worked.")

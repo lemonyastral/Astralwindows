@@ -37,7 +37,7 @@
   {"id": "LibreWolf.LibreWolf", "title": "LibreWolf", "sub": "Firefox without data collection", "group": "Browsers", "find": ["LibreWolf"]},
   {"id": "TorProject.TorBrowser", "title": "Tor Browser", "sub": "Browses through the Tor network", "group": "Browsers", "find": ["Tor Browser"]},
   {"id": "Discord.Discord", "title": "Discord", "sub": "Voice and chat", "group": "Talk", "find": ["Discord"]},
-  {"id": "TeamSpeakSystems.TeamSpeakClient.Beta.6", "title": "TeamSpeak", "sub": "Voice chat with low delay", "group": "Talk", "find": ["TeamSpeak", "TeamSpeak 3 Client"]},
+  {"id": "TeamSpeakSystems.TeamSpeakClient", "title": "TeamSpeak", "sub": "Voice chat with low delay. Opens its own installer", "group": "Talk", "window": true, "find": ["TeamSpeak", "TeamSpeak 3 Client"]},
   {"id": "Telegram.TelegramDesktop", "title": "Telegram", "sub": "Messages", "group": "Talk", "find": ["Telegram Desktop"]},
   {"id": "OpenWhisperSystems.Signal", "title": "Signal", "sub": "Private messages", "group": "Talk", "find": ["Signal"]},
   {"id": "Zoom.Zoom", "title": "Zoom", "sub": "Video meetings", "group": "Talk", "find": ["Zoom", "Zoom Workplace"]},

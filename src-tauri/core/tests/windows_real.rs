@@ -859,6 +859,7 @@ fn every_program_in_the_list_installs() {
     let names = || programs::scan(&reg, &real_env).unwrap().into_iter().map(|p| p.name).collect::<Vec<_>>();
     let (mut bad, mut unseen) = (Vec::new(), Vec::new());
     for p in winget::packages().iter().enumerate().filter(|(n, p)| if only.is_empty() { n % of == part } else { only.split(',').any(|o| o == p.id) }).map(|(_, p)| p) {
+        if p.window { println!("{}: needs somebody to click", p.id); continue }
         let before = names();
         if winget::mark(&before).iter().any(|q| q.id == p.id && q.installed) {
             println!("{}: on the machine already", p.id);

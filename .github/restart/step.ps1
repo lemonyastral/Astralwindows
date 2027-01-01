@@ -102,7 +102,14 @@ try {
   switch ($step) {
     0 {
       # Windows finishes its own first sign-in with the next start. What it changes then is not Astral's doing.
-      if (-not (Test-Path "$dir\second.txt")) { Set-Content "$dir\second.txt" 1; Restart-To 0 }
+      if (-not (Test-Path "$dir\second.txt")) {
+        Set-Content "$dir\second.txt" 1
+        # This virtual Windows comes with UAC off. Nearly every real PC has it on, and then a normal window is not an administrator.
+        $uac = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        Tell "UAC was $((Get-ItemProperty $uac).EnableLUA)"
+        Set-ItemProperty $uac EnableLUA 1 -Type DWord
+        Restart-To 0
+      }
       Tell "pages: $(T 'pages()')"
       # As late as possible: Windows turns the advertising ID off by itself some minutes after the first sign-in.
       T 'state()' | Set-Content "$dir\before.json"
@@ -122,8 +129,6 @@ try {
       # Restarted in the middle of Game Mode, as after a crash.
       Tell "game mode after a restart: $(T 'gameOff()')"
       Compare-Before 'after undo and a restart'
-      Tell "Spotify: $(T "install('Spotify.Spotify')")"
-      Tell "Opera GX: $(T "install('Opera.OperaGX')")"
       Tell "pages: $(T 'pages()')"
       All-On 'true'
       bcdedit /set '{current}' safeboot network | Out-Null
@@ -141,6 +146,8 @@ try {
     }
     4 {
       Compare-Before 'after safe mode and a restart'
+      Tell "Spotify: $(T "install('Spotify.Spotify')")"
+      Tell "Opera GX: $(T "install('Opera.OperaGX')")"
       Tell 'DONE'
     }
   }

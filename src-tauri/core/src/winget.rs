@@ -17,6 +17,9 @@ pub struct Package {
     /// The folder, for the few installers that insist on being told. `%ProgramFiles(x86)%` and such are filled in.
     #[serde(default, skip_serializing)]
     pub place: Option<String>,
+    /// Its installer hangs when it may not show its window, so the person clicks through it.
+    #[serde(default, skip_serializing)]
+    pub window: bool,
     #[serde(skip_deserializing)]
     pub installed: bool,
 }
@@ -226,6 +229,11 @@ mod real {
             let place = packages().iter().find(|p| p.id == *id && !upgrade).and_then(|p| p.place.as_deref()).map(|p| p.replace("%ProgramFiles(x86)%", &std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".into())));
             if let Some(p) = &place {
                 args.extend(["--location", p]);
+            }
+            if packages().iter().any(|p| p.id == *id && p.window) {
+                args.iter_mut().filter(|a| **a == "--silent").for_each(|a| *a = "--interactive");
+                // winget does not allow both.
+                args.retain(|a| *a != "--disable-interactivity");
             }
             let (mut code, _) = job::run(&tool, &args)?;
             if code == NOT_AS_ADMIN {
