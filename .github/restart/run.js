@@ -10,16 +10,20 @@ window.__t = {
     const l = await this.call("list_tweaks");
     return l.e ? { error: l.e } : Object.fromEntries(l.v.tweaks.map((t) => [t.id, `${t.applied} ${t.selected}`]));
   },
-  async allOn(only) {
+  async todo(only) {
+    const l = await this.call("list_tweaks");
+    return l.e ? [] : l.v.tweaks.filter((t) => t.implemented && (!only || t.risk)).map((t) => t.id);
+  },
+  async allOn(only, ids) {
     const start = await this.call("list_tweaks"), wrong = [], on = [];
     if (start.e) return { wrong: [start.e], on };
-    for (const t of start.v.tweaks.filter((t) => t.implemented && (!only || t.risk))) {
+    for (const t of start.v.tweaks.filter((t) => t.implemented && (!only || t.risk) && (!ids || ids.includes(t.id)))) {
       const option = t.options.map((o) => o.id).filter((o) => o !== t.baseline && o !== t.selected).pop();
       if (t.kind === "choice" ? !option : t.applied) continue;
       const r = t.kind === "choice" ? await this.call("set_choice", { id: t.id, option }) : await this.call("set_tweak", { id: t.id, enabled: true });
       r.e ? wrong.push(`${t.id}: ${r.e}`) : on.push(t.id);
     }
-    return { on, wrong, skipped: start.v.tweaks.filter((t) => !t.implemented).map((t) => `${t.id}: ${t.unsupported_reason}`) };
+    return { on, wrong, skipped: ids && ids[0] !== start.v.tweaks.find((t) => t.implemented)?.id ? [] : start.v.tweaks.filter((t) => !t.implemented).map((t) => `${t.id}: ${t.unsupported_reason}`) };
   },
   /** What Windows or another program has changed back since the last time Astral ran. */
   async changedBack() {

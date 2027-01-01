@@ -1,5 +1,5 @@
 """Takes the reports from the virtual PC. Ends with 0 when it is done and nothing went wrong."""
-import http.server, os, sys, threading, time
+import http.server, os, subprocess, sys, threading, time
 os.makedirs("pictures", exist_ok=True)
 errors, last, done = [], [time.time()], threading.Event()
 class H(http.server.BaseHTTPRequestHandler):
@@ -18,6 +18,12 @@ threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8099), H).se
 limit = int(sys.argv[1]) * 60
 while not done.wait(10):
     if time.time() - last[0] > limit:
-        errors.append(f"no word from the PC for {sys.argv[1]} minutes"); break
+        errors.append(f"no word from the PC for {sys.argv[1]} minutes")
+        # What is on its screen? The virtual PC's own control channel can tell even when Windows cannot.
+        try:
+            subprocess.run(["docker", "exec", "pc", "bash", "-c", "(echo 'screendump /storage/frozen.ppm'; sleep 4) | (nc localhost 7100 || telnet localhost 7100)"], timeout=30)
+            with open("pc/frozen.ppm", "rb") as f: open("pictures/frozen.ppm", "wb").write(f.read())
+        except Exception as e: print("no picture of the screen:", e)
+        break
 print("\n".join(["", "Problems:", *errors]) if errors else "\nEverything worked.")
 sys.exit(bool(errors))

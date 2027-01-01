@@ -568,7 +568,10 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 let _ = self.sh.service_start_type(&svc, *start);
             }
             if let (Some(svc), RawVal::Dword(4)) = (service_of(op.hive, &op.key, &op.name), &op.value) {
-                let _ = self.sh.run("sc", &["stop", &svc]);
+                // Taking out a driver while it works can freeze Windows. It is gone after the next restart instead.
+                if !matches!(self.reg.read(op.hive, &op.key, "Type"), Ok(Some(RawVal::Dword(1 | 2 | 8)))) {
+                    let _ = self.sh.run("sc", &["stop", &svc]);
+                }
             }
         }
         Ok(())
@@ -1856,6 +1859,19 @@ mod tests {
         assert_eq!(e.tasks.borrow()[T1], true, "enabled before, so enabled again");
         assert_eq!(e.tasks.borrow()[T2], false, "the user disabled it before Astral, so it stays disabled");
         assert!(!lookup(&e, "tk").applied);
+    }
+
+    #[test]
+    fn a_driver_is_never_stopped_while_windows_runs() {
+        let cat = r#"{ "categories": ["Performance"], "tweaks": [ { "id": "d", "title": "Driver", "sub": "s", "category": "Performance", "kind": "service", "requires": "restart",
+            "services": [ { "name": "TestDrv", "start": "disabled", "default": "automatic" }, { "name": "TestSvc", "start": "disabled", "default": "automatic" } ] } ] }"#;
+        let mut e = ext("driver", cat, None, &[]);
+        put_service(&e, "TestDrv", 2);
+        put_service(&e, "TestSvc", 2);
+        e.store.borrow_mut().insert(k(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Services\\TestDrv", "Type"), RawVal::Dword(1));
+        e.eng.set("d", true).unwrap();
+        let calls = e.calls.borrow().join("\n");
+        assert!(calls.contains("stop TestSvc") && !calls.contains("stop TestDrv"), "{calls}");
     }
 
     #[test]

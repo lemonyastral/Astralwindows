@@ -33,6 +33,16 @@ function Ask($code) {
   }
 }
 function T($what) { Ask "window.__t.$what.then(JSON.stringify)" }
+# A few at a time, named first, so the report shows where it stopped if Windows freezes.
+function All-On($only) {
+  $ids = @(T "todo($only)" | ConvertFrom-Json | ForEach-Object { $_ })
+  if (-not $ids) { Tell 'ERROR no tweaks to turn on' }
+  for ($i = 0; $i -lt $ids.Count; $i += 10) {
+    $some = $ids[$i..([Math]::Min($i + 9, $ids.Count - 1))]
+    Tell "turning on $($some -join ', ')"
+    Tell "on: $(T "allOn($only, '$($some -join ',')'.split(','))")"
+  }
+}
 function Start-Astral {
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-allow-origins=*'
   if (-not (Test-Path "$dir\app.txt")) {
@@ -96,7 +106,7 @@ try {
       Tell "pages: $(T 'pages()')"
       # As late as possible: Windows turns the advertising ID off by itself some minutes after the first sign-in.
       T 'state()' | Set-Content "$dir\before.json"
-      Tell "all on: $(T 'allOn(false)')"
+      All-On 'false'
       Shot 'all-on'
       Restart-To 1
     }
@@ -113,7 +123,7 @@ try {
       Tell "game mode after a restart: $(T 'gameOff()')"
       Compare-Before 'after undo and a restart'
       Tell "pages: $(T 'pages()')"
-      Tell "experimental on: $(T 'allOn(true)')"
+      All-On 'true'
       bcdedit /set '{current}' safeboot network | Out-Null
       # Scheduled tasks rest in Safe Mode. A RunOnce with a star does not.
       reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' /v '*AstralTest' /d 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\OEM\step.ps1' /f | Out-Null
