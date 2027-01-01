@@ -354,6 +354,8 @@ export interface StutterReport {
 
 export interface DelayReport {
   seconds: number;
+  events: number;
+  nobody: number;
   drivers: { file: string; what: string; tip: string | null; worst_us: number; average_us: number; per_second: number; long: number; level: "good" | "high" | "bad" }[];
 }
 

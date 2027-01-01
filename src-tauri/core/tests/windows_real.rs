@@ -884,7 +884,11 @@ fn drivers_are_timed() {
         let start = Instant::now();
         // The second time with something to do: real traffic must show in the network's part.
         let busy = (round == 1).then(|| std::thread::spawn(|| astral_core::lag::stage("down", 4, &|| true).map(|s| s.mbps)));
+        let truth = std::thread::spawn(|| ps("$c=(Get-Counter '\\Processor(_Total)\\DPCs Queued/sec','\\Processor(_Total)\\Interrupts/sec' -SampleInterval 4 -MaxSamples 1).CounterSamples; $c | ForEach-Object { $_.Path.Split('\\')[-1] + ' ' + [int]$_.CookedValue }"));
+        *latency::COUNTS.lock().unwrap() = [0; 260];
         let r = latency::measure(|| start.elapsed() < Duration::from_secs(6)).unwrap();
+        println!("Windows' own counters: {}", truth.join().unwrap().replace(['\r', '\n'], " "));
+        println!("by number (256 other, 257 negative, 258 too long, 259 lost): {:?}, belong to nobody {} of {}", latency::COUNTS.lock().unwrap().iter().enumerate().filter(|c| *c.1 > 0).collect::<Vec<_>>(), r.nobody, r.events);
         println!("round {round}, {:.1} s, {:.0} events a second, traffic {:?}", r.seconds, r.drivers.iter().map(|d| d.per_second).sum::<f64>(), busy.map(|b| b.join().unwrap()));
         for d in &r.drivers {
             println!("  {:<22} {:<40} worst {:>8.1} us, mean {:>6.1}, {:>7.1}/s, long {}, {}", d.file, d.what, d.worst_us, d.average_us, d.per_second, d.long, d.level);

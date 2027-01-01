@@ -63,7 +63,7 @@ function Newest({ say, log }: Props) {
         <section key={g} aria-label={g} className="flex flex-col gap-3">
           <h2 className="font-display text-[1.0625rem] font-semibold">{g}</h2>
           {found!.items.filter((i) => i.group === g).map((i) => {
-            const s = STATE[i.state] ?? STATE.page;
+            const s = !i.installed && i.newest ? { text: "Not installed here", color: "var(--color-mute)" } : STATE[i.state] ?? STATE.page;
             return (
               <div key={i.id} className="card !rounded-[1.125rem] px-6 py-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">

@@ -123,7 +123,7 @@ const demoReport: StutterReport = {
 };
 if (demoFps.length) demoFps[0].report = demoReport;
 const demoDelay: DelayReport = {
-  seconds: 30,
+  seconds: 30, events: 141_000, nobody: 0,
   drivers: [
     { file: "example.sys", what: "Example network driver", tip: "Update the network driver from the motherboard's maker. Also try a cable instead of Wi-Fi, or the other way round, to see if it goes away.", worst_us: 1420, average_us: 38, per_second: 210, long: 9, level: "bad" },
     { file: "nvlddmkm.sys", what: "NVIDIA's graphics driver", tip: "Install a newer graphics driver. If it began after an update, go back to the one before.", worst_us: 290, average_us: 12, per_second: 480, long: 0, level: "good" },

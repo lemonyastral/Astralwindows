@@ -57,6 +57,9 @@ pub struct Driver {
 pub struct Report {
     pub seconds: f64,
     pub drivers: Vec<Driver>,
+    /// Every event from Windows, and how many of them belong to no driver in the list.
+    pub events: u64,
+    pub nobody: u64,
 }
 
 const NETWORK: &str = "Update the network driver from the motherboard's maker. Also try a cable instead of Wi-Fi, or the other way round, to see if it goes away.";
@@ -131,9 +134,14 @@ fn level(worst_us: f64) -> &'static str {
 /// Puts names to the addresses. `describe` gives the description inside a file.
 pub fn report(held: &HashMap<u64, Held>, modules: &[Module], seconds: f64, describe: &dyn Fn(&str) -> Option<String>) -> Report {
     let mut files: HashMap<&str, (Held, &str)> = HashMap::new();
+    let (mut events, mut nobody) = (0, 0);
     for (address, h) in held {
         // Anything outside every driver cannot be blamed on one.
-        let Some(m) = modules.iter().find(|m| (m.start..m.start + m.size).contains(address)) else { continue };
+        events += h.times;
+        let Some(m) = modules.iter().find(|m| (m.start..m.start + m.size).contains(address)) else {
+            nobody += h.times;
+            continue;
+        };
         files.entry(file_of(&m.path)).or_insert((Held::default(), &m.path)).0.join(h);
     }
     let mut drivers: Vec<Driver> = files.into_iter().map(|(file, (h, path))| {
@@ -144,7 +152,7 @@ pub fn report(held: &HashMap<u64, Held>, modules: &[Module], seconds: f64, descr
         Driver { file: file.into(), what, tip: tip.map(Into::into), worst_us: h.worst_us, average_us: h.total_us / h.times.max(1) as f64, per_second: h.times as f64 / seconds.max(0.1), long: h.long, level: level(h.worst_us) }
     }).collect();
     drivers.sort_by(|a, b| b.worst_us.total_cmp(&a.worst_us).then(a.file.cmp(&b.file)));
-    Report { seconds, drivers }
+    Report { seconds, drivers, events, nobody }
 }
 
 #[cfg(windows)]
@@ -191,6 +199,9 @@ mod real {
         s
     }
 
+    /// Events by number, and what was left out. Only looked at by tests.
+    pub static COUNTS: Mutex<[u64; 260]> = Mutex::new([0; 260]);
+
     struct Seen {
         held: Mutex<HashMap<u64, Held>>,
         per_second: f64,
@@ -199,6 +210,9 @@ mod real {
     unsafe extern "system" fn on_event(e: *mut EVENT_RECORD) {
         // SAFETY: Windows gives a valid record that lives during this call.
         let e = unsafe { &*e };
+        if let Ok(mut c) = COUNTS.lock() {
+            c[if e.EventHeader.ProviderId.data1 == PERF_INFO { e.EventHeader.EventDescriptor.Opcode as usize } else { 256 }] += 1;
+        }
         // 66 to 69: the work after an interrupt, the interrupt itself, and timers.
         if e.EventHeader.ProviderId.data1 != PERF_INFO || !(66..=69).contains(&e.EventHeader.EventDescriptor.Opcode) || e.UserData.is_null() || e.UserDataLength < 16 {
             return;
@@ -210,6 +224,9 @@ mod real {
         let us = (e.EventHeader.TimeStamp - began) as f64 / seen.per_second * 1e6;
         // A second is no interrupt but a PC that slept.
         if !(0.0..1e6).contains(&us) {
+            if let Ok(mut c) = COUNTS.lock() {
+                c[if us < 0.0 { 257 } else { 258 }] += 1;
+            }
             return;
         }
         if let Ok(mut h) = seen.held.lock() {
@@ -243,6 +260,9 @@ mod real {
             let stop = || {
                 let mut end = session();
                 ControlTraceW(handle, std::ptr::null(), &mut end.p, EVENT_TRACE_CONTROL_STOP);
+                if let Ok(mut c) = COUNTS.lock() {
+                    c[259] = (end.p.EventsLost + end.p.RealTimeBuffersLost) as u64;
+                }
             };
             let mut log: EVENT_TRACE_LOGFILEW = std::mem::zeroed();
             log.LoggerName = name.as_ptr() as *mut u16;
@@ -339,7 +359,7 @@ mod real {
     }
 }
 #[cfg(windows)]
-pub use real::{measure, modules};
+pub use real::{measure, modules, COUNTS};
 
 #[cfg(test)]
 mod tests {
