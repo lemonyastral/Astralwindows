@@ -7,9 +7,13 @@
 pub const OLDEST: [u32; 3] = [2, 2, 0];
 pub const WINGET_ID: &str = "namazso.PawnIO";
 
+use crate::sensors::CorePart;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
+    /// The whole processor: Intel calls it package, AMD Tctl.
     pub cpu_temp_c: Option<f32>,
+    pub cpu_parts: Vec<CorePart>,
     pub cpu_watts: Option<f32>,
     pub ram_temp_c: Option<f32>,
     pub ram_timings: Option<String>,
@@ -39,6 +43,57 @@ pub fn intel_temp(status: u64, target: u64) -> Option<f32> {
         return None;
     }
     sane(limit as f32 - ((status >> 16) & 0x7f) as f32)
+}
+
+/// One Intel core. Its register says itself whether the number is valid.
+pub fn intel_core_temp(status: u64, target: u64) -> Option<f32> {
+    if status & (1 << 31) == 0 { None } else { intel_temp(status, target) }
+}
+
+/// What to call the cores, in Windows' order. `class` is higher for faster cores, and the same for all when there is one kind.
+pub fn core_names(classes: &[u8]) -> Vec<String> {
+    let (low, high) = (classes.iter().min().copied().unwrap_or(0), classes.iter().max().copied().unwrap_or(0));
+    let (mut fast, mut small) = (0, 0);
+    classes
+        .iter()
+        .map(|c| {
+            let n = if *c == high { &mut fast } else { &mut small };
+            *n += 1;
+            format!("{} {n}", if low == high { "Core" } else if *c == high { "P-core" } else { "E-core" })
+        })
+        .collect()
+}
+
+/// Where a Ryzen keeps the temperature of each chip with cores, and how many there can be. Ryzen tells no single cores this way.
+pub fn ccd_place(family: u32, model: u32) -> Option<(u64, u64)> {
+    Some(match (family, model) {
+        (0x17, 0x30..=0x3f | 0x60..=0x6f | 0x70..=0x7f | 0xa0..=0xaf) => (0x59954, 8),
+        (0x19, 0x00..=0x0f | 0x20..=0x2f | 0x50..=0x5f) => (0x59954, 8),
+        (0x19, 0x10..=0x1f | 0xa0..=0xaf) => (0x59b00, 12),
+        (0x19, 0x40..=0x4f) => (0x59b00, 8),
+        (0x19, 0x60..=0x7f) => (0x59b08, 8),
+        (0x1a, 0x00..=0x2f) => (0x599f0, 16),
+        (0x1a, 0x40..=0x7f) => (0x59b08, 8),
+        _ => return None,
+    })
+}
+
+/// One such chip. Bit 11 says that it is there.
+pub fn ccd_temp(reg: u64) -> Option<f32> {
+    if reg & 0x800 == 0 { None } else { sane((reg & 0x7ff) as f32 * 0.125 - 49.0) }
+}
+
+/// AMD's processors before Ryzen.
+pub fn old_amd_temp(reg: u64, family: u32, model: u32) -> Option<f32> {
+    let (mut raw, kind) = ((reg >> 21) & 0x7ff, (reg >> 16) & 3);
+    if family == 0x15 && (0x60..=0x7f).contains(&model) && kind != 0 {
+        return None;
+    }
+    let low = family >= 0x15 && kind == 3;
+    if low && family == 0x15 && model <= 0x0f {
+        raw &= 0x7fc;
+    }
+    sane(raw as f32 * 0.125 - if low { 49.0 } else { 0.0 })
 }
 
 /// Ryzen: eighths of a degree at the top. Two bits say that the scale starts at -49. The first Ryzens add a number for their fans.
@@ -89,7 +144,8 @@ mod os {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, WAIT_ABANDONED, WAIT_OBJECT_0};
     use windows_sys::Win32::Security::{InitializeSecurityDescriptor, SetSecurityDescriptorDacl, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
-    use windows_sys::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject};
+    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationProcessorCore, GROUP_AFFINITY};
+    use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThread, GetThreadGroupAffinity, OpenMutexW, ReleaseMutex, SetThreadGroupAffinity, WaitForSingleObject};
     use windows_sys::Win32::System::IO::DeviceIoControl;
 
     const LOAD: u32 = (41394 << 16) | (0x821 << 2);
@@ -183,9 +239,70 @@ mod os {
         }
     }
 
+    /// A core's first thread: which group of 64 and which bit, and the limit its temperature counts from.
+    struct Core {
+        group: u16,
+        mask: usize,
+        name: String,
+        limit: Option<u64>,
+    }
+
     enum Cpu {
-        Intel,
-        Amd { pci: Turn, name: String },
+        Intel(Vec<Core>),
+        Amd { pci: Turn, name: String, family: u32, model: u32 },
+        /// Before Ryzen.
+        Old { pci: Turn, family: u32, model: u32 },
+    }
+
+    /// Every core with its first thread, in Windows' order.
+    fn cores() -> Vec<Core> {
+        let mut bytes = 0u32;
+        // SAFETY: the first call only asks for the size. Then only whole entries inside the buffer are read.
+        let buf = unsafe {
+            GetLogicalProcessorInformationEx(RelationProcessorCore, null_mut(), &mut bytes);
+            let mut buf = vec![0u64; bytes as usize / 8 + 1];
+            if bytes == 0 || GetLogicalProcessorInformationEx(RelationProcessorCore, buf.as_mut_ptr().cast(), &mut bytes) == 0 {
+                return Vec::new();
+            }
+            std::slice::from_raw_parts(buf.as_ptr().cast::<u8>(), bytes as usize).to_vec()
+        };
+        // Kind 4, size 4, flags 1, class 1, reserved 20, groups 2, then mask 8 and group 2.
+        let (mut at, mut found) = (0, Vec::new());
+        while let Some(e) = buf.get(at..at + 48) {
+            let size = u32::from_le_bytes([e[4], e[5], e[6], e[7]]) as usize;
+            let mask = u64::from_le_bytes(e[32..40].try_into().unwrap_or_default()) as usize;
+            if mask != 0 {
+                found.push((e[9], u16::from_le_bytes([e[40], e[41]]), mask & mask.wrapping_neg()));
+            }
+            if size < 48 {
+                break;
+            }
+            at += size;
+        }
+        let names = core_names(&found.iter().map(|c| c.0).collect::<Vec<_>>());
+        found.into_iter().zip(names).map(|((_, group, mask), name)| Core { group, mask, name, limit: None }).collect()
+    }
+
+    /// Runs `f` on each core in turn, and then lets the thread go where it was.
+    fn on_each(cores: &mut [Core], mut f: impl FnMut(&mut Core) -> Option<f32>) -> Vec<CorePart> {
+        let mut out = Vec::new();
+        // SAFETY: both structures live through the calls, and the thread is this one.
+        unsafe {
+            let mut before: GROUP_AFFINITY = std::mem::zeroed();
+            if GetThreadGroupAffinity(GetCurrentThread(), &mut before) == 0 {
+                return out;
+            }
+            for c in cores {
+                let here = GROUP_AFFINITY { Mask: c.mask, Group: c.group, Reserved: [0; 3] };
+                if SetThreadGroupAffinity(GetCurrentThread(), &here, null_mut()) != 0 {
+                    if let Some(temp_c) = f(c) {
+                        out.push(CorePart { name: c.name.clone(), temp_c });
+                    }
+                }
+            }
+            SetThreadGroupAffinity(GetCurrentThread(), &before, null_mut());
+        }
+        out
     }
 
     enum Stick {
@@ -204,19 +321,21 @@ mod os {
         misses: u32,
     }
 
-    /// Who made the processor, and its name.
-    fn cpu_id() -> (bool, String) {
+    /// Whether AMD made the processor, its name, family and model.
+    fn cpu_id() -> (bool, String, u32, u32) {
         #[cfg(target_arch = "x86_64")]
         {
             use std::arch::x86_64::__cpuid;
             #[allow(unused_unsafe)]
             // SAFETY: every 64-bit processor has this instruction and these pages.
-            let (v, pages) = unsafe { (__cpuid(0), [__cpuid(0x8000_0002), __cpuid(0x8000_0003), __cpuid(0x8000_0004)]) };
+            let (v, one, pages) = unsafe { (__cpuid(0), __cpuid(1).eax, [__cpuid(0x8000_0002), __cpuid(0x8000_0003), __cpuid(0x8000_0004)]) };
             let name: Vec<u8> = pages.iter().flat_map(|p| [p.eax, p.ebx, p.ecx, p.edx]).flat_map(u32::to_le_bytes).take_while(|b| *b != 0).collect();
-            (v.ebx == u32::from_le_bytes(*b"Auth"), String::from_utf8_lossy(&name).trim().to_string())
+            let (base, more) = ((one >> 8) & 0xf, (one >> 20) & 0xff);
+            let family = if base == 0xf { base + more } else { base };
+            (v.ebx == u32::from_le_bytes(*b"Auth"), String::from_utf8_lossy(&name).trim().to_string(), family, (one >> 4) & 0xf | (one >> 12) & 0xf0)
         }
         #[cfg(not(target_arch = "x86_64"))]
-        (false, String::new())
+        (false, String::new(), 0, 0)
     }
 
     fn sticks(m: &Module) -> Vec<Stick> {
@@ -238,9 +357,15 @@ mod os {
 
     impl Probe {
         fn open() -> Option<Probe> {
-            let (amd, name) = cpu_id();
-            let module = Module::load(if amd { include_bytes!("../pawnio/AMDFamily17.bin") } else { include_bytes!("../pawnio/IntelMSR.bin") })?;
-            let cpu = if amd { Cpu::Amd { pci: Turn::new("Global\\Access_PCI")?, name } } else { Cpu::Intel };
+            let (amd, name, family, model) = cpu_id();
+            let old = amd && family < 0x17;
+            let module = Module::load(if old { include_bytes!("../pawnio/AMDFamily10.bin") } else if amd { include_bytes!("../pawnio/AMDFamily17.bin") } else { include_bytes!("../pawnio/IntelMSR.bin") })?;
+            let cpu = if !amd {
+                Cpu::Intel(cores())
+            } else {
+                let pci = Turn::new("Global\\Access_PCI")?;
+                if old { Cpu::Old { pci, family, model } } else { Cpu::Amd { pci, name, family, model } }
+            };
             let bus = Turn::new("Global\\Access_SMBUS.HTP.Method").and_then(|turn| {
                 let m = Module::load(if amd { include_bytes!("../pawnio/SmbusPIIX4.bin") } else { include_bytes!("../pawnio/SmbusI801.bin") })?;
                 let found = turn.take(|| Some(sticks(&m)))?;
@@ -252,12 +377,30 @@ mod os {
         fn read(&mut self) -> Reading {
             let m = &self.module;
             let smn = |pci: &Turn, at: u64| pci.take(|| m.one("ioctl_read_smn", at));
-            let (temp, unit, energy) = match &self.cpu {
-                Cpu::Intel => (m.one("ioctl_read_msr", 0x1b1).zip(m.one("ioctl_read_msr", 0x1a2)).and_then(|(s, t)| intel_temp(s, t)), 0x606, 0x611),
-                Cpu::Amd { pci, name } => (smn(pci, 0x59800).and_then(|r| amd_temp(r, name)), 0xc001_0299, 0xc001_029b),
+            let (temp, parts, unit, energy) = match &mut self.cpu {
+                Cpu::Intel(cores) => {
+                    let parts = on_each(cores, |c| {
+                        // Fast and small cores can have different limits. They do not change while the PC is on.
+                        c.limit = c.limit.or_else(|| m.one("ioctl_read_msr", 0x1a2).filter(|t| t >> 16 & 0xff != 0));
+                        intel_core_temp(m.one("ioctl_read_msr", 0x19c)?, c.limit?)
+                    });
+                    let whole = m.one("ioctl_read_msr", 0x1b1).zip(m.one("ioctl_read_msr", 0x1a2)).and_then(|(s, t)| intel_temp(s, t));
+                    // Very old ones have no sensor for the whole. The hottest core is the same thing.
+                    (whole.or_else(|| parts.iter().map(|p| p.temp_c).reduce(f32::max)), parts, 0x606, 0x611)
+                }
+                Cpu::Amd { pci, name, family, model } => {
+                    let (at, count) = ccd_place(*family, *model).unwrap_or((0, 0));
+                    let chips: Vec<f32> = (0..count).filter_map(|i| smn(pci, at + i * 4).and_then(ccd_temp)).collect();
+                    let parts = chips.iter().enumerate().map(|(i, t)| CorePart { name: if chips.len() == 1 { "Core chip".into() } else { format!("Core chip {}", i + 1) }, temp_c: *t }).collect();
+                    (smn(pci, 0x59800).and_then(|r| amd_temp(r, name)), parts, 0xc001_0299, 0xc001_029b)
+                }
+                Cpu::Old { pci, family, model } => {
+                    let raw = pci.take(|| if *family == 0x15 && (0x60..=0x7f).contains(model) { m.one("ioctl_read_smu", 0xd820_0ca4) } else { m.call::<1>("ioctl_read_miscctl", &[0, 0xa4]).map(|o| o[0]) });
+                    (raw.and_then(|r| old_amd_temp(r, *family, *model)), Vec::new(), 0, 0)
+                }
             };
             let now = Instant::now();
-            let used = m.one("ioctl_read_msr", energy);
+            let used = if energy == 0 { None } else { m.one("ioctl_read_msr", energy) };
             let power = self.energy.zip(used).zip(m.one("ioctl_read_msr", unit)).and_then(|(((before, at), used), unit)| watts(before, used, unit, (now - at).as_secs_f64()));
             self.energy = used.map(|u| (u, now));
             if let (Cpu::Amd { pci, .. }, None, true) = (&self.cpu, &self.timings, self.tries < 5) {
@@ -278,7 +421,7 @@ mod os {
                 self.ram = (hottest.or(self.ram.0), Some(Instant::now()));
             }
             self.misses = if temp.is_some() { 0 } else { self.misses + 1 };
-            Reading { cpu_temp_c: temp, cpu_watts: power, ram_temp_c: self.ram.0, ram_timings: self.timings.clone() }
+            Reading { cpu_temp_c: temp, cpu_parts: parts, cpu_watts: power, ram_temp_c: self.ram.0, ram_timings: self.timings.clone() }
         }
     }
 
@@ -294,6 +437,29 @@ mod os {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
         s.probe = None;
         s.next = Some(Instant::now() + Duration::from_secs(seconds));
+    }
+
+    /// The hottest point of a GeForce RTX 50, which NVIDIA's own library keeps quiet about.
+    pub fn blackwell_hot(bus: u32, device: u32) -> Option<f32> {
+        /// The module, and when it may be tried again.
+        static CARD: Mutex<(Option<(Module, Turn)>, Option<Instant>)> = Mutex::new((None, None));
+        loaded()?; // the driver is there, and is not being installed or removed
+        let mut c = CARD.lock().unwrap_or_else(|e| e.into_inner());
+        if c.0.is_none() && c.1.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+            c.1 = Some(Instant::now());
+            c.0 = Module::load(include_bytes!("../pawnio/Nvidia.bin")).zip(Turn::new("Global\\Access_PCI"));
+        }
+        let (m, turn) = c.0.as_ref()?;
+        let raw = turn.take(|| m.call::<6>("ioctl_read_thermal_registers", &[bus as u64, device as u64, 0]));
+        if raw.is_none() {
+            c.0 = None;
+        }
+        raw.and_then(|r| crate::gpu_heat::blackwell_hot(&r))
+    }
+
+    /// For the tests: whether the driver accepts the module for RTX 50 cards. It loads without such a card too.
+    pub fn takes_nvidia_module() -> bool {
+        Module::load(include_bytes!("../pawnio/Nvidia.bin")).is_some()
     }
 
     /// Whether the driver took Astral's module, and how many memory sticks have a sensor.
@@ -349,6 +515,27 @@ mod tests {
         assert_eq!(amd_temp(((62 + 49) * 8) << 21 | 1 << 19, "AMD Ryzen 7 7800X3D"), Some(62.0));
         assert_eq!(amd_temp((70 * 8) << 21, "AMD Ryzen 7 2700X Eight-Core"), Some(60.0));
         assert_eq!((amd_temp(0, ""), intel_temp(0, 0xff << 16)), (None, None));
+    }
+
+    #[test]
+    fn every_core_is_read_and_named() {
+        assert_eq!(intel_core_temp(1 << 31 | 43 << 16, 100 << 16), Some(57.0));
+        assert_eq!((intel_core_temp(43 << 16, 100 << 16), intel_core_temp(0, 100 << 16)), (None, None), "not marked as valid");
+        assert_eq!(core_names(&[1, 1, 0, 0, 0]), ["P-core 1", "P-core 2", "E-core 1", "E-core 2", "E-core 3"]);
+        assert_eq!(core_names(&[0, 0]), ["Core 1", "Core 2"]);
+        assert!(core_names(&[]).is_empty());
+    }
+
+    #[test]
+    fn every_ryzen_chip_is_read() {
+        assert_eq!(ccd_temp(0x800 | (62 + 49) * 8), Some(62.0));
+        assert_eq!((ccd_temp((62 + 49) * 8), ccd_temp(0), ccd_temp(0xfff)), (None, None, None));
+        for (family, model, at) in [(0x17, 0x71, Some(0x59954)), (0x19, 0x21, Some(0x59954)), (0x19, 0x61, Some(0x59b08)), (0x1a, 0x44, Some(0x59b08)), (0x1a, 0x08, Some(0x599f0)), (0x17, 0x08, None), (0x06, 0xb7, None)] {
+            assert_eq!(ccd_place(family, model).map(|p| p.0), at, "{family:x} {model:x}");
+        }
+        assert_eq!(old_amd_temp(45 * 8 << 21, 0x10, 4), Some(45.0));
+        assert_eq!(old_amd_temp((45 + 49) * 8 << 21 | 3 << 16, 0x15, 2), Some(45.0));
+        assert_eq!((old_amd_temp(45 * 8 << 21 | 1 << 16, 0x15, 0x65), old_amd_temp(0, 0x10, 4)), (None, None));
     }
 
     #[test]

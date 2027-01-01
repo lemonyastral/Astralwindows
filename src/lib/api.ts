@@ -236,12 +236,14 @@ export const api = {
     return {
       cpu_mhz: Math.round(w(4200, 250)),
       cpu_temp_c: bare ? null : Math.round(w(56, 4) * 10) / 10,
+      // ?intel shows a processor that tells every core.
+      cpu_parts: bare ? [] : new URLSearchParams(location.search).has("intel") ? [...Array.from({ length: 8 }, (_, i) => ({ name: `P-core ${i + 1}`, temp_c: Math.round(w(54, 5)) })), ...Array.from({ length: 12 }, (_, i) => ({ name: `E-core ${i + 1}`, temp_c: Math.round(w(47, 3)) }))] : [{ name: "Core chip", temp_c: Math.round(w(54, 4)) }],
       cpu_watts: bare ? null : Math.round(w(74, 14)),
       ram_temp_c: bare ? null : Math.round(w(42, 1)),
       ram_timings: bare ? null : "16-19-19-39",
       source: null,
       driver: bare ? "missing" : "ready",
-      gpus: [{ name: "NVIDIA GeForce RTX 3070", temp_c: Math.round(w(61, 3)), usage_pct: Math.round(w(34, 12)), core_mhz: Math.round(w(1905, 60)), mem_mhz: 7001, vram_used_mb: Math.round(w(2310, 120)), vram_total_mb: 8192, power_w: Math.round(w(118, 25)), fan_pct: Math.round(w(42, 4)), fan_rpm: null }],
+      gpus: [{ name: "NVIDIA GeForce RTX 3070", temp_c: Math.round(w(61, 3)), usage_pct: Math.round(w(34, 12)), core_mhz: Math.round(w(1905, 60)), mem_mhz: 7001, vram_used_mb: Math.round(w(2310, 120)), vram_total_mb: 8192, power_w: Math.round(w(118, 25)), fan_pct: Math.round(w(42, 4)), fan_rpm: null, hot_c: Math.round(w(73, 4)), vram_temp_c: Math.round(w(70, 2)) }],
     };
   },
   async scanJunk(): Promise<JunkItem[]> {

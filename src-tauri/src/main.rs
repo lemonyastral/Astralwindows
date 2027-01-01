@@ -302,6 +302,8 @@ async fn system_stats(state: State<'_, AppState>) -> Result<Stats, String> {
 struct LiveHardware {
     cpu_mhz: Option<u32>,
     cpu_temp_c: Option<f32>,
+    /// Every core, or every chip with cores on a Ryzen.
+    cpu_parts: Vec<sensors::CorePart>,
     cpu_watts: Option<f32>,
     ram_temp_c: Option<f32>,
     ram_timings: Option<String>,
@@ -346,7 +348,11 @@ async fn live_hardware(state: State<'_, AppState>) -> Result<LiveHardware, Strin
                 g.temp_c = cpu_temp_c;
             }
         }
-        LiveHardware { cpu_mhz: mhz.or(base_mhz), cpu_temp_c, cpu_watts: own.cpu_watts, ram_temp_c: own.ram_temp_c.or(shared.ram_temp_c), ram_timings: own.ram_timings.or(shared.ram_timings), source: shared.source, driver, gpus }
+        // Only named when something really comes from it.
+        let used = own.cpu_temp_c.is_none() && shared.cpu_temp_c.is_some() || own.ram_temp_c.is_none() && shared.ram_temp_c.is_some() || own.ram_timings.is_none() && shared.ram_timings.is_some();
+        // The parts must come from the same place as the whole.
+        let cpu_parts = if own.cpu_temp_c.is_some() { own.cpu_parts } else { shared.cpu_parts };
+        LiveHardware { cpu_mhz: mhz.or(base_mhz), cpu_temp_c, cpu_parts, cpu_watts: own.cpu_watts, ram_temp_c: own.ram_temp_c.or(shared.ram_temp_c), ram_timings: own.ram_timings.or(shared.ram_timings), source: shared.source.filter(|_| used), driver, gpus }
     })
     .await
     .map_err(|e| e.to_string())

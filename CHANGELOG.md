@@ -4,6 +4,9 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 
 ## 0.2.6
 
+- Home shows both the processor's package temperature and its hottest core. Click Processor to see every core. A Ryzen shows each chip with cores, because it does not tell single cores.
+- The graphics card's hot spot and video memory temperature are shown next to the normal one: GeForce (RTX 50 too, with the sensor driver on) and Radeon. Arc shows its video memory.
+- Two cards of the same kind no longer mix up their readings, and "Some sensors from MSI Afterburner" is only shown when something really comes from there.
 - Apps has 135 programs instead of 43: Opera GX and five more browsers, Battle.net, VALORANT, Roblox, Minecraft, Spotify, G HUB, Razer Synapse, iCUE, CapCut, WinRAR, ChatGPT and many others.
 - Search in the list, and update the programs you already have on the same page.
 - Spotify, which refuses to be installed by an administrator, now installs as you.

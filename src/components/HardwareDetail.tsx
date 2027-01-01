@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { range, scale, type Sample, type Series } from "../lib/samples";
+import { tempColor } from "../lib/format";
+import { isChip, range, scale, type Sample, type Series } from "../lib/samples";
+import type { CorePart } from "../lib/types";
 
 export type Part = "Processor" | "Memory" | "Graphics";
 export interface Fact { label: string; value: string | null }
@@ -8,9 +10,11 @@ interface Graph { key: Series; title: string; unit: string; decimals: number; fi
 
 const W = 560, H = 118;
 
-function graphs(part: Part, memTotal: number, fanIsRpm: boolean, vramTotal: number | null): Graph[] {
+function graphs(part: Part, memTotal: number, fanIsRpm: boolean, vramTotal: number | null, cores: CorePart[]): Graph[] {
+  const chip = cores.length > 0 && isChip(cores[0]);
   if (part === "Processor") return [
-    { key: "cpuTemp", title: "Temperature", unit: "°C", decimals: 0, span: 20 },
+    { key: "cpuTemp", title: cores.length > 0 && !chip ? "Package temperature" : "Temperature", unit: "°C", decimals: 0, span: 20 },
+    { key: "cpuCore", title: chip ? "Core chip temperature" : "Hottest core", unit: "°C", decimals: 0, span: 20 },
     { key: "cpuGhz", title: "Speed", unit: "GHz", decimals: 2, span: 1 },
     { key: "cpu", title: "Usage", unit: "%", decimals: 0, fixed: [0, 100], span: 100 },
     { key: "cpuWatts", title: "Power", unit: "W", decimals: 0, span: 20 },
@@ -21,6 +25,8 @@ function graphs(part: Part, memTotal: number, fanIsRpm: boolean, vramTotal: numb
   ];
   return [
     { key: "gpuTemp", title: "Temperature", unit: "°C", decimals: 0, span: 20 },
+    { key: "gpuHot", title: "Hot spot", unit: "°C", decimals: 0, span: 20 },
+    { key: "vramTemp", title: "Video memory temperature", unit: "°C", decimals: 0, span: 20 },
     { key: "gpuMhz", title: "Speed", unit: "MHz", decimals: 0, span: 400 },
     { key: "gpu", title: "Usage", unit: "%", decimals: 0, fixed: [0, 100], span: 100 },
     { key: "gpuMemMhz", title: "Video memory speed", unit: "MHz", decimals: 0, span: 400 },
@@ -80,10 +86,11 @@ interface Props {
   memTotal: number;
   vramTotal: number | null;
   fanIsRpm: boolean;
+  cores: CorePart[];
 }
 
 /** Everything about one part of the PC, live. */
-export default function HardwareDetail({ part, onPart, samples, names, facts, memTotal, vramTotal, fanIsRpm }: Props) {
+export default function HardwareDetail({ part, onPart, samples, names, facts, memTotal, vramTotal, fanIsRpm, cores }: Props) {
   const [minutes, setMinutes] = useState(1);
   const [at, setAt] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -99,7 +106,7 @@ export default function HardwareDetail({ part, onPart, samples, names, facts, me
   }, [open]);
   const to = samples.length ? samples[samples.length - 1].t : 0, from = to - minutes * 60_000;
   const list = useMemo(() => samples.filter((s) => s.t >= from), [samples, from]);
-  const all = part ? graphs(part, memTotal, fanIsRpm, vramTotal) : [];
+  const all = part ? graphs(part, memTotal, fanIsRpm, vramTotal, cores) : [];
   const shown = all.filter((g) => list.some((s) => s[g.key] != null));
   const without = all.filter((g) => !shown.includes(g)).map((g) => g.title.toLowerCase());
   const tab = "rounded-lg px-3 py-1.5 text-[.8125rem] transition-colors";
@@ -122,6 +129,19 @@ export default function HardwareDetail({ part, onPart, samples, names, facts, me
               <dl className="mt-2 flex flex-wrap gap-x-7 gap-y-1.5 text-[.8125rem]">
                 {facts[part].filter((f) => f.value).map((f) => <div key={f.label} className="flex gap-2"><dt className="text-mute">{f.label}</dt><dd className="font-medium">{f.value}</dd></div>)}
               </dl>
+              {part === "Processor" && cores.length > 1 && (
+                <section aria-label={isChip(cores[0]) ? "Every core chip" : "Every core"} className="mt-4 grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(8.5rem, 1fr))" }}>
+                  {cores.map((c) => (
+                    <div key={c.name} className="rounded-lg border border-white/[.07] bg-black/20 px-3 py-2">
+                      <div className="flex items-baseline justify-between gap-2 text-[.8125rem]">
+                        <span className="truncate text-mute">{c.name}</span>
+                        <span className="font-semibold tabular-nums" style={{ color: tempColor(c.temp_c) }}>{c.temp_c.toFixed(0)} °C</span>
+                      </div>
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[.08]"><div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, c.temp_c)}%`, background: tempColor(c.temp_c) }} /></div>
+                    </div>
+                  ))}
+                </section>
+              )}
               <div className="mt-4 grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 24rem), 1fr))" }}>
                 {shown.map((g) => <Chart key={g.key} g={g} list={list} from={from} to={to} at={at} onAt={setAt} />)}
               </div>

@@ -12,6 +12,7 @@ pub mod features;
 pub mod fps;
 pub mod crashes;
 pub mod games;
+pub mod gpu_heat;
 pub mod gpu_power;
 pub mod job;
 pub mod journal;

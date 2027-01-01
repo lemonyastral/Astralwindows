@@ -116,11 +116,21 @@ export interface GpuReading {
   power_w: number | null;
   fan_pct: number | null;
   fan_rpm: number | null;
+  /** The hottest point on the chip. */
+  hot_c: number | null;
+  vram_temp_c: number | null;
+}
+
+/** One temperature inside the processor: a core, or a chip with cores on a Ryzen. */
+export interface CorePart {
+  name: string;
+  temp_c: number;
 }
 
 export interface LiveHardware {
   cpu_mhz: number | null;
   cpu_temp_c: number | null;
+  cpu_parts: CorePart[];
   cpu_watts: number | null;
   ram_temp_c: number | null;
   /** For example "30-38-38-96". */

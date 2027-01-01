@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { tempColor } from "../lib/format";
-import type { Sample } from "../lib/samples";
+import { hottest, isChip, type Sample } from "../lib/samples";
 import type { HardwareInfo, LiveHardware, Stats } from "../lib/types";
 import AnimatedNumber from "./AnimatedNumber";
 import HardwareDetail, { type Fact, type Part } from "./HardwareDetail";
@@ -22,7 +22,8 @@ interface Metric extends Fact {
 }
 
 const NONE = <span className="text-dim" aria-label="Not available">–</span>;
-const degrees = (c: number | null | undefined): Metric => ({ label: "Temp", value: c != null ? `${c.toFixed(0)} °C` : null, color: c != null ? tempColor(c) : undefined });
+/** `more` is how much hotter than the rest this spot always is, so that normal does not look like a warning. */
+const degrees = (c: number | null | undefined, label = "Temp", more = 0): Metric => ({ label, value: c != null ? `${c.toFixed(0)} °C` : null, color: c != null ? tempColor(c - more) : undefined });
 
 function Card({ label, side, model, usage, usageNote, data, max, facts, onOpen }: { label: Part; side?: string; model: string; usage: number | null; usageNote: string; data: number[]; max?: number; facts: Metric[]; onOpen: () => void }) {
   return (
@@ -58,7 +59,9 @@ export default function HardwareCards({ stats, live, hw, samples, part, onPart, 
   const last = samples.slice(-60);
   const line = (k: "cpu" | "mem" | "gpu") => last.map((s) => s[k] ?? 0);
 
-  const cpuFacts: Metric[] = [{ label: "Speed", value: live?.cpu_mhz != null ? `${(live.cpu_mhz / 1000).toFixed(2)} GHz` : null }, degrees(live?.cpu_temp_c)];
+  const hot = hottest(live);
+  const cpuFacts: Metric[] = [{ label: "Speed", value: live?.cpu_mhz != null ? `${(live.cpu_mhz / 1000).toFixed(2)} GHz` : null }, degrees(live?.cpu_temp_c, hot && !isChip(hot) ? "Package" : "Temp")];
+  if (hot) cpuFacts.push(degrees(hot.temp_c, isChip(hot) ? "Core chip" : "Hottest core"));
   const ramFacts: Metric[] = [
     { label: "Speed", value: mhz(hw?.ram.speed_mts) },
     // Where the memory controller cannot be read, the first timing the sticks are sold with is all that is known.
@@ -66,6 +69,7 @@ export default function HardwareCards({ stats, live, hw, samples, part, onPart, 
     degrees(live?.ram_temp_c),
   ];
   const gpuFacts: Metric[] = [{ label: "Speed", value: mhz(gpu?.core_mhz) }, degrees(gpu?.temp_c)];
+  if (gpu?.hot_c != null) gpuFacts.push(degrees(gpu.hot_c, "Hot spot", 15));
   const names: Record<Part, string> = { Processor: hw?.cpu.name ?? "", Memory: hw ? `${hw.ram.kind || "RAM"}${hw.ram.modules ? `, ${hw.ram.modules} ${hw.ram.modules === 1 ? "module" : "modules"}` : ""}` : "", Graphics: gpu?.name ?? hw?.gpus[0] ?? "" };
   const facts: Record<Part, Fact[]> = {
     Processor: [
@@ -117,7 +121,7 @@ export default function HardwareCards({ stats, live, hw, samples, part, onPart, 
           <button className="btn-primary px-6 py-2.5 text-sm" disabled={asked} onClick={() => void turnOn()}>{live.driver === "old" ? "Update" : live.driver === "silent" ? "Install again" : "Turn on"}</button>
         </section>
       )}
-      <HardwareDetail part={part} onPart={onPart} samples={samples} names={names} facts={facts} memTotal={stats?.mem_total_gb ?? 16} vramTotal={gpu?.vram_total_mb != null ? gpu.vram_total_mb / 1024 : null} fanIsRpm={gpu?.fan_pct == null} />
+      <HardwareDetail cores={live?.cpu_parts ?? []} part={part} onPart={onPart} samples={samples} names={names} facts={facts} memTotal={stats?.mem_total_gb ?? 16} vramTotal={gpu?.vram_total_mb != null ? gpu.vram_total_mb / 1024 : null} fanIsRpm={gpu?.fan_pct == null} />
     </div>
   );
 }

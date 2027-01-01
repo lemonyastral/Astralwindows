@@ -173,6 +173,8 @@ fn card(info: &d3d::D3DKMT_ADAPTERINFO, counted: &Counted) -> Option<GpuReading>
     let has_node = [size_of::<NodePerf>(), size_of::<d3d::D3DKMT_NODE_PERFDATA>()].into_iter().any(|s| ask(a, d3d::KMTQAITYPE_NODEPERFDATA, &mut node, s));
     let mut mem = d3d::D3DKMT_SEGMENTSIZEINFO::default();
     let has_mem = ask(a, d3d::KMTQAITYPE_GETSEGMENTSIZE, &mut mem, size_of::<d3d::D3DKMT_SEGMENTSIZEINFO>());
+    let mut place = d3d::D3DKMT_ADAPTERADDRESS::default();
+    let has_place = ask(a, d3d::KMTQAITYPE_ADAPTERADDRESS, &mut place, size_of::<d3d::D3DKMT_ADAPTERADDRESS>());
     let id = (info.AdapterLuid.HighPart as u32, info.AdapterLuid.LowPart);
     Some(GpuReading {
         name,
@@ -186,6 +188,8 @@ fn card(info: &d3d::D3DKMT_ADAPTERINFO, counted: &Counted) -> Option<GpuReading>
         power_w: None,
         fan_pct: None,
         fan_rpm: has_perf.then_some(perf.FanRPM).filter(|r| (1..=20_000).contains(r)),
+        at: has_place.then_some((place.BusNumber, place.DeviceNumber)),
+        ..Default::default()
     })
 }
 

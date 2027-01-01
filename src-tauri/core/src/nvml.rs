@@ -18,6 +18,7 @@ struct Nvml {
     memory: unsafe extern "C" fn(Card, *mut [u64; 3]) -> i32,
     power: unsafe extern "C" fn(Card, *mut u32) -> i32,
     fan: unsafe extern "C" fn(Card, *mut u32) -> i32,
+    place: unsafe extern "C" fn(Card, *mut [u32; 17]) -> i32,
 }
 
 fn load() -> Option<Nvml> {
@@ -44,6 +45,7 @@ fn load() -> Option<Nvml> {
             memory: get!("nvmlDeviceGetMemoryInfo"),
             power: get!("nvmlDeviceGetPowerUsage"),
             fan: get!("nvmlDeviceGetFanSpeed"),
+            place: get!("nvmlDeviceGetPciInfo_v3"),
         };
         (init() == 0).then_some(n)
     }
@@ -70,6 +72,9 @@ pub fn read() -> Option<Vec<GpuReading>> {
             let has_load = (n.load)(c, &mut load) == 0;
             let mut mem = [0u64; 3];
             let has_mem = (n.memory)(c, &mut mem) == 0;
+            // 16 letters, then domain, bus and device, and more that is not used.
+            let mut place = [0u32; 17];
+            let has_place = (n.place)(c, &mut place) == 0;
             Some(GpuReading {
                 name: CStr::from_ptr(name.as_ptr()).to_string_lossy().trim().to_string(),
                 temp_c: one(&|v| (n.temp)(c, 0, v)).map(|t| t as f32),
@@ -81,6 +86,8 @@ pub fn read() -> Option<Vec<GpuReading>> {
                 power_w: one(&|v| (n.power)(c, v)).map(|mw| mw as f32 / 1000.0),
                 fan_pct: one(&|v| (n.fan)(c, v)),
                 fan_rpm: None,
+                at: has_place.then_some((place[5], place[6])),
+                ..Default::default()
             })
         });
         Some(list.collect())

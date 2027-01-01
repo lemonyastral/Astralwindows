@@ -1,16 +1,20 @@
-import type { LiveHardware, Stats } from "./types";
+import type { CorePart, LiveHardware, Stats } from "./types";
 
 /** One moment of the PC. `null` is a reading that this PC does not give. */
 export interface Sample {
   t: number;
   cpu: number | null;
   cpuTemp: number | null;
+  /** The hottest core. */
+  cpuCore: number | null;
   cpuGhz: number | null;
   cpuWatts: number | null;
   mem: number | null;
   memTemp: number | null;
   gpu: number | null;
   gpuTemp: number | null;
+  gpuHot: number | null;
+  vramTemp: number | null;
   gpuMhz: number | null;
   gpuMemMhz: number | null;
   vram: number | null;
@@ -22,18 +26,29 @@ export type Series = Exclude<keyof Sample, "t">;
 /** The longest time the graphs can show. */
 export const KEEP_MS = 15 * 60_000;
 
+/** The warmest part of the processor right now. */
+export function hottest(l: LiveHardware | null): CorePart | null {
+  return l?.cpu_parts.reduce<CorePart | null>((b, p) => (!b || p.temp_c > b.temp_c ? p : b), null) ?? null;
+}
+
+/** A Ryzen tells its chips and not its cores. */
+export const isChip = (p: CorePart) => p.name.startsWith("Core chip");
+
 export function sample(t: number, s: Stats | null, l: LiveHardware | null): Sample {
   const g = l?.gpus[0];
   return {
     t,
     cpu: s?.cpu ?? null,
     cpuTemp: l?.cpu_temp_c ?? null,
+    cpuCore: hottest(l)?.temp_c ?? null,
     cpuGhz: l?.cpu_mhz != null ? l.cpu_mhz / 1000 : null,
     cpuWatts: l?.cpu_watts ?? null,
     mem: s?.mem_used_gb ?? null,
     memTemp: l?.ram_temp_c ?? null,
     gpu: g?.usage_pct ?? null,
     gpuTemp: g?.temp_c ?? null,
+    gpuHot: g?.hot_c ?? null,
+    vramTemp: g?.vram_temp_c ?? null,
     gpuMhz: g?.core_mhz ?? null,
     gpuMemMhz: g?.mem_mhz ?? null,
     vram: g?.vram_used_mb != null ? g.vram_used_mb / 1024 : null,

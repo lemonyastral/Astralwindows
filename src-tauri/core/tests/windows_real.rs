@@ -345,6 +345,12 @@ fn sensors_report_what_this_machine_has_without_crashing() {
         std::thread::sleep(std::time::Duration::from_millis(700));
     }
     println!("shared: {:?}", sensors::read_shared());
+    println!("makers' libraries: {:?}", astral_core::gpu_heat::read(&sensors::read_live(&WinShell).1));
+    // Each library is looked for, also when this PC has no such card.
+    for name in ["NVIDIA GeForce RTX 5090", "AMD Radeon RX 9070 XT", "Intel(R) Arc(TM) B580 Graphics"] {
+        let g = [sensors::GpuReading { name: name.into(), ..Default::default() }];
+        println!("{name}: {:?}", astral_core::gpu_heat::read(&g));
+    }
 }
 
 /// Installs the real driver and runs the real modules. A virtual PC hides most sensors, so only the way there is certain.
@@ -365,6 +371,8 @@ fn the_sensor_driver_installs_and_takes_the_modules() {
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
     assert!(chip::loaded().is_some(), "the driver did not take the module");
+    assert!(chip::takes_nvidia_module(), "the driver did not take the module for RTX 50");
+    println!("hot spot of a card that is not there: {:?}", chip::blackwell_hot(1, 0));
     // Azure answers 0 to every sensor, which must not be shown as a temperature.
     assert_ne!(chip::read().and_then(|r| r.cpu_temp_c), Some(100.0));
 }

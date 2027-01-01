@@ -19,6 +19,19 @@ pub struct GpuReading {
     pub power_w: Option<f32>,
     pub fan_pct: Option<u32>,
     pub fan_rpm: Option<u32>,
+    /// The hottest point on the chip.
+    pub hot_c: Option<f32>,
+    pub vram_temp_c: Option<f32>,
+    /// Bus and device on the PCI bus.
+    #[serde(skip)]
+    pub at: Option<(u32, u32)>,
+}
+
+/// One temperature inside the processor: a core, or a chip with cores on a Ryzen.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CorePart {
+    pub name: String,
+    pub temp_c: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -257,7 +270,7 @@ pub fn inside_processor(gpu: &str) -> bool {
 pub fn merge_gpus(mut nvidia: Vec<GpuReading>, windows: Vec<GpuReading>) -> Vec<GpuReading> {
     let mut used = vec![false; nvidia.len()];
     for w in windows {
-        match (0..used.len()).find(|&i| !used[i] && nvidia[i].name.eq_ignore_ascii_case(&w.name)) {
+        match (0..used.len()).find(|&i| !used[i] && if nvidia[i].at.is_some() && w.at.is_some() { nvidia[i].at == w.at } else { nvidia[i].name.eq_ignore_ascii_case(&w.name) }) {
             Some(i) => {
                 used[i] = true;
                 let n = &mut nvidia[i];
@@ -268,6 +281,7 @@ pub fn merge_gpus(mut nvidia: Vec<GpuReading>, windows: Vec<GpuReading>) -> Vec<
                 n.vram_used_mb = n.vram_used_mb.or(w.vram_used_mb);
                 n.vram_total_mb = n.vram_total_mb.or(w.vram_total_mb);
                 n.fan_rpm = n.fan_rpm.or(w.fan_rpm);
+                n.at = n.at.or(w.at);
             }
             None => nvidia.push(w),
         }
@@ -281,6 +295,8 @@ pub struct Shared {
     /// The program they come from.
     pub source: Option<String>,
     pub cpu_temp_c: Option<f32>,
+    /// Every core, when the other program tells.
+    pub cpu_parts: Vec<CorePart>,
     pub ram_temp_c: Option<f32>,
     /// For example "30-38-38-96", as the memory runs now.
     pub ram_timings: Option<String>,
@@ -316,6 +332,7 @@ pub fn parse_hwinfo(b: &[u8], now: i64) -> Option<Shared> {
     }
     let (mut cpu, mut hub, mut dimm): (Option<(usize, f32)>, Option<f32>, Option<f32>) = (None, None, None);
     let mut timing: [Option<u32>; 4] = [None; 4];
+    let mut parts: Vec<CorePart> = Vec::new();
     // The best one first. Every one of them is a sensor inside the processor.
     const CPU: &[&str] = &["CPU (Tctl/Tdie)", "CPU (Tctl)", "CPU (Tdie)", "CPU Package", "CPU Die (average)", "Core Max"];
     for i in 0..count {
@@ -323,6 +340,9 @@ pub fn parse_hwinfo(b: &[u8], now: i64) -> Option<Shared> {
         let (Some(kind), Some(owner), Some(label), Some(raw)) = (u32_at(b, r), at(r + 4), text_at(b, r + 12, 128), b.get(r + 284..r + 292)) else { break };
         let value = f64::from_le_bytes(raw.try_into().ok()?) as f32;
         if kind == 1 && warm(value) {
+            if let Some(name) = hwinfo_core(&label).filter(|n| parts.iter().all(|p| p.name != *n)) {
+                parts.push(CorePart { name, temp_c: value });
+            }
             if let Some(rank) = CPU.iter().position(|n| label.eq_ignore_ascii_case(n)) {
                 if cpu.is_none_or(|(best, _)| rank < best) {
                     cpu = Some((rank, value));
@@ -343,7 +363,14 @@ pub fn parse_hwinfo(b: &[u8], now: i64) -> Option<Shared> {
         }
     }
     let ram_timings = timing.iter().map(|t| t.map(|v| v.to_string())).collect::<Option<Vec<_>>>().map(|t| t.join("-"));
-    Some(Shared { source: Some("HWiNFO".into()), cpu_temp_c: cpu.map(|c| c.1), ram_temp_c: hub.or(dimm), ram_timings })
+    Some(Shared { source: Some("HWiNFO".into()), cpu_temp_c: cpu.map(|c| c.1), cpu_parts: parts, ram_temp_c: hub.or(dimm), ram_timings })
+}
+
+/// HWiNFO counts cores from 0: "P-core 0", "E-core 8", "Core 3". Its "Distance to TjMAX" is not a temperature.
+fn hwinfo_core(label: &str) -> Option<String> {
+    let (kind, n) = label.rsplit_once(' ')?;
+    let n: u32 = n.parse().ok()?;
+    matches!(kind, "P-core" | "E-core" | "LP E-core" | "Core").then(|| format!("{kind} {}", n + 1))
 }
 
 /// MSI Afterburner shares its readings whenever it is open.
@@ -356,7 +383,7 @@ pub fn parse_afterburner(b: &[u8]) -> Option<Shared> {
     if size < 1304 || count > 5_000 {
         return None;
     }
-    let (mut whole, mut core): (Option<f32>, Option<f32>) = (None, None);
+    let (mut whole, mut core, mut parts): (Option<f32>, Option<f32>, Vec<CorePart>) = (None, None, Vec::new());
     for i in 0..count {
         let e = head.checked_add(i.checked_mul(size)?)?;
         let (Some(name), Some(raw)) = (text_at(b, e, 260), u32_at(b, e + 1300)) else { break };
@@ -366,11 +393,12 @@ pub fn parse_afterburner(b: &[u8]) -> Option<Shared> {
         }
         if name == "CPU temperature" {
             whole = Some(value);
-        } else if name.strip_prefix("CPU").and_then(|n| n.strip_suffix(" temperature")).is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
+        } else if let Some(n) = name.strip_prefix("CPU").and_then(|n| n.strip_suffix(" temperature")).filter(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
+            parts.push(CorePart { name: format!("Thread {n}"), temp_c: value });
             core = Some(core.map_or(value, |v: f32| v.max(value)));
         }
     }
-    Some(Shared { source: Some("MSI Afterburner".into()), cpu_temp_c: whole.or(core), ..Default::default() })
+    Some(Shared { source: Some("MSI Afterburner".into()), cpu_temp_c: whole.or(core), cpu_parts: parts, ..Default::default() })
 }
 
 /// HWiNFO tells the most. Afterburner fills in the processor when HWiNFO does not.
@@ -383,7 +411,7 @@ pub fn read_shared() -> Shared {
             return first;
         }
         if let Some(second) = crate::live::shared_memory("MAHMSharedMemory").and_then(|b| parse_afterburner(&b)).filter(|s| s.cpu_temp_c.is_some()) {
-            return Shared { cpu_temp_c: second.cpu_temp_c, source: first.source.clone().or(second.source), ..first };
+            return Shared { cpu_temp_c: second.cpu_temp_c, cpu_parts: second.cpu_parts, source: first.source.clone().or(second.source), ..first };
         }
         first
     }
@@ -396,7 +424,9 @@ pub fn read_live(sh: &dyn Shell) -> (Option<u32>, Vec<GpuReading>) {
     #[cfg(windows)]
     {
         let (mhz, cards) = crate::live::read();
-        let gpus = merge_gpus(crate::nvml::read().unwrap_or_default(), cards);
+        let mut gpus = merge_gpus(crate::nvml::read().unwrap_or_default(), cards);
+        let heat = crate::gpu_heat::read(&gpus);
+        crate::gpu_heat::fill(&mut gpus, &heat);
         if !gpus.is_empty() {
             return (mhz, gpus);
         }
@@ -601,6 +631,10 @@ mod tests {
     #[test]
     fn windows_fills_in_what_nvidia_does_not_say() {
         let g = |name: &str, t: Option<f32>, m: Option<u32>| GpuReading { name: name.into(), temp_c: t, core_mhz: m, ..Default::default() };
+        // Two cards of the same kind are told apart by their place.
+        let at = |bus, t| GpuReading { at: Some((bus, 0)), ..g("Twin", t, None) };
+        let twins = merge_gpus(vec![at(1, None), at(2, None)], vec![at(2, Some(70.0)), at(1, Some(50.0))]);
+        assert_eq!(twins.iter().map(|g| g.temp_c).collect::<Vec<_>>(), [Some(50.0), Some(70.0)]);
         let got = merge_gpus(vec![g("NVIDIA A", None, Some(2500))], vec![g("AMD Radeon(TM) Graphics", Some(44.0), Some(400)), g("nvidia a", Some(61.0), Some(1))]);
         assert_eq!(got, vec![g("NVIDIA A", Some(61.0), Some(2500)), g("AMD Radeon(TM) Graphics", Some(44.0), Some(400))]);
         assert_eq!(merge_gpus(vec![], vec![g("AMD Radeon RX 7800 XT", Some(55.0), None)]).len(), 1);
@@ -627,7 +661,9 @@ mod tests {
     fn hwinfo_gives_the_processor_the_memory_and_its_timings() {
         let all = [(1, 0, "Core Max", 70.0), (1, 0, "CPU (Tctl/Tdie)", 66.5), (1, 1, "SPD Hub Temperature", 41.0), (1, 1, "SPD Hub Temperature", 43.5), (1, 1, "PMIC", 60.0), (8, 0, "Tcas", 30.0), (8, 0, "Trcd", 38.0), (8, 0, "Trp", 38.0), (8, 0, "Tras", 96.0)];
         let b = hwinfo(1000, &all);
-        assert_eq!(parse_hwinfo(&b, 1002), Some(Shared { source: Some("HWiNFO".into()), cpu_temp_c: Some(66.5), ram_temp_c: Some(43.5), ram_timings: Some("30-38-38-96".into()) }));
+        assert_eq!(parse_hwinfo(&b, 1002), Some(Shared { source: Some("HWiNFO".into()), cpu_temp_c: Some(66.5), cpu_parts: vec![], ram_temp_c: Some(43.5), ram_timings: Some("30-38-38-96".into()) }));
+        let cores = [(1, 0, "P-core 0", 61.0), (1, 0, "P-core 0 Distance to TjMAX", 39.0), (1, 0, "E-core 8", 55.0), (1, 1, "P-core 0", 9.0), (1, 0, "CPU Package", 63.0)];
+        assert_eq!(parse_hwinfo(&hwinfo(1, &cores), 1).unwrap().cpu_parts.iter().map(|p| (p.name.as_str(), p.temp_c)).collect::<Vec<_>>(), [("P-core 1", 61.0), ("E-core 9", 55.0)]);
         assert_eq!(parse_hwinfo(&b, 5000), None, "old numbers are not live");
         assert_eq!(parse_hwinfo(&hwinfo(1, &all[5..8]), 1).unwrap().ram_timings, None, "never half a line");
         // Cut anywhere, or full of nonsense: no crash.
