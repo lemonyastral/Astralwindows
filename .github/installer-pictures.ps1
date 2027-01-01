@@ -10,6 +10,7 @@ Add-Type 'using System; using System.Text; using System.Runtime.InteropServices;
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
 }'
@@ -41,10 +42,13 @@ Await 'Install'; Picture 'installer-1-start'
 foreach ($k in $keys) { Write-Host "Just before: '$((Get-ItemProperty $k -ErrorAction SilentlyContinue).pv)'" }
 Press 'Install'
 # It goes by fast when WebView2 is there, so look often and keep every line it shows.
-$seen = [Collections.Generic.List[string]]::new(); $clock = [Diagnostics.Stopwatch]::StartNew(); $taken = $false
+$seen = [Collections.Generic.List[string]]::new(); $clock = [Diagnostics.Stopwatch]::StartNew(); $taken = $false; $last = ''; $shot = @()
 while ($clock.Elapsed.TotalSeconds -lt 600) {
   $now = @(Texts)
-  foreach ($t in $now) { if ($t -and -not $seen.Contains($t)) { $seen.Add($t); Write-Host ("{0,6:n1} s  {1}" -f $clock.Elapsed.TotalSeconds, $t) } }
+  $line = "$($now -join ' | ') (window $([W]::FindWindow('#32770', $title)), answers: $(-not [W]::IsHungAppWindow([W]::FindWindow('#32770', $title))))"
+  if ($line -ne $last) { Write-Host ("{0,6:n1} s  {1}" -f $clock.Elapsed.TotalSeconds, $line); $last = $line }
+  foreach ($sec in 3, 10, 25) { if ($clock.Elapsed.TotalSeconds -gt $sec -and $sec -notin $shot) { $shot += @($sec); Write-Host "picture at $sec s"; Picture "installer-2-after-$sec-s" } }
+  foreach ($t in $now) { if ($t -and -not $seen.Contains($t)) { $seen.Add($t); } }
   if (-not $taken -and $now -contains 'Installing Astral') { Picture 'installer-2-progress'; $taken = $true }
   if ($now -contains 'Open Astral' -or $now -contains 'That did not work') { break }
 }
