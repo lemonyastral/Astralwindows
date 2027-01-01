@@ -19,6 +19,11 @@ function Child($text) {
   if ($top -ne [IntPtr]::Zero) { [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; if ([W]::IsWindowVisible($h) -and $s.ToString() -eq $text) { $script:hit = $h }; $true }, [IntPtr]::Zero) | Out-Null }
   $script:hit
 }
+function Texts {
+  $script:all = @(); $top = [W]::FindWindow('#32770', $title)
+  if ($top -ne [IntPtr]::Zero) { [W]::EnumChildWindows($top, { param($h, $l) if ([W]::IsWindowVisible($h)) { $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; $script:all += $s.ToString() }; $true }, [IntPtr]::Zero) | Out-Null }
+  $script:all
+}
 function Await($text, $seconds = 60) { for ($i = 0; $i -lt $seconds * 5; $i++) { if ((Child $text) -ne [IntPtr]::Zero) { Start-Sleep -Milliseconds 700; return }; Start-Sleep -Milliseconds 200 }; Picture 'installer-stuck'; $top = [W]::FindWindow('#32770', $title); [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; Write-Host "  $([W]::IsWindowVisible($h)) $s"; $true }, [IntPtr]::Zero) | Out-Null; throw "'$text' never came" }
 function Press($text) { [W]::PostMessage((Child $text), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
 function Picture($name) {
@@ -33,7 +38,16 @@ $was = @{}
 foreach ($k in $keys) { $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv; Write-Host "WebView2 in ${k}: $v"; if ($v) { $was[$k] = $v; Remove-ItemProperty $k pv } }
 $p = Start-Process $setup -PassThru
 Await 'Install'; Picture 'installer-1-start'
-Press 'Install'; Await 'Installing Astral'; Picture 'installer-2-progress'
+foreach ($k in $keys) { Write-Host "Just before: '$((Get-ItemProperty $k -ErrorAction SilentlyContinue).pv)'" }
+Press 'Install'
+# It goes by fast when WebView2 is there, so look often and keep every line it shows.
+$seen = [Collections.Generic.List[string]]::new(); $clock = [Diagnostics.Stopwatch]::StartNew(); $taken = $false
+while ($clock.Elapsed.TotalSeconds -lt 600) {
+  $now = @(Texts)
+  foreach ($t in $now) { if ($t -and -not $seen.Contains($t)) { $seen.Add($t); Write-Host ("{0,6:n1} s  {1}" -f $clock.Elapsed.TotalSeconds, $t) } }
+  if (-not $taken -and $now -contains 'Installing Astral') { Picture 'installer-2-progress'; $taken = $true }
+  if ($now -contains 'Open Astral' -or $now -contains 'That did not work') { break }
+}
 Await 'Open Astral' 600; Picture 'installer-3-done'
 Write-Host "WebView2 after: $((Get-ItemProperty $keys[0] -ErrorAction SilentlyContinue).pv)"
 foreach ($k in $was.Keys) { if (-not (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv) { Set-ItemProperty $k pv $was[$k] } }
