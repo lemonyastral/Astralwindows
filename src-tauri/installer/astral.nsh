@@ -98,6 +98,14 @@ Var Picture
   SetCtlColors $Page ${INK} ${BG}
 !macroend
 
+; Windows greys out the X when files have been copied. On the last page it may close the window again.
+!macro AllowClose
+  GetDlgItem $0 $HWNDPARENT 2
+  EnableWindow $0 1
+  System::Call 'user32::GetSystemMenu(p $HWNDPARENT, i 0) p .r0'
+  System::Call 'user32::EnableMenuItem(p r0, i 0xF060, i 0)'
+!macroend
+
 !macro Hide id
   GetDlgItem $0 $HWNDPARENT ${id}
   ShowWindow $0 ${SW_HIDE}
@@ -394,6 +402,7 @@ Function DonePage
   !insertmacro Hide 1
   !insertmacro Hide 2
   !insertmacro Hide 3
+  !insertmacro AllowClose
   nsDialogs::Show
 FunctionEnd
 
@@ -450,5 +459,6 @@ Function un.DonePage
   !insertmacro Hide 1
   !insertmacro Hide 2
   !insertmacro Hide 3
+  !insertmacro AllowClose
   nsDialogs::Show
 FunctionEnd

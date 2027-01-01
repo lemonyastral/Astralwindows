@@ -28,15 +28,15 @@ function Picture($name) {
 }
 $app = "$env:ProgramFiles\Astral Windows Tool"
 # As on a PC without WebView2, so that the installer also fetches it for real
-$key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-$pv = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
-if ($pv) { Remove-ItemProperty $key pv }
+$keys = 'HKLM:\SOFTWARE\WOW6432Node', 'HKCU:\SOFTWARE' | ForEach-Object { "$_\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" }
+$was = @{}
+foreach ($k in $keys) { $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv; Write-Host "WebView2 in ${k}: $v"; if ($v) { $was[$k] = $v; Remove-ItemProperty $k pv } }
 $p = Start-Process $setup -PassThru
 Await 'Install'; Picture 'installer-1-start'
-Write-Host "WebView2 was here: $pv"
-Press 'Install'; if ($pv) { Await 'Installing Astral' }; Picture 'installer-2-progress'
+Press 'Install'; Await 'Installing Astral'; Picture 'installer-2-progress'
 Await 'Open Astral' 600; Picture 'installer-3-done'
-if (-not (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv) { if ($pv) { Set-ItemProperty $key pv $pv } }
+Write-Host "WebView2 after: $((Get-ItemProperty $keys[0] -ErrorAction SilentlyContinue).pv)"
+foreach ($k in $was.Keys) { if (-not (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv) { Set-ItemProperty $k pv $was[$k] } }
 if (-not (Test-Path "$app\astral-windows-tool.exe")) { throw 'Astral was not installed' }
 if (-not (Test-Path "$env:PUBLIC\Desktop\$title.lnk")) { throw 'No desktop shortcut' }
 if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\$title.lnk")) { throw 'No Start menu shortcut' }
