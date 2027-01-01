@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import Stutter from "../components/Stutter";
 import type { FpsRun, Overlays } from "../lib/types";
 
 interface Props {
@@ -111,6 +112,8 @@ export default function Fps({ say, log }: Props) {
           <p className="mt-3 text-[0.7812rem] leading-relaxed text-dim">{first ? "Compared with your first run of this game. " : ""}1% low is the average of the slowest 1% of the frames. Two runs without any change can differ by a few percent.</p>
         </section>
       )}
+
+      {last?.report && <Stutter report={last.report} seconds={last.stats.seconds} />}
 
       {runs.length > 1 && (
         <section aria-label="Earlier runs" className="card !rounded-[1.125rem] px-6 py-4">

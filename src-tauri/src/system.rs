@@ -8,6 +8,7 @@ use astral_core::gpu_power::{self, Card};
 use astral_core::job::{self, Status};
 use astral_core::log::{self, Level};
 use astral_core::overlays::{self, Overlay};
+use astral_core::stutter::{self, Moment};
 use astral_core::winget::{self, Newer, Package};
 use astral_core::onedrive;
 use astral_core::{Hive, RawVal, Registry};
@@ -578,19 +579,77 @@ pub async fn fps_history() -> Result<Vec<Run>, String> {
     Ok(fps::load(&fps_file()))
 }
 
-/// Waits, measures, and answers when it is ready.
+/// Waits, measures, and answers when it is ready. A test of a tweak asks not to `save`, so that only its own runs are compared.
 #[tauri::command]
-pub async fn fps_measure(wait: u32, seconds: u32) -> Result<Vec<Run>, String> {
+pub async fn fps_measure(wait: u32, seconds: u32, save: bool) -> Result<Vec<Run>, String> {
+    alone(move || log::scope("Measure the frame rate", || measure(wait.min(60), seconds.clamp(5, 600), save))).await
+}
+
+/// One measurement at a time: they would disturb each other.
+async fn alone<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     if MEASURING.swap(true, Ordering::SeqCst) {
         return Err("A measurement is already running.".into());
     }
     END.store(false, Ordering::SeqCst);
-    let r = work(move || log::scope("Measure the frame rate", || measure(wait.min(60), seconds.clamp(5, 600)))).await;
+    let r = work(f).await;
     MEASURING.store(false, Ordering::SeqCst);
     r
 }
 
-fn measure(wait: u32, seconds: u32) -> Result<Vec<Run>, String> {
+/// The clock Windows puts on its events: steps of 100 ns since 1601.
+fn event_clock() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_nanos() / 100) as i64) + 116_444_736_000_000_000
+}
+
+/// A reading, and the programs that used the processor most. Which one is the game is only known afterwards.
+type Seen = (Moment, Vec<(String, f32)>);
+
+/// Reads the PC about once a second until `stop`.
+fn watch_pc(stop: &AtomicBool) -> Vec<Seen> {
+    use std::time::{Duration, Instant};
+    let mut out = Vec::new();
+    let mut s = System::new();
+    s.refresh_cpu_usage();
+    s.refresh_processes(ProcessesToUpdate::All, true);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+    let mut next = Instant::now() + Duration::from_secs(1);
+    while !stop.load(Ordering::SeqCst) {
+        if Instant::now() < next {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
+        next = Instant::now() + Duration::from_secs(1);
+        s.refresh_cpu_usage();
+        s.refresh_memory();
+        s.refresh_processes(ProcessesToUpdate::All, true);
+        let mut sum: std::collections::BTreeMap<String, f32> = Default::default();
+        for (_, p) in s.processes().iter().filter(|(pid, _)| pid.as_u32() > 4) {
+            *sum.entry(p.name().to_string_lossy().into_owned()).or_default() += p.cpu_usage() / threads;
+        }
+        let mut busiest: Vec<(String, f32)> = sum.into_iter().filter(|p| p.1 >= 0.5).collect();
+        busiest.sort_by(|a, b| b.1.total_cmp(&a.1));
+        busiest.truncate(5);
+        let mut m = Moment { clock: event_clock(), cpu: s.global_cpu_usage(), thread: s.cpus().iter().map(|c| c.cpu_usage()).fold(0.0, f32::max), free: if s.total_memory() > 0 { s.available_memory() as f32 / s.total_memory() as f32 } else { 1.0 }, ..Default::default() };
+        let (mhz, gpus) = astral_core::sensors::read_live(&new_sh());
+        m.cpu_mhz = mhz;
+        // The card games use has the most memory of its own.
+        if let Some(g) = gpus.iter().max_by_key(|g| g.vram_total_mb.unwrap_or(0)) {
+            m.gpu = g.usage_pct;
+            m.gpu_mhz = g.core_mhz;
+            m.gpu_c = g.temp_c;
+            m.gpu_hot_c = g.hot_c;
+            m.vram = g.vram_used_mb.zip(g.vram_total_mb).filter(|v| v.1 > 1024).map(|(u, t)| u as f32 / t as f32);
+        }
+        #[cfg(windows)]
+        if let Some(c) = astral_core::chip::read() {
+            m.cpu_c = c.cpu_temp_c;
+        }
+        out.push((m, busiest));
+    }
+    out
+}
+
+fn measure(wait: u32, seconds: u32, save: bool) -> Result<Vec<Run>, String> {
     use std::time::{Duration, Instant};
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(wait as u64) {
@@ -603,15 +662,88 @@ fn measure(wait: u32, seconds: u32) -> Result<Vec<Run>, String> {
     let before = processes();
     let start = Instant::now();
     let go_on = move || start.elapsed() < Duration::from_secs(seconds as u64) && !END.load(Ordering::SeqCst);
-    #[cfg(windows)]
-    let frames = fps::measure(go_on)?;
-    #[cfg(not(windows))]
-    let frames = { if go_on() { return Err(ONLY.into()); } fps::Frames::new() };
+    let stop = AtomicBool::new(false);
+    let (frames, seen) = std::thread::scope(|s| {
+        let watcher = s.spawn(|| watch_pc(&stop));
+        #[cfg(windows)]
+        let frames = fps::measure(go_on);
+        #[cfg(not(windows))]
+        let frames: Result<fps::Frames, String> = { let _ = go_on(); Err(ONLY.into()) };
+        stop.store(true, Ordering::SeqCst);
+        (frames, watcher.join().unwrap_or_default())
+    });
+    let frames = frames?;
     let after = processes();
     let name = |pid: u32| [&after, &before].iter().find_map(|s| s.process(sysinfo::Pid::from_u32(pid)).map(|p| p.name().to_string_lossy().into_owned()));
-    let (game, stats) = fps::pick(&frames, &name).ok_or("No game was seen. Start it, go back to it during the countdown, and play until the time is up. Games that use Vulkan or OpenGL may not show.")?;
+    let (game, stats, times) = fps::pick(&frames, &name).ok_or("No game was seen. Start it, go back to it during the countdown, and play until the time is up. Games that use Vulkan or OpenGL may not show.")?;
     log::line(Level::Info, format!("{game}: {:.1} FPS on average, 1% low {:.1}, 0.1% low {:.1}", stats.average, stats.low1, stats.low01));
-    fps::save(&fps_file(), Run { at: now_secs(), game, stats })
+    // Astral's own work, and what draws the game on the screen, is not something else.
+    const OWN: &[&str] = &["astral-windows-tool.exe", "msedgewebview2.exe", "dwm.exe", "csrss.exe"];
+    let moments = seen.into_iter().map(|(m, busiest)| Moment { other: busiest.into_iter().find(|(n, _)| !n.eq_ignore_ascii_case(&game) && !OWN.contains(&n.to_lowercase().as_str())), ..m }).collect();
+    let report = stutter::explain(times, moments);
+    log::line(Level::Info, format!("{} jerks, {:.1} a minute{}", report.hitches.len(), report.per_minute, report.causes.first().map(|c| format!(". {}: {}", c.title, c.seen)).unwrap_or_default()));
+    let run = Run { at: now_secs(), game, stats, report: Some(report) };
+    if save { fps::save(&fps_file(), run) } else { Ok(vec![run]) }
+}
+
+/// Which driver holds the processor longest.
+#[tauri::command]
+pub async fn driver_delay(seconds: u32) -> Result<astral_core::latency::Report, String> {
+    alone(move || log::scope("Measure the drivers' delay", || {
+        let start = std::time::Instant::now();
+        let go_on = move || start.elapsed().as_secs() < seconds.clamp(5, 300) as u64 && !END.load(Ordering::SeqCst);
+        #[cfg(windows)]
+        let r = astral_core::latency::measure(go_on)?;
+        #[cfg(not(windows))]
+        let r = if go_on() { return Err(ONLY.into()) } else { astral_core::latency::Report::default() };
+        if let Some(d) = r.drivers.first() {
+            log::line(Level::Info, format!("Longest: {} ({}), {:.0} microseconds", d.file, d.what, d.worst_us));
+        }
+        Ok(r)
+    })).await
+}
+
+/// One part of the test of the connection: "idle", "down" or "up".
+#[tauri::command]
+pub async fn lag_part(part: String, seconds: u32) -> Result<astral_core::lag::Stage, String> {
+    alone(move || log::scope(&format!("Measure the connection: {part}"), || {
+        let r = astral_core::lag::stage(&part, seconds.clamp(3, 30), &|| !END.load(Ordering::SeqCst))?;
+        log::line(Level::Info, format!("Ping {:.0} ms, slowest {:.0} ms, {} of {} lost{}", r.internet.usual_ms, r.internet.worst_ms, r.internet.lost, r.internet.sent, r.mbps.map(|m| format!(", {m:.0} Mbit/s")).unwrap_or_default()));
+        Ok(r)
+    })).await
+}
+
+// ---------- drivers ----------
+
+/// Looks at the makers' pages for newer drivers. Changes nothing.
+#[tauri::command]
+pub async fn drivers_look() -> Result<astral_core::drivers::Found, String> {
+    work(|| log::scope("Look for newer drivers", || {
+        use astral_core::drivers;
+        let list: Vec<(String, String)> = astral_core::programs::scan(&new_reg(), &|n| env_var(n))?.into_iter().map(|p| (p.name, p.version)).collect();
+        let found = drivers::look(&drivers::Internet, &drivers::read_pc(&new_sh(), &list)?);
+        for i in &found.items {
+            log::line(Level::Info, format!("{} {}: {} here, {} at {}", i.maker, i.title, i.installed.as_deref().unwrap_or("none"), i.newest.as_deref().unwrap_or("not told"), i.page));
+        }
+        Ok(found)
+    })).await
+}
+
+/// Opens a maker's page or file in the person's own browser, not as administrator.
+#[tauri::command]
+pub async fn open_maker(url: String) -> Result<(), String> {
+    if !astral_core::drivers::may_open(&url) {
+        return Err("This address does not belong to a driver maker Astral knows.".into());
+    }
+    work(move || log::scope(&format!("Open {url}"), || {
+        use astral_core::Shell;
+        let script = astral_core::programs::as_user_script(&url, "");
+        if new_sh().run_within("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script], 20).is_ok_and(|o| o.ok) {
+            return Ok(());
+        }
+        // Without a desktop to ask, Explorer hands the address on.
+        new_sh().run_within("explorer", &[&url], 20).map(|_| ())
+    })).await
 }
 
 #[tauri::command]

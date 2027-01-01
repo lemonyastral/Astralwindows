@@ -3,7 +3,7 @@ import { useState } from "react";
 import Icon, { type IconName } from "./Icon";
 import Logo from "./Logo";
 
-export type Page = "dashboard" | "tweaks" | "benchmark" | "cleaner" | "apps" | "windows" | "games" | "nvidia" | "startup" | "network" | "settings";
+export type Page = "dashboard" | "tweaks" | "benchmark" | "cleaner" | "apps" | "windows" | "games" | "nvidia" | "startup" | "drivers" | "network" | "settings";
 
 const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = [
   { id: "dashboard", label: "Home", icon: "dashboard" },
@@ -13,6 +13,7 @@ const ITEMS: { id: Page; label: string; icon: IconName; preview?: boolean }[] = 
   { id: "cleaner", label: "Cleaner", icon: "sparkle" },
   { id: "benchmark", label: "Benchmark", icon: "chart" },
   { id: "apps", label: "Apps", icon: "grid" },
+  { id: "drivers", label: "Drivers", icon: "cpu" },
   { id: "startup", label: "Startup apps", icon: "power" },
   { id: "windows", label: "Windows", icon: "shieldCheck" },
   { id: "network", label: "Network", icon: "wifi" },

@@ -10,7 +10,7 @@ import Splash from "./components/Splash";
 import UpdatePanel from "./components/UpdatePanel";
 import { api } from "./lib/api";
 import { loadSettings, saveSettings } from "./lib/settings";
-import type { Finding, Job, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, TweakInfo, Update } from "./lib/types";
+import type { GameProfile, Finding, Job, AppInfo, Change, HardwareInfo, Listing, LiveHardware, Settings, Stats, TweakInfo, Update } from "./lib/types";
 import Benchmark from "./pages/Benchmark";
 import Dashboard, { type Activity } from "./pages/Dashboard";
 import Cleaner from "./pages/Cleaner";
@@ -18,6 +18,8 @@ import Apps from "./pages/Apps";
 import Windows from "./pages/Windows";
 import JobCard from "./components/JobCard";
 import Games from "./pages/Games";
+import Drivers from "./pages/Drivers";
+import { prepare } from "./components/Profiles";
 import Nvidia from "./pages/Nvidia";
 import Network from "./pages/Network";
 import SettingsPage from "./pages/SettingsPage";
@@ -67,6 +69,7 @@ export default function App() {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [jump, setJump] = useState({ query: "", n: 0 });
   const [launch, setLaunch] = useState<Sequence>(null);
+  const [launching, setLaunching] = useState<GameProfile | null>(null);
   const scroller = useRef<HTMLElement>(null);
   const restoreDone = useRef(false);
   const toggleConsole = useRef(() => {});
@@ -387,12 +390,18 @@ export default function App() {
     await api.updateInstall();
   }
 
-  async function setGameMode(active: boolean) {
+  /** With a profile, its choices go before the ones in Settings. */
+  async function setGameMode(active: boolean, profile?: GameProfile) {
+    setLaunching(profile ?? null);
     await withSequence(active ? "start" : "stop", async () => {
       await queue.current;
-      const now = await api.gameMode(active, settings.gamePowerPlan, settings.gamePauseServices, settings.gameBackground).finally(readAgain);
+      const open = profile ? await prepare(profile) : [];
+      const now = await api.gameMode(active, profile?.power ?? settings.gamePowerPlan, profile?.services ?? settings.gamePauseServices, profile?.background ?? settings.gameBackground).finally(readAgain);
+      // A profile can do nothing more than close programs. Then there is no Game Mode to stop.
       setGame(now);
-      log(now ? "Game Mode started" : "Game Mode stopped, settings restored");
+      log(active ? (profile ? `Ready for ${profile.title}` : "Game Mode started") : "Game Mode stopped, settings restored");
+      if (open.length) say({ kind: "info", text: `Still running: ${open.join(", ")}. Close it yourself, it may be asking you to save.` });
+      else if (profile) say({ kind: "ok", text: `Everything is ready for ${profile.title}. Open the game.` });
     });
   }
 
@@ -418,7 +427,7 @@ export default function App() {
       ? ["Reading what Astral saved", "Putting every setting back"]
       : launch === "stop"
         ? ["Bringing back your power plan", "Starting paused services again"]
-        : ["Remembering how Windows looks now", ...(settings.gamePowerPlan ? ["Performance power plan"] : []), ...(settings.gamePauseServices ? ["Pausing background services"] : []), ...(settings.gameBackground ? ["Making room for the game"] : [])];
+        : ["Remembering how Windows looks now", ...(launching?.close.length ? ["Closing programs"] : []), ...(launching?.power ?? settings.gamePowerPlan ? ["Performance power plan"] : []), ...(launching?.services ?? settings.gamePauseServices ? ["Pausing background services"] : []), ...(launching?.background ?? settings.gameBackground ? ["Making room for the game"] : [])];
 
   const recommended = () => {
     setRecommend((n) => n + 1);
@@ -430,7 +439,7 @@ export default function App() {
     { id: "restore", label: "Create restore point", hint: "Action", icon: "shieldCheck", run: () => void createRestorePoint() },
     { id: "update", label: update ? `Update to version ${update.version}` : "Check for updates", hint: "Action", icon: "download", run: () => (update ? setUpdateOpen(true) : void checkForUpdate()) },
     { id: "console", label: settings.consoleOpen ? "Close the console" : "Open the console", hint: "Ctrl J", icon: "chevron", run: () => toggleConsole.current() },
-    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["games", "Games", "gamepad"], ["nvidia", "NVIDIA", "monitor"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["apps", "Apps", "grid"], ["startup", "Startup apps", "power"], ["windows", "Windows repair and features", "shieldCheck"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
+    ...([["dashboard", "Home", "dashboard"], ["tweaks", "Tweaks", "sliders"], ["games", "Games", "gamepad"], ["nvidia", "NVIDIA", "monitor"], ["cleaner", "Cleaner", "sparkle"], ["benchmark", "Benchmark", "chart"], ["apps", "Apps", "grid"], ["drivers", "Drivers", "cpu"], ["startup", "Startup apps", "power"], ["windows", "Windows repair and features", "shieldCheck"], ["network", "Network", "wifi"], ["settings", "Settings", "cog"]] as const).map(
       ([id, label, icon]) => ({ id, label, icon, hint: "Page", run: () => setPage(id) }),
     ),
     ...tweaks.filter((t) => settings.showAdvanced || !t.advanced).map((t) => ({ id: `t-${t.id}`, label: t.title, hint: `Tweak in ${t.category}`, icon: "sliders" as const, run: () => { setJump((j) => ({ query: t.title, n: j.n + 1 })); setPage("tweaks"); } })),
@@ -455,14 +464,15 @@ export default function App() {
                 )}
                 {page === "tweaks" && <Tweaks hw={hw} onGames={() => setPage("games")} onPrograms={() => setPage("apps")} onDone={(text) => say({ kind: "ok", text })} onError={(text) => say({ kind: "error", text })} findings={findings} onRepair={repair} jump={jump} onJumped={() => setJump({ query: "", n: 0 })} listing={listing} recommend={recommend} showAdvanced={settings.showAdvanced} onApply={applyChanges} />}
                 {page === "cleaner" && <Cleaner say={say} log={log} />}
-                {page === "games" && <Games say={say} log={log} />}
+                {page === "games" && <Games say={say} log={log} gameMode={game} onStart={(p) => setGameMode(true, p)} onStop={() => setGameMode(false)} />}
                 {page === "nvidia" && <Nvidia say={say} log={log} />}
+                {page === "drivers" && <Drivers say={say} log={log} />}
                 {page === "apps" && <Apps say={say} log={log} job={job} />}
                 {page === "windows" && <Windows say={say} job={job} />}
                 {page === "startup" && <Startup say={say} log={log} />}
                 {page === "network" && <Network say={say} log={log} />}
                 {page === "settings" && <SettingsPage info={info} settings={settings} onChange={changeSettings} update={update} onCheck={checkForUpdate} onUpdate={() => setUpdateOpen(true)} tweaks={tweaks} onApply={applyChanges} say={say} />}
-                {page === "benchmark" && <Benchmark say={say} log={log} />}
+                {page === "benchmark" && <Benchmark say={say} log={log} tweaks={tweaks} onListing={setListing} />}
               </motion.div>
             </AnimatePresence>
           </main>

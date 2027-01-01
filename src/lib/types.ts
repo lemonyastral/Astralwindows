@@ -322,6 +322,85 @@ export interface FpsRun {
   at: number;
   game: string;
   stats: { frames: number; seconds: number; average: number; low1: number; low01: number; worst_ms: number; curve: number[] };
+  /** Why it stuttered. Runs from older versions have none. */
+  report?: StutterReport | null;
+}
+
+/** How the PC was doing, about once a second. */
+export interface Moment {
+  at: number;
+  cpu: number;
+  thread: number;
+  cpu_mhz: number | null;
+  cpu_c: number | null;
+  gpu: number | null;
+  gpu_mhz: number | null;
+  gpu_c: number | null;
+  gpu_hot_c: number | null;
+  vram: number | null;
+  free: number;
+  other: [string, number] | null;
+}
+
+export interface StutterReport {
+  usual_ms: number;
+  hitches: { at: number; ms: number }[];
+  per_minute: number;
+  level: "smooth" | "some" | "many";
+  causes: { id: string; title: string; seen: string; tip: string }[];
+  limit: "gpu" | "cpu" | "unknown";
+  moments: Moment[];
+}
+
+export interface DelayReport {
+  seconds: number;
+  drivers: { file: string; what: string; tip: string | null; worst_us: number; average_us: number; per_second: number; long: number; level: "good" | "high" | "bad" }[];
+}
+
+export interface Pings {
+  usual_ms: number;
+  worst_ms: number;
+  jitter_ms: number;
+  sent: number;
+  lost: number;
+}
+export interface LagPart {
+  internet: Pings;
+  router: Pings | null;
+  mbps: number | null;
+}
+
+export interface DriverItem {
+  id: string;
+  group: string;
+  title: string;
+  part: string;
+  maker: string;
+  installed: string | null;
+  installed_date: string | null;
+  newest: string | null;
+  released: string | null;
+  state: "new" | "ok" | "compare" | "page";
+  page: string;
+  file: string | null;
+  note: string | null;
+}
+export interface DriversFound {
+  board: string;
+  items: DriverItem[];
+}
+
+/** What Game Mode does for one game. */
+export interface GameProfile {
+  id: string;
+  title: string;
+  power: boolean;
+  services: boolean;
+  background: boolean;
+  /** Take back unused memory first. */
+  memory: boolean;
+  /** Programs to close first. */
+  close: string[];
 }
 
 export interface Overlays {

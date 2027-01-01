@@ -59,7 +59,7 @@ pub fn system_program(name: &str) -> Option<PathBuf> {
         return None;
     }
     let dir = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
-    let path = if name == "powershell" { dir.join("WindowsPowerShell\\v1.0\\powershell.exe") } else { dir.join(format!("{name}.exe")) };
+    let path = if name == "explorer" { dir.parent()?.join("explorer.exe") } else if name == "powershell" { dir.join("WindowsPowerShell\\v1.0\\powershell.exe") } else { dir.join(format!("{name}.exe")) };
     path.is_file().then_some(path)
 }
 

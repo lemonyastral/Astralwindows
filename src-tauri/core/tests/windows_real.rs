@@ -833,10 +833,86 @@ fn frames_are_counted_right() {
     let real = artist.join().unwrap();
     println!("{:?}", frames.iter().map(|(k, v)| (k, v.len())).collect::<Vec<_>>());
     let me = std::process::id();
-    let (name, s) = fps::pick(&frames, &|p| (p == me).then(|| "test.exe".into())).expect("our own frames are seen");
+    let (name, s, _) = fps::pick(&frames, &|p| (p == me).then(|| "test.exe".into())).expect("our own frames are seen");
     println!("{name}: drew {real:.1} FPS, measured {:.1}, 1% low {:.1}, 0.1% low {:.1}, {} frames", s.average, s.low1, s.low01, s.frames);
     assert!((395..=400).contains(&s.frames), "{}", s.frames);
     assert!((s.average / real - 1.0).abs() < 0.05);
+}
+
+/// Slow frames in a real window are found, and the clock of the readings fits the clock of the frames.
+#[test]
+fn slow_frames_are_found_and_explained() {
+    use astral_core::{fps, stutter};
+    use std::time::{Duration, Instant, SystemTime};
+    let clock = || SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos() as i64 / 100 + 116_444_736_000_000_000;
+    let start = Instant::now();
+    let artist = std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(1));
+        for part in 0..4 {
+            draw_frames(120, 15);
+            // Between two parts the window stands still for a moment.
+            println!("part {part} drawn");
+        }
+    });
+    let moments = std::sync::Mutex::new(Vec::new());
+    let mut last = Instant::now();
+    let frames = fps::measure(|| {
+        if last.elapsed() > Duration::from_secs(1) {
+            last = Instant::now();
+            moments.lock().unwrap().push(stutter::Moment { clock: clock(), cpu: 50.0, free: 0.5, ..Default::default() });
+        }
+        start.elapsed() < Duration::from_secs(14)
+    }).unwrap();
+    artist.join().unwrap();
+    let me = std::process::id();
+    let mut t: Vec<i64> = frames.iter().filter(|(k, _)| k.0 == me).flat_map(|(_, v)| v.clone()).collect();
+    t.sort_unstable();
+    let r = stutter::explain(&t, moments.into_inner().unwrap());
+    println!("usual {:.1} ms, jerks {:?}, level {}, {} readings, {:?}", r.usual_ms, r.hitches, r.level, r.moments.len(), r.causes);
+    assert!((14.0..=17.5).contains(&r.usual_ms));
+    assert!(r.moments.len() >= 5 && r.moments.iter().all(|m| m.at > 0.0 && m.at < 15.0), "the clocks do not fit: {:?}", r.moments);
+}
+
+#[test]
+fn drivers_are_timed() {
+    use astral_core::latency;
+    use std::time::{Duration, Instant};
+    let modules = latency::modules();
+    println!("{} drivers in memory, such as {:?}", modules.len(), modules.iter().take(3).collect::<Vec<_>>());
+    assert!(modules.len() > 50);
+    for round in 0..2 {
+        let start = Instant::now();
+        let r = latency::measure(|| start.elapsed() < Duration::from_secs(6)).unwrap();
+        println!("round {round}, {:.1} s", r.seconds);
+        for d in &r.drivers {
+            println!("  {:<22} {:<40} worst {:>8.1} us, mean {:>6.1}, {:>7.1}/s, long {}, {}", d.file, d.what, d.worst_us, d.average_us, d.per_second, d.long, d.level);
+        }
+        assert!(r.drivers.iter().any(|d| d.file.eq_ignore_ascii_case("ntoskrnl.exe") || d.file.to_lowercase().ends_with(".sys")));
+        assert!(r.drivers.iter().all(|d| d.average_us <= d.worst_us && d.average_us < 20_000.0));
+    }
+}
+
+#[test]
+fn the_ping_is_measured_with_a_full_line() {
+    use astral_core::lag;
+    println!("router {:?}", lag::router());
+    println!("ping to this PC {:?}", lag::ping(std::net::Ipv4Addr::LOCALHOST, 500));
+    assert!(lag::ping(std::net::Ipv4Addr::LOCALHOST, 500).is_some());
+    for part in ["idle", "down", "up"] {
+        let s = lag::stage(part, 4, &|| true);
+        println!("{part}: {s:?}");
+        assert!(s.is_ok());
+    }
+}
+
+#[test]
+fn the_parts_of_this_pc_and_their_drivers_are_read() {
+    use astral_core::{drivers, programs};
+    let list: Vec<(String, String)> = programs::scan(&WinRegistry, &real_env).unwrap().into_iter().map(|p| (p.name, p.version)).collect();
+    let pc = drivers::read_pc(&WinShell, &list).unwrap();
+    println!("{pc:#?}");
+    assert!(!pc.cpu.is_empty() && pc.build > 17000);
+    println!("{:#?}", drivers::look(&drivers::Internet, &pc));
 }
 
 /// What people do: an old Opera GX is found and updated.

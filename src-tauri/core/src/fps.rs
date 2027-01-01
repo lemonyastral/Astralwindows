@@ -26,6 +26,9 @@ pub struct Run {
     pub at: u64,
     pub game: String,
     pub stats: Stats,
+    /// Why it stuttered. Older runs have none.
+    #[serde(default)]
+    pub report: Option<crate::stutter::Report>,
 }
 
 /// `None` when there are too few frames to say anything.
@@ -55,8 +58,8 @@ pub fn analyse(times: &[i64]) -> Option<Stats> {
 /// Windows' own programs and browsers also draw with DirectX.
 const NOT_GAMES: &[&str] = &["dwm.exe", "explorer.exe", "msedgewebview2.exe", "astral-windows-tool.exe", "msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "discord.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "nvidia overlay.exe", "nvidia app.exe", "obs64.exe", "spotify.exe", "applicationframehost.exe", "textinputhost.exe", "lockapp.exe", "code.exe", "windowsterminal.exe"];
 
-/// The program with the most frames that is not a part of Windows, a browser or a launcher.
-pub fn pick(frames: &Frames, name: &dyn Fn(u32) -> Option<String>) -> Option<(String, Stats)> {
+/// The program with the most frames that is not a part of Windows, a browser or a launcher, and its frames.
+pub fn pick<'a>(frames: &'a Frames, name: &dyn Fn(u32) -> Option<String>) -> Option<(String, Stats, &'a [i64])> {
     let mut best: Option<(String, &Vec<i64>)> = None;
     for ((pid, _), t) in frames {
         if best.as_ref().is_some_and(|b| b.1.len() >= t.len()) {
@@ -67,7 +70,7 @@ pub fn pick(frames: &Frames, name: &dyn Fn(u32) -> Option<String>) -> Option<(St
             best = Some((n, t));
         }
     }
-    best.and_then(|(n, t)| Some((n, analyse(t)?)))
+    best.and_then(|(n, t)| Some((n, analyse(t)?, t.as_slice())))
 }
 
 pub fn load(path: &Path) -> Vec<Run> {
@@ -218,7 +221,8 @@ mod tests {
         let frames = |ms: i64, n: i64| (0..n).map(|i| i * ms * 10_000).collect::<Vec<_>>();
         let f: Frames = [((1, 0), frames(1, 9000)), ((2, 0), frames(4, 2000)), ((2, 7), frames(100, 60)), ((3, 0), frames(16, 500)), ((4, 0), frames(1, 9999))].into();
         let name = |p: u32| match p { 1 => Some("dwm.exe".to_string()), 2 => Some("cs2.exe".into()), 3 => Some("other.exe".into()), _ => None };
-        let (g, s) = pick(&f, &name).unwrap();
+        let (g, s, t) = pick(&f, &name).unwrap();
+        assert_eq!(t.len(), 2000);
         assert_eq!(g, "cs2.exe");
         assert!((s.average - 250.0).abs() < 0.01);
         assert!(pick(&Frames::new(), &name).is_none());

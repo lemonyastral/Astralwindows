@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import LagTest from "../components/LagTest";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
 import type { NetworkInfo } from "../lib/types";
@@ -59,7 +60,7 @@ export default function Network({ say, log }: Props) {
   const same = info?.current === pick;
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pb-10">
-      <PageHeader title="Faster, steadier connection" sub="Pick a quicker DNS server, or repair a connection that misbehaves." />
+      <PageHeader title="Faster, steadier connection" sub="Find out why games lag, pick a quicker DNS server, or repair a connection that misbehaves." />
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-[1.0625rem] font-semibold">DNS server</h2>
         <p className="max-w-2xl text-[0.8438rem] leading-relaxed text-mute">
@@ -79,6 +80,7 @@ export default function Network({ say, log }: Props) {
         </div>
         <div><button className="btn-primary px-6 py-3 text-sm" disabled={busy !== null || !info || same} onClick={apply}>{busy === "dns" ? "Applying" : "Apply DNS"}</button></div>
       </section>
+      <LagTest say={say} log={log} />
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-[1.0625rem] font-semibold">Repair</h2>
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>

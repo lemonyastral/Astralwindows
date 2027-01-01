@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
+import Profiles from "../components/Profiles";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
 import { formatBytes } from "../lib/format";
-import type { Busy, Game } from "../lib/types";
+import type { Busy, Game, GameProfile } from "../lib/types";
 
 interface Props {
   say: (n: { kind: "ok" | "error" | "info"; text: string }) => void;
   log: (text: string) => void;
+  gameMode: boolean;
+  onStart: (p: GameProfile) => Promise<void>;
+  onStop: () => Promise<void>;
 }
 
 /** Games write 70 as 70.000000. */
@@ -20,7 +24,7 @@ const HINTS: [string, string][] = [
   ["PUBG", "Render scale, post-processing and effects gave the most in one test on a graphics card at its limit. With a slow processor the gain is smaller."],
 ];
 
-export default function Games({ say, log }: Props) {
+export default function Games({ say, log, gameMode, onStart, onStop }: Props) {
   const [busy, setBusy] = useState<Busy[] | null>(null);
   const [games, setGames] = useState<Game[] | null>(null);
   const [working, setWorking] = useState("");
@@ -81,6 +85,8 @@ export default function Games({ say, log }: Props) {
           </div>
         )}
       </section>
+
+      <Profiles games={games} busy={busy} on={gameMode} onStart={async (p) => { await onStart(p); void look(); }} onStop={onStop} />
 
       <section aria-label="Settings in your games" className="flex flex-col gap-3">
         <div>

@@ -6,6 +6,7 @@
 pub mod bench;
 pub mod cores;
 pub mod debloat;
+pub mod drivers;
 pub mod edge;
 pub mod engine;
 pub mod features;
@@ -18,6 +19,8 @@ pub mod job;
 pub mod journal;
 pub mod junk;
 pub mod kept;
+pub mod lag;
+pub mod latency;
 pub mod log;
 pub mod network;
 pub mod nvidia;
@@ -29,6 +32,7 @@ pub mod regfiles;
 pub mod repair;
 pub mod restore;
 pub mod startup;
+pub mod stutter;
 #[cfg(test)]
 pub(crate) mod testutil;
 pub mod sensors;

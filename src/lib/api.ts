@@ -1,4 +1,4 @@
-import type { CardPower, Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package, Busy, Game } from "./types";
+import type { DelayReport, DriversFound, LagPart, StutterReport, CardPower, Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package, Busy, Game } from "./types";
 import { version } from "../../package.json";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 import nvidiaProfiles from "../../src-tauri/core/catalogue/nvidia_profiles.json";
@@ -111,6 +111,36 @@ let demoJob: Job | null = null;
 let demoFps: FpsRun[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("fps")
   ? [1, 2].map((n) => ({ at: 1_782_000_000 - n * 900, game: "example.exe", stats: { frames: 6000, seconds: 60, average: 100, low1: 60, low01: 40, worst_ms: 25, curve: Array.from({ length: 60 }, (_, i) => 100 + 8 * Math.sin(i / 3)) } }))
   : [];
+// Example of how the explanation looks, with ?fps. Not a measurement.
+const demoReport: StutterReport = {
+  usual_ms: 9.8, per_minute: 9, level: "some", limit: "cpu",
+  hitches: [[7.2, 41], [14.1, 62], [21.3, 38], [28.2, 55], [35.1, 47], [42.3, 90], [49.2, 44], [56.1, 52], [57.9, 35]].map(([at, ms]) => ({ at, ms })),
+  causes: [
+    { id: "background", title: "example-backup.exe was working at the same time", seen: "It took up to 31% of the whole processor in 78% of the slow moments, and much less in between.", tip: "Close it while you play. The Games page shows what takes power right now." },
+    { id: "rhythm", title: "Something happens every 7.0 seconds", seen: "7 of 8 pauses between the jerks are equally long.", tip: "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again." },
+  ],
+  moments: Array.from({ length: 60 }, (_, i) => ({ at: i + 1, cpu: 48 + 6 * Math.sin(i), thread: 88, cpu_mhz: 5200, cpu_c: 71 + 3 * Math.sin(i / 6), gpu: 74, gpu_mhz: 2600, gpu_c: 64, gpu_hot_c: 77, vram: 0.61, free: 0.42, other: null })),
+};
+if (demoFps.length) demoFps[0].report = demoReport;
+const demoDelay: DelayReport = {
+  seconds: 30,
+  drivers: [
+    { file: "example.sys", what: "Example network driver", tip: "Update the network driver from the motherboard's maker. Also try a cable instead of Wi-Fi, or the other way round, to see if it goes away.", worst_us: 1420, average_us: 38, per_second: 210, long: 9, level: "bad" },
+    { file: "nvlddmkm.sys", what: "NVIDIA's graphics driver", tip: "Install a newer graphics driver. If it began after an update, go back to the one before.", worst_us: 290, average_us: 12, per_second: 480, long: 0, level: "good" },
+    { file: "ntoskrnl.exe", what: "Windows itself", tip: null, worst_us: 96, average_us: 2.1, per_second: 3900, long: 0, level: "good" },
+    { file: "storport.sys", what: "Windows' disk part", tip: "Update the chipset driver, and check the drive's health and its own firmware.", worst_us: 61, average_us: 4, per_second: 130, long: 0, level: "good" },
+  ],
+};
+// Example versions, so the preview shows every state.
+const demoDrivers: DriversFound = {
+  board: "Example board maker EXAMPLE B650",
+  items: [
+    { id: "1", group: "Graphics card", title: "GeForce Game Ready Driver", part: "NVIDIA GeForce RTX 3070", maker: "NVIDIA", installed: "100.10", installed_date: "2026-08-04", newest: "100.20", released: "2026-12-01", state: "new", page: "https://www.nvidia.com/en-us/drivers/", file: "https://us.download.nvidia.com/", note: null },
+    { id: "2", group: "Chipset", title: "AMD Chipset Drivers", part: "AMD Ryzen 7 5800X 8-Core Processor", maker: "AMD", installed: "1.2.3.4", installed_date: null, newest: "1.2.3.4", released: "2026-12-03", state: "ok", page: "https://www.amd.com/en/support/downloads/drivers.html", file: null, note: null },
+    { id: "3", group: "Motherboard", title: "Realtek Ethernet Drivers", part: "Realtek Gaming 2.5GbE Family Controller", maker: "MSI", installed: "1125.1.1.2024", installed_date: "2024-09-03", newest: "10.1.1.1", released: "2025-12-10", state: "compare", page: "https://www.msi.com/support/mb", file: "https://download.msi.com/", note: "The maker counts its versions in another way than Windows does, so go by the dates." },
+    { id: "4", group: "Motherboard", title: "Sound, network and Bluetooth", part: "EXAMPLE B650", maker: "ASUS", installed: null, installed_date: null, newest: null, released: null, state: "page", page: "https://www.asus.com/support/", file: null, note: "Astral cannot read this maker's list by itself. Open the page and take the newest sound and network drivers." },
+  ],
+};
 let demoOneDrive = true;
 let demoBusy: Busy[] = [
   { name: "chrome.exe", cpu: 6.4, bytes: 2_900_000_000, waits: true },
@@ -418,9 +448,33 @@ export const api = {
     if (inTauri) return call("fps_history");
     return demoFps;
   },
-  async fpsMeasure(waitFor: number, seconds: number): Promise<FpsRun[]> {
-    if (inTauri) return call("fps_measure", { wait: waitFor, seconds });
-    throw new Error("The preview cannot measure a game.");
+  async fpsMeasure(waitFor: number, seconds: number, save = true): Promise<FpsRun[]> {
+    if (inTauri) return call("fps_measure", { wait: waitFor, seconds, save });
+    if (!demoFps.length || save) throw new Error("The preview cannot measure a game.");
+    await wait(1500);
+    const j = () => 0.99 + Math.random() * 0.02;
+    return [{ ...demoFps[0], stats: { ...demoFps[0].stats, average: 100 * j(), low1: 60 * j() } }];
+  },
+  async driverDelay(seconds: number): Promise<DelayReport> {
+    if (inTauri) return call("driver_delay", { seconds });
+    await wait(1500);
+    return demoDelay;
+  },
+  async lagPart(part: "idle" | "down" | "up", seconds: number): Promise<LagPart> {
+    if (inTauri) return call("lag_part", { part, seconds });
+    await wait(1200);
+    const p = (usual_ms: number, worst_ms: number) => ({ usual_ms, worst_ms, jitter_ms: 2, sent: 60, lost: 0 });
+    return part === "idle" ? { internet: p(9, 12), router: p(1, 2), mbps: null } : part === "down" ? { internet: p(74, 130), router: p(1, 3), mbps: 240 } : { internet: p(31, 52), router: p(1, 2), mbps: 110 };
+  },
+  async driversLook(): Promise<DriversFound> {
+    if (inTauri) return call("drivers_look");
+    await wait(900);
+    return demoDrivers;
+  },
+  /** Opens a driver maker's page or file in the browser. */
+  async openMaker(url: string): Promise<void> {
+    if (inTauri) return call("open_maker", { url });
+    window.open(url, "_blank", "noopener");
   },
   async fpsStop(): Promise<void> {
     if (inTauri) return call("fps_stop");

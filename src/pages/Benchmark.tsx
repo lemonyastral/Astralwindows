@@ -4,13 +4,16 @@ import Stage from "../components/Stage";
 import { PageHeader } from "../components/PageHeader";
 import Tabs from "../components/Tabs";
 import Fps from "./Fps";
+import TweakTest from "../components/TweakTest";
 import { api } from "../lib/api";
 import { core } from "../lib/core3d";
-import type { BenchResult } from "../lib/types";
+import type { BenchResult, Listing, TweakInfo } from "../lib/types";
 
 interface Props {
   say: (n: { kind: "ok" | "error" | "info"; text: string }) => void;
   log: (text: string) => void;
+  tweaks: TweakInfo[];
+  onListing: (l: Listing) => void;
 }
 
 const grow = (delay: number) => ({ initial: { scaleX: 0 }, animate: { scaleX: 1 }, transition: { duration: 1, delay, ease: "easeOut" as const } });
@@ -37,21 +40,30 @@ const change = (b: number | null, a: number | null, lower?: boolean) => {
   return p;
 };
 
-const TABS = [["pc", "This PC"], ["games", "In games"]] as const;
+const TABS = [["pc", "This PC"], ["games", "In games"], ["tweak", "Test a tweak"]] as const;
 
 export default function Benchmark(props: Props) {
-  const [tab, setTab] = useState<"pc" | "games">("pc");
+  const [tab, setTab] = useState<"pc" | "games" | "tweak">("pc");
   const tabs = <Tabs label="Benchmark" tabs={TABS} tab={tab} onTab={setTab} />;
   if (tab === "pc") return <Pc {...props} tabs={tabs} />;
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
-      <PageHeader title="Frame rate in games" sub="Average and 1% low in any DirectX 9 to 12 game, so you see what a tweak really gave.">{tabs}</PageHeader>
-      <Fps {...props} />
+      {tab === "games" ? (
+        <>
+          <PageHeader title="Frame rate in games" sub="Average and 1% low in any DirectX 9 to 12 game, and why it stuttered.">{tabs}</PageHeader>
+          <Fps {...props} />
+        </>
+      ) : (
+        <>
+          <PageHeader title="Test a tweak" sub="Four runs in your own game, so you know what it gives on your PC.">{tabs}</PageHeader>
+          <TweakTest {...props} />
+        </>
+      )}
     </div>
   );
 }
 
-function Pc({ say, log, tabs }: Props & { tabs: React.ReactNode }) {
+function Pc({ say, log, tabs }: Pick<Props, "say" | "log"> & { tabs: React.ReactNode }) {
   const [runs, setRuns] = useState<BenchResult[]>([]);
   const [busy, setBusy] = useState(false);
 

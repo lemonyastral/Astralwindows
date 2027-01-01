@@ -30,6 +30,10 @@ jobs:
       - name: Run unit tests
         working-directory: src-tauri
         run: cargo test -p astral-core
+      - name: Ask the driver makers' real pages
+        if: contains(github.event.head_commit.message, '[makers]')
+        working-directory: src-tauri
+        run: cargo test -p astral-core --lib -- the_makers_answer --ignored --nocapture
       - name: The website lists exactly what the app has
         run: python3 site/build.py --check
 
