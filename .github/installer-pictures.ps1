@@ -10,25 +10,26 @@ Add-Type 'using System; using System.Text; using System.Runtime.InteropServices;
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
-  [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
 }'
 $title = 'Astral Windows Tool'
+# NSIS adds to the title while it works.
+function Window { foreach ($t in $title, "${title}: Installing", "${title}: Uninstalling") { $h = [W]::FindWindow('#32770', $t); if ($h -ne [IntPtr]::Zero) { return $h } }; [IntPtr]::Zero }
 function Child($text) {
-  $script:hit = [IntPtr]::Zero; $top = [W]::FindWindow('#32770', $title)
+  $script:hit = [IntPtr]::Zero; $top = Window
   if ($top -ne [IntPtr]::Zero) { [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; if ([W]::IsWindowVisible($h) -and $s.ToString() -eq $text) { $script:hit = $h }; $true }, [IntPtr]::Zero) | Out-Null }
   $script:hit
 }
 function Texts {
-  $script:all = @(); $top = [W]::FindWindow('#32770', $title)
+  $script:all = @(); $top = Window
   if ($top -ne [IntPtr]::Zero) { [W]::EnumChildWindows($top, { param($h, $l) if ([W]::IsWindowVisible($h)) { $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; $script:all += $s.ToString() }; $true }, [IntPtr]::Zero) | Out-Null }
   $script:all
 }
-function Await($text, $seconds = 60) { for ($i = 0; $i -lt $seconds * 5; $i++) { if ((Child $text) -ne [IntPtr]::Zero) { Start-Sleep -Milliseconds 700; return }; Start-Sleep -Milliseconds 200 }; Picture 'installer-stuck'; $top = [W]::FindWindow('#32770', $title); [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; Write-Host "  $([W]::IsWindowVisible($h)) $s"; $true }, [IntPtr]::Zero) | Out-Null; throw "'$text' never came" }
+function Await($text, $seconds = 60) { for ($i = 0; $i -lt $seconds * 5; $i++) { if ((Child $text) -ne [IntPtr]::Zero) { Start-Sleep -Milliseconds 700; return }; Start-Sleep -Milliseconds 200 }; Picture 'installer-stuck'; $top = Window; [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; Write-Host "  $([W]::IsWindowVisible($h)) $s"; $true }, [IntPtr]::Zero) | Out-Null; throw "'$text' never came" }
 function Press($text) { [W]::PostMessage((Child $text), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
 function Picture($name) {
-  $r = New-Object W+R; $top = [W]::FindWindow('#32770', $title); [W]::SetForegroundWindow($top) | Out-Null; Start-Sleep -Milliseconds 300; [W]::GetWindowRect($top, [ref]$r) | Out-Null
+  $r = New-Object W+R; $top = Window; [W]::SetForegroundWindow($top) | Out-Null; Start-Sleep -Milliseconds 300; [W]::GetWindowRect($top, [ref]$r) | Out-Null
   if ($r.Rr -le $r.L) { $r.L = 0; $r.T = 0; $r.Rr = 1024; $r.B = 768 }
   $b = New-Object Drawing.Bitmap ($r.Rr - $r.L), ($r.B - $r.T); [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.L, $r.T, 0, 0, $b.Size); $b.Save("$out\$name.png")
 }
@@ -42,16 +43,14 @@ Await 'Install'; Picture 'installer-1-start'
 foreach ($k in $keys) { Write-Host "Just before: '$((Get-ItemProperty $k -ErrorAction SilentlyContinue).pv)'" }
 Press 'Install'
 # It goes by fast when WebView2 is there, so look often and keep every line it shows.
-$seen = [Collections.Generic.List[string]]::new(); $clock = [Diagnostics.Stopwatch]::StartNew(); $taken = $false; $last = ''; $shot = @()
+$seen = [Collections.Generic.List[string]]::new(); $clock = [Diagnostics.Stopwatch]::StartNew(); $taken = $false
 while ($clock.Elapsed.TotalSeconds -lt 600) {
   $now = @(Texts)
-  $line = "$($now -join ' | ') (window $([W]::FindWindow('#32770', $title)), answers: $(-not [W]::IsHungAppWindow([W]::FindWindow('#32770', $title))))"
-  if ($line -ne $last) { Write-Host ("{0,6:n1} s  {1}" -f $clock.Elapsed.TotalSeconds, $line); $last = $line }
-  foreach ($sec in 3, 10, 25) { if ($clock.Elapsed.TotalSeconds -gt $sec -and $sec -notin $shot) { $shot += @($sec); Write-Host "picture at $sec s"; Picture "installer-2-after-$sec-s" } }
   foreach ($t in $now) { if ($t -and -not $seen.Contains($t)) { $seen.Add($t); } }
   if (-not $taken -and $now -contains 'Installing Astral') { Picture 'installer-2-progress'; $taken = $true }
   if ($now -contains 'Open Astral' -or $now -contains 'That did not work') { break }
 }
+if (-not ($seen -like 'Installing WebView2*')) { throw 'The window did not say that WebView2 is being installed' }
 Await 'Open Astral' 600; Picture 'installer-3-done'
 Write-Host "WebView2 after: $((Get-ItemProperty $keys[0] -ErrorAction SilentlyContinue).pv)"
 foreach ($k in $was.Keys) { if (-not (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv) { Set-ItemProperty $k pv $was[$k] } }
