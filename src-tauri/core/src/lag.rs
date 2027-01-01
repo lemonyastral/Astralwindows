@@ -17,6 +17,8 @@ pub const NO_SERVER: &str = "The server for this part did not answer. Try again 
 const AT_ONCE: usize = 6;
 /// A fast line fills itself long before this. Stops the test from eating somebody's whole month.
 const MOST_BYTES: u64 = 700_000_000;
+/// Fewer pings than this say nothing.
+const FEWEST: usize = 15;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Pings {
@@ -218,17 +220,20 @@ pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stag
             for _ in 0..AT_ONCE {
                 s.spawn(move || f(from, stop, bytes));
             }
-            // The line needs a moment to fill.
-            std::thread::sleep(Duration::from_millis(2000));
+            // The line needs a moment to fill. A very fast one is quick about it.
+            let filling = Instant::now();
+            while filling.elapsed() < Duration::from_secs(2) && bytes.load(Ordering::Relaxed) < MOST_BYTES / 4 {
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
         let (start, already) = (Instant::now(), bytes.load(Ordering::Relaxed));
-        while start.elapsed() < Duration::from_secs(seconds as u64) && go_on() && bytes.load(Ordering::Relaxed) < MOST_BYTES {
+        while start.elapsed() < Duration::from_secs(seconds as u64) && go_on() && (bytes.load(Ordering::Relaxed) < MOST_BYTES || internet.len() < FEWEST) {
             let t = Instant::now();
             internet.push(ask(FAR, &far));
             if let Some((r, way)) = &home {
                 near.push(ask(*r, way));
             }
-            std::thread::sleep(Duration::from_millis(120).saturating_sub(t.elapsed()));
+            std::thread::sleep(Duration::from_millis(if bytes.load(Ordering::Relaxed) > MOST_BYTES / 2 { 40 } else { 120 }).saturating_sub(t.elapsed()));
         }
         let moved = bytes.load(Ordering::Relaxed) - already;
         speed = fill.map(|_| moved as f64 * 8.0 / 1e6 / start.elapsed().as_secs_f64().max(0.1));

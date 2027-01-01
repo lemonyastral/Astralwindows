@@ -2,6 +2,15 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.3.0
+
+- **Why did it stutter?** Measure a game under Benchmark, In games. Astral now shows every hitch and what was different in those moments: another program, full video memory, full memory, heat, the processor, the graphics card, or something that happens on a timer. When nothing stands out, it says so.
+- **Test a tweak.** Four runs in your own game with the tweak off, on, on and off. Astral tells whether the difference is bigger than the one between two equal runs, and puts the tweak back if you stop.
+- **Drivers**, a new page. It looks on the makers' own pages for newer drivers: NVIDIA, AMD and Intel for graphics, AMD and Intel for the chipset, and ASUS, MSI, Gigabyte and ASRock for sound, network and Bluetooth. Astral installs nothing by itself. You get the file or the page from the maker.
+- **Delay test**, on the same page. Times every driver in Windows and shows which one makes games stutter or the sound crackle. Nothing is installed for it.
+- **Lag when the line is full**, under Network. Shows how much your ping grows while somebody downloads or uploads, and whether it is the Wi-Fi or the line.
+- **A profile for each game**, under Games. Choose what Game Mode does for each one, and which programs it closes first.
+
 ## 0.2.6
 
 - Home shows both the processor's package temperature and its hottest core. Click Processor to see every core. A Ryzen shows each chip with cores, because it does not tell single cores.

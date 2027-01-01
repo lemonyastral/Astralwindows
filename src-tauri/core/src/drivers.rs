@@ -108,6 +108,14 @@ fn numbers(v: &str) -> Vec<u64> {
 /// Only versions that are counted the same way can be compared. A maker can have other numbers on its page than in the driver.
 pub fn compare(installed: &str, newest: &str) -> Option<std::cmp::Ordering> {
     let (a, b) = (numbers(installed), numbers(newest));
+    // Realtek's network drivers: 1125.21.903.2024 in Windows is 11.21.0903.2024 on a page. 25 is the chip, and Windows 10 and 11 have their own rows.
+    if a.len() == 4 && b.len() == 4 && a[0] >= 1000 && a[0] / 100 == b[0] {
+        return Some(a[1..].cmp(&b[1..]));
+    }
+    // Realtek's sound drivers: 6.0.9700.1 in Windows is 9700.1 on some pages.
+    if a.len() == 4 && b.len() == 2 && a[2] >= 1000 && b[0] >= 1000 {
+        return Some(a[2..].cmp(&b[..]));
+    }
     (a.len() >= 2 && a.len() == b.len() && (a[0] == b[0] || a[0] < 100 && b[0] < 100 && a[0].abs_diff(b[0]) <= 2)).then(|| a.cmp(&b))
 }
 
@@ -458,7 +466,7 @@ pub fn asus_offers(json: &str) -> Vec<Offer> {
         // "Realtek Audio Driver V6.0.9 for Windows 11" without what is shown elsewhere.
         let b = first.as_bytes();
         let cut = (1..b.len().saturating_sub(1)).find(|&i| b[i - 1] == b' ' && matches!(b[i], b'V' | b'v') && (b[i + 1].is_ascii_digit() || b[i + 1] == b' ')).unwrap_or(first.len());
-        let mut title = first.get(..cut).unwrap_or(&first).trim().to_string();
+        let mut title = first.get(..cut).unwrap_or(&first).split_whitespace().collect::<Vec<_>>().join(" ");
         // Some only say "Audio driver". Their group tells the rest.
         if kind(&title).is_none() && matches!(group, "LAN" | "Audio" | "Bluetooth" | "Wireless") && !title.to_lowercase().contains("ndis") {
             title = format!("{title} ({group})");
@@ -474,10 +482,10 @@ pub fn asus_offers(json: &str) -> Vec<Offer> {
 pub fn asrock_offers(page: &[String]) -> Vec<Offer> {
     page.iter().enumerate().filter_map(|(i, w)| {
         let (title, version) = w.split_once("ver:")?;
-        let version = version.split_whitespace().next().filter(|v| numbers(v).len() >= 2)?.trim_end_matches(',').to_string();
-        let part = page[i + 1..(i + 6).min(page.len())].iter().take_while(|w| !w.contains("ver:")).cloned().collect::<Vec<_>>().join(" ");
+        let version = version.split_whitespace().next().filter(|v| numbers(v).len() >= 2)?.split('_').next()?.trim_end_matches(',').to_string();
+        let part = page[i + 1..(i + 14).min(page.len())].iter().take_while(|w| !w.contains("ver:")).cloned().collect::<Vec<_>>().join(" ");
         // "2026/9/29" or "10/13/2026", sometimes right after the size.
-        let date = page[i + 1..(i + 8).min(page.len())].iter().take_while(|w| !w.contains("ver:")).find_map(|w| {
+        let date = page[i + 1..(i + 14).min(page.len())].iter().take_while(|w| !w.contains("ver:")).find_map(|w| {
             let w = w.rsplit("MB").next()?.trim();
             let p: Vec<u32> = w.split('/').map(|x| x.trim().parse().ok()).collect::<Option<_>>()?;
             match p[..] {
@@ -486,7 +494,7 @@ pub fn asrock_offers(page: &[String]) -> Vec<Offer> {
                 _ => None,
             }
         });
-        Some(Offer { title: title.trim().into(), version, date, file: None, eleven: part.contains("Windows® 11") || part.contains("Windows 11"), ten: part.contains("Windows® 10") || part.contains("Windows 10") })
+        Some(Offer { title: title.trim().into(), version, date, file: None, eleven: part.contains("11 64bit"), ten: part.contains("10 64bit") })
     }).collect()
 }
 
@@ -673,6 +681,10 @@ mod tests {
         assert_eq!(compare("25.12.1", "26.1.1"), Some(Less));
         assert_eq!(compare("6.4.0.2420", "6.4.0.2443"), Some(Less));
         assert_eq!(compare("1125.21.903.2024", "10.79.50.1003"), None);
+        assert_eq!(compare("1125.21.903.2024", "11.21.0903.2024"), Some(Equal));
+        assert_eq!(compare("1125.21.903.2024", "11.29.50.0202"), Some(Less));
+        assert_eq!(compare("6.0.9700.1", "10007.1"), Some(Less));
+        assert_eq!(compare("6.0.10007.1", "10007.1"), Some(Equal));
         assert_eq!(compare("1.2", "1.2.3"), None);
         assert_eq!(compare("", "1.2"), None);
     }
@@ -738,7 +750,7 @@ mod tests {
     fn gigabyte_and_asrock_lists_are_read() {
         let p = words("<b>Description</b><i>Realtek LAN Driver</i><b>Version</b><i>11.29.50.0202</i><b>OS</b><i>Windows 11 64bit</i><b>Size</b><i>12 MB</i><b>Date</b><i>Jun 24, 2026</i><b>Description</b><b>Version</b><b>OS</b><b>Size</b><b>Date</b>");
         assert_eq!(gigabyte_offers(&p), [Offer { title: "Realtek LAN Driver".into(), version: "11.29.50.0202".into(), date: Some("2026-06-24".into()), file: None, eleven: true, ten: false }]);
-        let p = words("<td>Intel Wireless Lan driver ver:22.2</td><td>Windows® 10 64bit</td><td>5.39MB2026/9/29</td><td>Realtek Lan driver ver:11.21.903.2024</td><td>Windows® 11 64bit</td><td>5MB</td><td>2024/11/5</td>");
+        let p = words("<td>Intel Wireless Lan driver ver:22.2</td><td>Windows® 10 64bit</td><td>5.39MB2026/9/29</td><td>Realtek Lan driver ver:11.21.903.2024_WHQL</td><td>SHA256: ab</td><td>Windows<sup>®</sup> 11 64bit</td><td>5MB</td><td>2024/11/5</td>");
         assert_eq!(asrock_offers(&p), [Offer { title: "Intel Wireless Lan driver".into(), version: "22.2".into(), date: Some("2026-09-29".into()), file: None, eleven: false, ten: true }, Offer { title: "Realtek Lan driver".into(), version: "11.21.903.2024".into(), date: Some("2024-11-05".into()), file: None, eleven: true, ten: false }]);
     }
 
@@ -826,6 +838,9 @@ mod tests {
             for i in look(&Internet, &pc).items {
                 println!("{:12} {:<40} has {:<20} newest {:<18} {} {:<8} {}\n             file {:?} note {:?}", i.maker, i.title, i.installed.unwrap_or_default(), i.newest.unwrap_or_default(), i.released.unwrap_or_default(), i.state, i.page, i.file, i.note);
             }
+        }
+        if let Ok(j) = Internet.get("https://www.asus.com/support/webapi/ProductV2/GetPDDrivers?website=global&model=ROG%20STRIX%20Z790-F%20GAMING%20WIFI&osid=52&systemCode=asus") {
+            asus_offers(&j).iter().filter(|o| kind(&o.title).is_some() || o.title.to_lowercase().contains("audio")).for_each(|o| println!("{o:?}"));
         }
         // What the ones that are hard to read really send.
         for u in ["https://www.asrock.com/mb/AMD/B650M%20Pro%20RS%20WiFi/download.html", "https://www.intel.com/content/www/us/en/download/19347/chipset-inf-utility.html"] {
