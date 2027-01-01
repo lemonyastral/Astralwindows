@@ -217,17 +217,43 @@ fn background(hit: &[usize], moments: &[Moment], calm: &[&Moment]) -> Option<Cau
     })
 }
 
-/// Stutter with the same time in between comes from something that wakes up on a timer.
+/// Stutter with the same time in between comes from something that wakes up on a timer. Other hitches may come in between,
+/// as they do in every game, so it looks for a beat that most of them follow and that is hardly ever missed.
 fn rhythm(all: &[Hitch]) -> Option<Cause> {
-    let mut between: Vec<f64> = all.windows(2).map(|w| w[1].at - w[0].at).collect();
-    if between.len() < 5 {
+    const MOST: usize = 150;
+    if !(6..=MOST).contains(&all.len()) {
         return None;
     }
-    let usual = median(&mut between);
-    let same = between.iter().filter(|b| (**b - usual).abs() <= usual * 0.1).count();
-    (usual >= 1.0 && share(same, between.len()) >= 0.7).then(|| {
-        cause("rhythm", format!("Something happens every {usual:.1} seconds"), format!("{same} of {} pauses between the hitches are equally long.", between.len()), "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again.")
-    })
+    let last = all[all.len() - 1].at;
+    let mut best: Option<(usize, usize, f64)> = None;
+    for (i, from) in all.iter().enumerate().take(all.len() / 2) {
+        for to in &all[i + 1..] {
+            // The further apart the two are, the better they tell the time of one beat.
+            for beats in 4..=60 {
+                let beat = (to.at - from.at) / beats as f64;
+                if beat > 30.0 {
+                    continue;
+                }
+                if beat < 1.0 {
+                    break;
+                }
+                let near = (beat * 0.06).min(0.2);
+                let mut hit = std::collections::BTreeSet::new();
+                for h in &all[i..] {
+                    let n = ((h.at - from.at) / beat).round();
+                    if (h.at - from.at - n * beat).abs() <= near {
+                        hit.insert(n as usize);
+                    }
+                }
+                let should = ((last - from.at) / beat).floor() as usize + 1;
+                if hit.len() >= 6 && share(hit.len(), should) >= 0.8 && share(hit.len(), all.len()) >= 0.6 && best.is_none_or(|b| hit.len() > b.0) {
+                    best = Some((hit.len(), should, beat));
+                }
+            }
+        }
+    }
+    let (hit, _, beat) = best?;
+    Some(cause("rhythm", format!("Something happens every {beat:.1} seconds"), format!("{hit} of {} hitches follow the same beat.", all.len()), "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again."))
 }
 
 #[cfg(test)]
@@ -320,6 +346,28 @@ mod tests {
         assert!(r.causes[0].title.contains("5.0 seconds"), "{}", r.causes[0].title);
         let r = explain(&frames(60.0, &[1.5, 2.2, 4.9, 6.0, 9.9, 13.0, 18.5, 41.0], 60), moments(60, |_, _| ()));
         assert_eq!(ids(&r), ["loading"]);
+    }
+
+    #[test]
+    fn a_beat_is_found_among_other_hitches_but_never_made_up() {
+        let h = |t: &[f64]| { let mut t = t.to_vec(); t.sort_by(f64::total_cmp); t.into_iter().map(|at| Hitch { at, ms: 60.0 }).collect::<Vec<_>>() };
+        // What CI saw: every third second, and a few of its own in between.
+        let mut real: Vec<f64> = (1..=10).map(|i| i as f64 * 3.0 + (i % 3) as f64 * 0.03).collect();
+        real.extend([0.7, 10.4]);
+        assert!(rhythm(&h(&real)).unwrap().title.contains("3.0 seconds"));
+        real.extend([13.2, 19.9, 25.1]);
+        assert!(rhythm(&h(&real)).unwrap().title.contains("3.0 seconds"));
+        // One missed beat is fine.
+        assert!(rhythm(&h(&[5.0, 10.0, 15.0, 25.0, 30.0, 35.0, 40.0])).unwrap().title.contains("5.0 seconds"));
+        // Thousands of games with hitches at random.
+        let (mut seed, mut wrong) = (1u64, 0);
+        for round in 0..3000 {
+            let t: Vec<f64> = (0..6 + round % 40).map(|_| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % 1_000_000) as f64 / 1_000_000.0 * 60.0 }).collect();
+            wrong += usize::from(rhythm(&h(&t)).is_some());
+        }
+        assert!(wrong <= 15, "{wrong} of 3000 games got a beat they do not have");
+        println!("{wrong} of 3000");
+        assert!(rhythm(&h(&(0..150).map(|i| i as f64 * 0.41).collect::<Vec<_>>())).is_none());
     }
 
     #[test]
