@@ -2,6 +2,11 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.2.5
+
+- The installer and the uninstaller have Astral's own look, in one dark window. They tell you in plain words what they are doing.
+- Fewer steps: choose the folder and the shortcut on the first page, and press Install.
+
 ## 0.2.4
 
 - Astral reads the processor's and memory's temperatures itself, without HWiNFO. Press "Turn on" on Home once. It installs PawnIO, a small signed driver, because Windows lets only drivers read them.
@@ -9,7 +14,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - Everything live updates every second, and twice a second with the graphs open. Before it was every fourth second.
 - Click Processor, Memory or Graphics on Home for live graphs of temperature, speed, usage, power and more, up to 15 minutes back.
 - Apps shows at once which programs you already have, and finds more of them.
-- 51 new tweaks, 224 in all. Among them: free the Print Screen key, stop accidental Narrator and mouse keys, "Run with priority" and "Restart File Explorer" in the right-click menu, faster copies to a NAS, long file paths, and less data from Office and Search. Six of them are in Experimental with a warning.
+- 51 new tweaks, 224 in all. Among them: free the Print Screen key, stop accidental Narrator and mouse keys, "Run with priority" and "Restart File Explorer" in the right-click menu, faster copies to a NAS, long file paths, and less data from Office and Search. Sixteen of them are in Experimental with a warning.
 - 28 of the new tweaks make Windows itself lighter: fewer services and scheduled jobs in the background, fewer logs, Fast Startup off, and less from Brave, Firefox and Office. Ten of them are in Experimental, because something stops working. No FPS gain is measured for these.
 - "Shortest key repeat delay" no longer turns Num Lock on or off.
 - Astral never stops or starts a driver while Windows runs, because that can freeze the PC. Drivers change at the next restart.

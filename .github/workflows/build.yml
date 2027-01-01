@@ -96,6 +96,9 @@ jobs:
         with:
           name: astral-windows-tool
           path: app
+      - name: Click through the installer and take pictures
+        shell: powershell
+        run: .github/installer-pictures.ps1 (Get-ChildItem app -Recurse -Filter *etup*.exe | Select-Object -First 1).FullName shots
       - name: Open every page of the real app and take pictures
         shell: bash
         run: |
