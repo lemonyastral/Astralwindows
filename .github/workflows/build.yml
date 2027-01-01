@@ -105,6 +105,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pw" playwright-core@1
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/screenshots.cjs app/astral-windows-tool.exe shots
       - name: Publish pictures to the ci-screenshots branch
+        if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

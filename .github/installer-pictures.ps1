@@ -19,7 +19,7 @@ function Child($text) {
   if ($top -ne [IntPtr]::Zero) { [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; if ([W]::IsWindowVisible($h) -and $s.ToString() -eq $text) { $script:hit = $h }; $true }, [IntPtr]::Zero) | Out-Null }
   $script:hit
 }
-function Await($text, $seconds = 60) { for ($i = 0; $i -lt $seconds * 5; $i++) { if ((Child $text) -ne [IntPtr]::Zero) { Start-Sleep -Milliseconds 700; return }; Start-Sleep -Milliseconds 200 }; Picture 'installer-stuck'; throw "'$text' never came" }
+function Await($text, $seconds = 60) { for ($i = 0; $i -lt $seconds * 5; $i++) { if ((Child $text) -ne [IntPtr]::Zero) { Start-Sleep -Milliseconds 700; return }; Start-Sleep -Milliseconds 200 }; Picture 'installer-stuck'; $top = [W]::FindWindow('#32770', $title); [W]::EnumChildWindows($top, { param($h, $l) $s = New-Object Text.StringBuilder 300; [W]::GetWindowText($h, $s, 300) | Out-Null; Write-Host "  $([W]::IsWindowVisible($h)) $s"; $true }, [IntPtr]::Zero) | Out-Null; throw "'$text' never came" }
 function Press($text) { [W]::PostMessage((Child $text), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
 function Picture($name) {
   $r = New-Object W+R; $top = [W]::FindWindow('#32770', $title); [W]::SetForegroundWindow($top) | Out-Null; Start-Sleep -Milliseconds 300; [W]::GetWindowRect($top, [ref]$r) | Out-Null
@@ -33,7 +33,8 @@ $pv = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
 if ($pv) { Remove-ItemProperty $key pv }
 $p = Start-Process $setup -PassThru
 Await 'Install'; Picture 'installer-1-start'
-Press 'Install'; Await 'Installing Astral'; Picture 'installer-2-progress'
+Write-Host "WebView2 was here: $pv"
+Press 'Install'; if ($pv) { Await 'Installing Astral' }; Picture 'installer-2-progress'
 Await 'Open Astral' 600; Picture 'installer-3-done'
 if (-not (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv) { if ($pv) { Set-ItemProperty $key pv $pv } }
 if (-not (Test-Path "$app\astral-windows-tool.exe")) { throw 'Astral was not installed' }
