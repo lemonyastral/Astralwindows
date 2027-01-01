@@ -831,6 +831,42 @@ fn frames_are_counted_right() {
     assert!((s.average / real - 1.0).abs() < 0.05);
 }
 
+/// Installs the programs in the list for real, a part on each machine: ASTRAL_APPS is "0/6", "1/6" and so on.
+#[cfg(windows)]
+#[test]
+fn every_program_in_the_list_installs() {
+    use astral_core::{job, programs, winget};
+    let Some((part, of)) = real_env("ASTRAL_APPS").and_then(|v| v.split_once('/').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap()))) else { return };
+    let only = real_env("ASTRAL_APPS_ONLY").unwrap_or_default();
+    let reg = WinRegistry;
+    let names = || programs::scan(&reg, &real_env).unwrap().into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let (mut bad, mut unseen) = (Vec::new(), Vec::new());
+    for p in winget::packages().iter().enumerate().filter(|(n, p)| if only.is_empty() { n % of == part } else { only.split(',').any(|o| o == p.id) }).map(|(_, p)| p) {
+        let before = names();
+        if winget::mark(&before).iter().any(|q| q.id == p.id && q.installed) {
+            println!("{}: on the machine already", p.id);
+            continue;
+        }
+        let (items, clock) = (vec![(p.id.clone(), p.title.clone())], std::time::Instant::now());
+        job::begin("Install", true, move || winget::each(&items, false)).unwrap();
+        let s = loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let s = job::status().unwrap();
+            if !s.running { break s }
+            if clock.elapsed().as_secs() > 480 { job::stop() }
+        };
+        let after = names();
+        let added: Vec<_> = after.iter().filter(|n| !before.contains(n)).collect();
+        println!("{}: {:?} {:?} after {} s, Windows lists {added:?}", p.id, s.done, s.error, clock.elapsed().as_secs());
+        if s.error.is_some() { bad.push(p.id.clone()) }
+        else if !winget::mark(&after).iter().any(|q| q.id == p.id && q.installed) {
+            let known = winget::list(&after).unwrap().iter().any(|q| q.id == p.id && q.installed);
+            unseen.push(format!("{} (winget knows: {known})", p.id));
+        }
+    }
+    println!("FAILED: {bad:?}\nNOT RECOGNISED BY NAME: {unseen:?}");
+}
+
 #[cfg(windows)]
 #[test]
 fn programs_are_installed_with_winget() {

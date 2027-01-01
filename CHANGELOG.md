@@ -2,6 +2,12 @@
 
 The text under each version is shown on GitHub, on the website and in Astral's "New update" window.
 
+## 0.2.6
+
+- Apps has 136 programs instead of 43: Opera GX and five more browsers, Battle.net, VALORANT, Roblox, Minecraft, Spotify, G HUB, Razer Synapse, iCUE, CapCut, WinRAR, ChatGPT and many others.
+- Search in the list, and update the programs you already have on the same page.
+- Spotify, which refuses to be installed by an administrator, now installs as you.
+
 ## 0.2.5
 
 - The installer and the uninstaller have Astral's own look, in one dark window. They tell you in plain words what they are doing.

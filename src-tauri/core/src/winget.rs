@@ -14,6 +14,9 @@ pub struct Package {
     /// How Windows lists it, see [`listed`].
     #[serde(default, skip_serializing)]
     pub find: Vec<String>,
+    /// The folder, for the few installers that insist on being told. `%ProgramFiles(x86)%` and such are filled in.
+    #[serde(default, skip_serializing)]
+    pub place: Option<String>,
     #[serde(skip_deserializing)]
     pub installed: bool,
 }
@@ -115,6 +118,25 @@ pub fn upgrade_args(id: &str) -> Vec<&str> {
     a
 }
 
+/// The installer refuses administrators, as Spotify's does.
+pub const NOT_AS_ADMIN: i32 = 0x8A15_0056_u32 as i32;
+
+/// PowerShell that runs winget once as the person at the screen, without administrator rights, and ends with winget's own code.
+/// A scheduled task does it, because Astral itself is an administrator.
+pub fn as_person_script(args: &[&str]) -> String {
+    let line = args.join(" ").replace(['\'', '"'], "");
+    format!(
+        "$ErrorActionPreference='Stop'; $n='Astral install'; $u=(Get-CimInstance Win32_ComputerSystem).UserName; if (-not $u) {{ exit 1 }}; \
+$a=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -WindowStyle Hidden -Command \"& winget.exe {line}; exit $LASTEXITCODE\"'; \
+$p=New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited; \
+$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 20); \
+Register-ScheduledTask -TaskName $n -Action $a -Principal $p -Settings $s -Force | Out-Null; \
+try {{ Start-ScheduledTask -TaskName $n; $i=0; do {{ Start-Sleep 1; $i++; $t=Get-ScheduledTask -TaskName $n }} while ($i -lt 1230 -and ($t.State -eq 'Running' -or $t.State -eq 'Queued' -or $i -lt 3)); \
+$r=(Get-ScheduledTaskInfo -TaskName $n).LastTaskResult }} finally {{ Unregister-ScheduledTask -TaskName $n -Confirm:$false }}; \
+if ($r -gt 2147483647) {{ $r=[int]($r - 4294967296) }}; exit $r"
+    )
+}
+
 /// What an exit code of winget means. `Ok(true)` is done, `Ok(false)` was already so.
 pub fn outcome(code: i32) -> Result<bool, String> {
     match code as u32 {
@@ -190,7 +212,17 @@ mod real {
         let (mut done, mut failed) = (0, Vec::new());
         for (n, (id, name)) in items.iter().enumerate() {
             job::step(format!("{name} ({} of {})", n + 1, items.len()));
-            let (code, _) = job::run(&tool, &if upgrade { upgrade_args(id) } else { install_args(id) })?;
+            let mut args = if upgrade { upgrade_args(id) } else { install_args(id) };
+            let place = packages().iter().find(|p| p.id == *id && !upgrade).and_then(|p| p.place.as_deref()).map(|p| p.replace("%ProgramFiles(x86)%", &std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".into())));
+            if let Some(p) = &place {
+                args.extend(["--location", p]);
+            }
+            let (mut code, _) = job::run(&tool, &args)?;
+            if code == NOT_AS_ADMIN {
+                if let Some(ps) = crate::native::system_program("powershell") {
+                    code = job::run(&ps, &["-NoProfile", "-NonInteractive", "-Command", &as_person_script(&args)])?.0;
+                }
+            }
             match outcome(code) {
                 Ok(_) => done += 1,
                 Err(e) => failed.push(format!("{name} {e}.")),
@@ -216,14 +248,23 @@ mod tests {
             ("Microsoft.VisualStudioCode", "Microsoft Visual Studio Code (User)"), ("Microsoft.PowerToys", "PowerToys (Preview) x64"), ("Zoom.Zoom", "Zoom Workplace (64-bit)"), ("TheDocumentFoundation.LibreOffice", "LibreOffice 25.8.1.1"),
             ("Microsoft.VCRedist.2015+.x64", "Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.44.35211"), ("Microsoft.VCRedist.2015+.x86", "Microsoft Visual C++ v14 Redistributable (x86) - 14.50.35719"),
             ("Microsoft.DotNet.DesktopRuntime.8", "Microsoft Windows Desktop Runtime - 8.0.22 (x64)"), ("Intel.IntelDriverAndSupportAssistant", "Intel® Driver & Support Assistant"), ("ElectronicArts.EADesktop", "EA app"), ("GIMP.GIMP.3", "GIMP 3.0.6"),
+            ("Opera.OperaGX", "Opera GX Stable 142.0.6098.68"), ("Opera.Opera", "Opera Stable 142.0.6098.63"), ("Git.Git", "Git"), ("Git.Git", "Git version 2.44.0"), ("GitHub.GitHubDesktop", "GitHub Desktop"), ("Roblox.Roblox", "Roblox Player for Anna"),
         ] {
             let on: Vec<_> = mark(&[name.to_string()]).into_iter().filter(|p| p.installed).map(|p| p.id).collect();
             assert_eq!(on, [id], "{name}");
         }
-        for name in ["Steam Link", "Discord PTB", "Microsoft Visual C++ 2013 Redistributable (x64) - 12.0.40664", "Microsoft Windows Desktop Runtime - 9.0.1 (x64)", "Everything Toolbar", "Signalizer", "GIMP 2.10.38", ""] {
+        for name in ["Steam Link", "Discord PTB", "Microsoft Visual C++ 2012 Redistributable (x64) - 11.0.61030", "Microsoft Windows Desktop Runtime - 9.0.1 (x64)", "Everything Toolbar", "Signalizer", "GIMP 2.10.38", ""] {
             assert!(mark(&[name.to_string()]).iter().all(|p| !p.installed), "{name}");
         }
-        assert!(packages().iter().all(|p| !p.find.is_empty() && p.find.iter().all(|f| f.len() > 3)));
+        assert!(packages().iter().all(|p| !p.find.is_empty() && p.find.iter().all(|f| f.len() > 2)));
+    }
+
+    #[test]
+    fn a_program_that_refuses_administrators_is_installed_as_the_person() {
+        let s = as_person_script(&install_args("Spotify.Spotify"));
+        assert!(s.contains("& winget.exe install --id Spotify.Spotify --exact") && s.contains("RunLevel Limited") && s.contains("Unregister-ScheduledTask"));
+        assert!(!as_person_script(&["a'; calc; \""]).contains("a';"));
+        assert!(packages().iter().filter_map(|p| p.place.as_ref()).all(|p| p.starts_with("%ProgramFiles")));
     }
 
     #[test]

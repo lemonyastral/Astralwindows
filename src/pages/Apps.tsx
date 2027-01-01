@@ -15,7 +15,7 @@ type Tab = "install" | "updates" | "programs" | "windows" | "edge" | "onedrive";
 
 const TABS: readonly (readonly [Tab, string])[] = [["install", "Install"], ["updates", "Updates"], ["programs", "Uninstall"], ["windows", "Windows apps"], ["edge", "Edge"], ["onedrive", "OneDrive"]];
 const SUB: Record<Tab, string> = {
-  install: "Pick programs and Astral installs them with winget, Microsoft's own installer. They come straight from their makers.",
+  install: "Pick programs and Astral installs them with winget, Microsoft's own installer. They come straight from their makers. Programs you have can be updated here too.",
   updates: "Finds newer versions of the programs on this PC, through winget.",
   programs: "Everything Windows lists as installed. Astral opens the program's own uninstaller and then looks for folders it left behind.",
   windows: "A short, checked list of preinstalled apps. Undo all does not bring apps back, but you can install them again from the Store.",
@@ -42,11 +42,15 @@ function Install({ say, job }: Props & { job: Job | null }) {
   const [list, setList] = useState(PACKAGES);
   const [known, setKnown] = useState(false);
   const [sel, setSel] = useState<Record<string, boolean>>({});
+  const [newer, setNewer] = useState<Record<string, Newer>>({});
+  const [find, setFind] = useState("");
   const running = job?.running ?? false;
 
   useEffect(() => {
     if (running) return;
     let gone = false;
+    // Takes a while, so the list does not wait for it. Without an answer the Updates tab still works.
+    api.wingetUpdates().then((l) => { if (!gone) setNewer(Object.fromEntries(l.map((n) => [n.id.toLowerCase(), n]))); }).catch(() => undefined);
     // The registry answers at once. winget takes some seconds and may know a few more.
     api.programsPresent().then((l) => { if (!gone) { setList((o) => l.map((p) => ({ ...p, installed: p.installed || !!o.find((x) => x.id === p.id)?.installed }))); setKnown(true); } }).catch(() => undefined);
     api.wingetList().then((l) => { if (!gone) { setList(l); setKnown(true); } }).catch((e) => { if (!gone) say({ kind: "error", text: message(e) }); });
@@ -56,16 +60,38 @@ function Install({ say, job }: Props & { job: Job | null }) {
 
   const picked = list.filter((p) => sel[p.id] && !p.installed);
   const start = () => api.wingetRun(picked.map((p) => p.id), false).catch((e) => say({ kind: "error", text: message(e) }));
+  const update = (ids: string[]) => api.wingetRun(ids, true).catch((e) => say({ kind: "error", text: message(e) }));
+  const old = list.flatMap((p) => newer[p.id.toLowerCase()] ?? []);
+  const words = find.trim().toLowerCase().split(/\s+/);
+  const shown = list.filter((p) => words.every((w) => `${p.title} ${p.sub} ${p.group}`.toLowerCase().includes(w)));
   return (
     <>
-      {[...new Set(list.map((p) => p.group))].map((g) => (
+      <div className="flex flex-wrap items-center gap-3">
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Search ${list.length} programs`} aria-label="Search programs" className="min-w-0 flex-1 basis-60 rounded-xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm placeholder:text-dim" />
+        {old.length > 0 && <button className="btn px-5 py-3 text-sm disabled:opacity-40" disabled={running} onClick={() => void update(old.map((n) => n.id))}>Update {old.length} {old.length === 1 ? "program" : "programs"}</button>}
+      </div>
+      {shown.length === 0 && <div className="card !rounded-[1.125rem] px-6 py-8 text-sm text-mute">No program in the list matches. The Updates tab finds new versions of other programs too.</div>}
+      {[...new Set(shown.map((p) => p.group))].map((g) => (
         <section key={g} className="flex flex-col gap-3">
           <div>
             <h2 className="font-display text-[1.0625rem] font-semibold">{g}</h2>
             {g === "Tune for FPS" && <p className="mt-1 text-[0.8125rem] text-mute">You set these yourself after installing. Raising clocks makes the PC warmer and can make it unstable, so change a little at a time and test.</p>}
           </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(15rem, 1fr))" }}>
-            {list.filter((p) => p.group === g).map((p) => (
+            {shown.filter((p) => p.group === g).map((p) => {
+              const n = newer[p.id.toLowerCase()];
+              if (n) {
+                return (
+                  <div key={p.id} className="card flex items-center gap-3 !rounded-[1rem] px-4 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.9063rem] font-medium">{p.title}</span>
+                      <span className="block break-words text-[0.7812rem] text-accent-soft">Version {n.available} is out</span>
+                    </span>
+                    <button className="btn px-3.5 py-2 text-[0.8125rem] disabled:opacity-40" aria-label={`Update ${p.title}`} disabled={running} onClick={() => void update([n.id])}>Update</button>
+                  </div>
+                );
+              }
+              return (
               <label key={p.id} className="card flex cursor-pointer items-center gap-3 !rounded-[1rem] px-4 py-3" style={{ opacity: p.installed ? 0.6 : 1 }}>
                 <input type="checkbox" className={box} disabled={p.installed} checked={p.installed || !!sel[p.id]} onChange={(e) => setSel((s) => ({ ...s, [p.id]: e.target.checked }))} />
                 <span className="min-w-0">
@@ -73,7 +99,8 @@ function Install({ say, job }: Props & { job: Job | null }) {
                   <span className={`block text-[0.7812rem] ${p.installed ? "text-accent-soft" : "text-mute"}`}>{p.installed ? "Already installed" : p.sub}</span>
                 </span>
               </label>
-            ))}
+              );
+            })}
           </div>
         </section>
       ))}
