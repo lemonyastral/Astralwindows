@@ -152,10 +152,11 @@ pub fn task_query_script(tasks: &[String]) -> String {
     )
 }
 
+/// PowerShell that turns tasks on or off, one by one. It prints `LOCKED|<path>|<why>` for a task Windows does not let go of.
 pub fn task_set_script(tasks: &[String], enable: bool) -> String {
     let verb = if enable { "Enable" } else { "Disable" };
     format!(
-        "$ErrorActionPreference='Stop'; foreach ($p in @({})) {{ $d, $n = $p -split '\\|', 2; {verb}-ScheduledTask -TaskPath $d -TaskName $n | Out-Null }}",
+        "$ErrorActionPreference='Stop'; foreach ($p in @({})) {{ $d, $n = $p -split '\\|', 2; try {{ {verb}-ScheduledTask -TaskPath $d -TaskName $n | Out-Null }} catch {{ 'LOCKED|' + $d + $n + '|' + $_.Exception.Message.Trim() }} }}; exit 0",
         task_list(tasks)
     )
 }
@@ -167,6 +168,16 @@ pub fn parse_task_states(text: &str) -> BTreeMap<String, bool> {
             let rest = l.trim().strip_prefix("TASK|")?;
             let (path, state) = rest.rsplit_once('|')?;
             Some((path.to_string(), !state.trim().eq_ignore_ascii_case("disabled")))
+        })
+        .collect()
+}
+
+/// Reads the output of [`task_set_script`]: the tasks that could not be changed, and why.
+pub fn parse_locked_tasks(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .filter_map(|l| {
+            let (path, why) = l.trim().strip_prefix("LOCKED|")?.split_once('|')?;
+            Some((path.to_string(), why.to_string()))
         })
         .collect()
 }
@@ -384,7 +395,12 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             Action::Registry(_) | Action::Service(_) => info.applied = self.ops_match(&self.ops_of(t)),
             Action::Tasks(list) => {
                 info.applied = tasks.map(|states| {
-                    let present: Vec<_> = list.iter().filter_map(|p| states.get(p)).collect();
+                    // A task Windows keeps for itself is not in the journal, and must not make the switch jump back.
+                    let mine: Vec<&String> = match j.tasks.get(&t.id) {
+                        Some(saved) => saved.iter().map(|s| &s.task).collect(),
+                        None => list.iter().collect(),
+                    };
+                    let present: Vec<_> = mine.into_iter().filter_map(|p| states.get(p)).collect();
                     !present.is_empty() && present.iter().all(|enabled| !**enabled)
                 }).unwrap_or(false);
             }
@@ -787,13 +803,24 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         *self.task_cache.borrow_mut() = None;
     }
 
-    fn run_task_script(&self, tasks: &[String], enable: bool) -> Result<(), String> {
+    /// Gives back the tasks Windows would not change.
+    fn run_task_script(&self, tasks: &[String], enable: bool) -> Result<BTreeMap<String, String>, String> {
         let out = self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &task_set_script(tasks, enable)])?;
         self.forget_tasks();
         if out.ok {
-            Ok(())
+            Ok(parse_locked_tasks(&out.stdout))
         } else {
             Err(format!("Windows would not {} the scheduled tasks: {}", if enable { "enable" } else { "disable" }, out.stderr.trim()))
+        }
+    }
+
+    fn enable_tasks(&self, tasks: &[String]) -> Result<(), String> {
+        if tasks.is_empty() {
+            return Ok(());
+        }
+        match self.run_task_script(tasks, true)?.into_iter().next() {
+            Some((task, why)) => Err(format!("Windows would not enable the scheduled task {task}: {why}")),
+            None => Ok(()),
         }
     }
 
@@ -809,13 +836,33 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             j.tasks.insert(t.id.clone(), present.iter().map(|p| SavedTask { task: p.clone(), was_enabled: states[p] }).collect());
             self.save(&j)?;
         }
-        if let Err(e) = self.run_task_script(&present, false) {
-            let mut j = self.load()?;
-            j.tasks.remove(&t.id);
-            let _ = self.save(&j);
-            return Err(e);
+        let result = self.run_task_script(&present, false).and_then(|locked| {
+            if locked.len() < present.len() {
+                Ok(locked)
+            } else {
+                Err(format!("Windows would not disable the scheduled tasks: {}", locked.values().next().map_or("", |w| w)))
+            }
+        });
+        let mut j = self.load()?;
+        match result {
+            Ok(locked) => {
+                if !locked.is_empty() {
+                    for (task, why) in &locked {
+                        crate::log::line(crate::log::Level::Warn, format!("Windows keeps the task {task} for itself: {why}"));
+                    }
+                    if let Some(saved) = j.tasks.get_mut(&t.id) {
+                        saved.retain(|s| !locked.contains_key(&s.task));
+                    }
+                    self.save(&j)?;
+                }
+                Ok(())
+            }
+            Err(e) => {
+                j.tasks.remove(&t.id);
+                let _ = self.save(&j);
+                Err(e)
+            }
         }
-        Ok(())
     }
 
     fn revert_tasks(&mut self, t: &TweakDef, list: &[String]) -> Result<(), String> {
@@ -826,12 +873,10 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             None => {
                 self.forget_tasks();
                 let states = self.task_states().unwrap_or_default();
-                list.iter().filter(|p| states.contains_key(*p)).cloned().collect()
+                list.iter().filter(|p| states.get(*p) == Some(&false)).cloned().collect()
             }
         };
-        if !to_enable.is_empty() {
-            self.run_task_script(&to_enable, true)?;
-        }
+        self.enable_tasks(&to_enable)?;
         j.tasks.remove(&t.id);
         self.save(&j)
     }
@@ -1161,7 +1206,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         let task_ids: Vec<String> = j.tasks.keys().cloned().collect();
         for id in task_ids {
             let enable: Vec<String> = j.tasks[&id].iter().filter(|s| s.was_enabled).map(|s| s.task.clone()).collect();
-            if let Some(e) = (!enable.is_empty()).then(|| self.run_task_script(&enable, true).err()).flatten() {
+            if let Err(e) = self.enable_tasks(&enable) {
                 failed.push(format!("{}: {e}", self.title(&id)));
                 continue;
             }
@@ -1613,10 +1658,15 @@ mod tests {
                         ok(out.join("\n"))
                     } else {
                         let enable = script.contains("Enable-ScheduledTask");
+                        let mut said = String::new();
                         for p in mentioned {
-                            tasks.insert(p, enable);
+                            if self.fail_programs.contains(&format!("locked:{p}")) {
+                                said += &format!("LOCKED|{p}|Access is denied.\n");
+                            } else {
+                                tasks.insert(p, enable);
+                            }
                         }
-                        ok(String::new())
+                        ok(said)
                     }
                 }
                 _ => ok(String::new()),
@@ -1806,6 +1856,25 @@ mod tests {
         assert_eq!(e.tasks.borrow()[T1], true, "enabled before, so enabled again");
         assert_eq!(e.tasks.borrow()[T2], false, "the user disabled it before Astral, so it stays disabled");
         assert!(!lookup(&e, "tk").applied);
+    }
+
+    #[test]
+    fn a_task_windows_keeps_for_itself_does_not_stop_the_others() {
+        let mut e = ext("tasks-locked", TASKS, None, &[&format!("locked:{T2}")]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        e.tasks.borrow_mut().insert(T2.into(), true);
+        e.eng.set("tk", true).unwrap();
+        assert!(!e.tasks.borrow()[T1]);
+        assert!(e.eng.list().unwrap().tweaks[0].applied, "the switch stays on");
+        e.eng.set("tk", false).unwrap();
+        assert!(e.tasks.borrow()[T1] && e.tasks.borrow()[T2]);
+        assert!(!e.eng.list().unwrap().tweaks[0].applied);
+
+        // Nothing changed at all is an error, and leaves nothing to undo.
+        let mut e = ext("tasks-all-locked", TASKS, None, &[&format!("locked:{T1}")]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        assert!(e.eng.set("tk", true).unwrap_err().contains("Access is denied"));
+        assert!(e.eng.revert_all().unwrap().is_empty());
     }
 
     #[test]
