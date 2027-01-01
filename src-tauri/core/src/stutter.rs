@@ -220,6 +220,17 @@ fn background(hit: &[usize], moments: &[Moment], calm: &[&Moment]) -> Option<Cau
 /// Stutter with the same time in between comes from something that wakes up on a timer. Other hitches may come in between,
 /// as they do in every game, so it looks for a beat that most of them follow and that is hardly ever missed.
 fn rhythm(all: &[Hitch]) -> Option<Cause> {
+    let mut long = all.to_vec();
+    long.sort_by(|a, b| b.ms.total_cmp(&a.ms));
+    long.truncate(all.len().div_ceil(2));
+    long.sort_by(|a, b| a.at.total_cmp(&b.at));
+    // The longest ones are felt the most, and what causes them can drown among small ones.
+    let (hit, of, beat, which) = beat(all).map(|(h, b)| (h, all.len(), b, "")).or_else(|| beat(&long).map(|(h, b)| (h, long.len(), b, "longest ")))?;
+    Some(cause("rhythm", format!("Something happens every {beat:.1} seconds"), format!("{hit} of the {of} {which}hitches follow the same beat."), "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again."))
+}
+
+/// How many hitches follow a beat, and its length in seconds.
+fn beat(all: &[Hitch]) -> Option<(usize, f64)> {
     const MOST: usize = 150;
     if !(6..=MOST).contains(&all.len()) {
         return None;
@@ -252,8 +263,7 @@ fn rhythm(all: &[Hitch]) -> Option<Cause> {
             }
         }
     }
-    let (hit, _, beat) = best?;
-    Some(cause("rhythm", format!("Something happens every {beat:.1} seconds"), format!("{hit} of {} hitches follow the same beat.", all.len()), "Programs for lights, fans and monitoring often do this. Close them one at a time and measure again."))
+    best.map(|(hit, _, beat)| (hit, beat))
 }
 
 #[cfg(test)]
@@ -359,11 +369,20 @@ mod tests {
         assert!(rhythm(&h(&real)).unwrap().title.contains("3.0 seconds"));
         // One missed beat is fine.
         assert!(rhythm(&h(&[5.0, 10.0, 15.0, 25.0, 30.0, 35.0, 40.0])).unwrap().title.contains("5.0 seconds"));
+        // Half of them are small ones from something else.
+        let mut mixed = h(&(1..=10).map(|i| i as f64 * 3.0).collect::<Vec<_>>());
+        mixed.extend([0.4, 1.3, 4.4, 5.2, 7.7, 10.6, 13.5, 14.1, 17.3, 20.2, 22.6, 25.8, 28.5].map(|at| Hitch { at, ms: 41.0 }));
+        mixed.iter_mut().filter(|h| h.ms > 50.0).for_each(|h| h.ms = 120.0);
+        mixed.sort_by(|a, b| a.at.total_cmp(&b.at));
+        let c = rhythm(&mixed).unwrap();
+        assert!(c.title.contains("3.0 seconds") && c.seen.contains("longest"), "{c:?}");
         // Thousands of games with hitches at random.
         let (mut seed, mut wrong) = (1u64, 0);
         for round in 0..3000 {
             let t: Vec<f64> = (0..6 + round % 40).map(|_| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % 1_000_000) as f64 / 1_000_000.0 * 60.0 }).collect();
-            wrong += usize::from(rhythm(&h(&t)).is_some());
+            let mut t = h(&t);
+            t.iter_mut().for_each(|x| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; x.ms = 30.0 + (seed % 100) as f64 });
+            wrong += usize::from(rhythm(&t).is_some());
         }
         assert!(wrong <= 15, "{wrong} of 3000 games got a beat they do not have");
         println!("{wrong} of 3000");

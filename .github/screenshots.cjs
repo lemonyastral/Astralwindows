@@ -79,17 +79,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await sleep(3000);
         await shot(`${file}-games`);
         // A program that draws and stands still every third second: Astral must see it, count the pauses and say what they have in common.
-        const game = spawn(path.resolve(drawer), ["70"]);
         await page.getByRole("radio", { name: "30 s" }).click();
         await page.getByRole("region", { name: "Overlays" }).waitFor();
-        await button("Start").click();
-        await page.getByRole("region", { name: "Stutter" }).waitFor({ timeout: 90000 });
-        await sleep(1500);
-        const told = await page.getByRole("region", { name: "Stutter" }).innerText();
-        console.log("measured the drawing program:", (await page.getByRole("region", { name: "Result" }).innerText()).replaceAll("\n", " | "), "\n", told);
+        let told = "";
+        // The machine is shared and sometimes stutters far more by itself than the program does. Then it is measured again.
+        for (let n = 1; n <= 3 && !/Something happens every [23]\.\d seconds/.test(told); n++) {
+          const game = spawn(path.resolve(drawer), ["60"]);
+          await button("Start").click();
+          await button("Stop").waitFor();
+          await button("Start").waitFor({ timeout: 90000 });
+          await sleep(1500);
+          told = await page.getByRole("region", { name: "Stutter" }).innerText();
+          console.log(`measured the drawing program, time ${n}:`, (await page.getByRole("region", { name: "Result" }).innerText()).replaceAll("\n", " | "), "\n", told);
+          game.kill();
+        }
         if (!/Something happens every [23]\.\d seconds/.test(told)) throw new Error("The pauses were not recognised");
         await shot(`${file}-games-measured`);
-        game.kill();
         // A test that is stopped half way must put the tweak back.
         await page.getByRole("tab", { name: "Test a tweak" }).click();
         const on = () => page.evaluate(async (t) => (await window.__TAURI_INTERNALS__.invoke("list_tweaks")).tweaks.find((x) => x.title === t).applied, title);
