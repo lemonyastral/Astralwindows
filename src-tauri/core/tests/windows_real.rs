@@ -831,6 +831,23 @@ fn frames_are_counted_right() {
     assert!((s.average / real - 1.0).abs() < 0.05);
 }
 
+/// What people do: an old Opera GX is found and updated.
+#[cfg(windows)]
+#[test]
+fn every_program_can_be_updated_like_opera_gx() {
+    use astral_core::{job, winget};
+    if real_env("ASTRAL_APPS").is_none_or(|v| !v.starts_with("0/")) { return }
+    let tool = winget::find().unwrap();
+    let mut args = winget::install_args("Opera.OperaGX");
+    args.extend(["--version", "141.0.6089.56"]);
+    println!("old one: {:?}", job::run(&tool, &args).unwrap().0);
+    let newer = winget::upgrades().unwrap();
+    println!("newer: {newer:?}");
+    assert!(newer.iter().any(|n| n.id == "Opera.OperaGX"));
+    println!("update: {:?}", winget::each(&[("Opera.OperaGX".into(), "Opera GX".into())], true).unwrap());
+    assert!(winget::upgrades().unwrap().iter().all(|n| n.id != "Opera.OperaGX"));
+}
+
 /// Installs the programs in the list for real, a part on each machine: ASTRAL_APPS is "0/6", "1/6" and so on.
 #[cfg(windows)]
 #[test]
@@ -857,7 +874,7 @@ fn every_program_in_the_list_installs() {
         };
         let after = names();
         let added: Vec<_> = after.iter().filter(|n| !before.contains(n)).collect();
-        println!("{}: {:?} {:?} after {} s, Windows lists {added:?}", p.id, s.done, s.error, clock.elapsed().as_secs());
+        println!("\n{}: {:?} {:?} after {} s, Windows lists {added:?}", p.id, s.done, s.error, clock.elapsed().as_secs());
         if s.error.is_some() { bad.push(p.id.clone()) }
         else if !winget::mark(&after).iter().any(|q| q.id == p.id && q.installed) {
             let known = winget::list(&after).unwrap().iter().any(|q| q.id == p.id && q.installed);

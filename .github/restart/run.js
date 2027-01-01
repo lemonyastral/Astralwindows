@@ -38,6 +38,17 @@ window.__t = {
     }
     return { wrong, repair: (await this.call("repair_scan")).v };
   },
+  /** Spotify refuses administrators, and Astral is one. Only a PC with a normal user can show that it works. */
+  async install(id) {
+    const r = await this.call("winget_run", { ids: [id], upgrade: false });
+    if (r.e) return { error: r.e };
+    for (let i = 0; i < 300; i++) {
+      await new Promise((d) => setTimeout(d, 2000));
+      const s = (await this.call("job_status")).v;
+      if (s && !s.running) return s.error ? { error: s.error } : { done: s.done, found: (await this.call("programs_present")).v.find((p) => p.id === id).installed };
+    }
+    return { error: "no end" };
+  },
   async gameOn() {
     const r = await this.call("game_mode", { active: true, power: true, services: true, background: true });
     return r.v === true ? { on: true } : { error: r.e ?? "Game Mode did not start" };

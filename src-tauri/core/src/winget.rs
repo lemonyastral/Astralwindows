@@ -118,6 +118,8 @@ pub fn upgrade_args(id: &str) -> Vec<&str> {
     a
 }
 
+/// The program's own installer ended with an error.
+pub const INSTALLER_ERROR: i32 = 0x8A15_0006_u32 as i32;
 /// The installer refuses administrators, as Spotify's does.
 pub const NOT_AS_ADMIN: i32 = 0x8A15_0056_u32 as i32;
 
@@ -150,6 +152,8 @@ pub fn outcome(code: i32) -> Result<bool, String> {
         0x8A15_010C => Err("was cancelled in its own window".into()),
         0x8A15_0056 => Err("does not allow being installed by a program with administrator rights".into()),
         0x8A15_0011 => Err("has a file that does not match its checksum, so it was not installed".into()),
+        0x8A15_0006 => Err("has an installer that stopped with an error. Restart the PC and try again".into()),
+        0x8019_0193 | 0x8019_0194 => Err("could not be downloaded, because its maker's server said no. Try again later, or from the maker's own page".into()),
         c => Err(format!("failed (code 0x{c:08X})")),
     }
 }
@@ -206,6 +210,12 @@ mod real {
         Ok(parse_upgrades(&text))
     }
 
+    /// Whether Windows lists the program now.
+    fn seen(id: &str) -> bool {
+        let names: Vec<String> = crate::programs::scan(&crate::real::WinRegistry, &|n| std::env::var(n).ok()).unwrap_or_default().into_iter().map(|p| p.name).collect();
+        mark(&names).iter().any(|p| p.id == id && p.installed)
+    }
+
     /// One after the other. A program that fails does not stop the rest.
     pub fn each(items: &[(String, String)], upgrade: bool) -> Result<String, String> {
         let tool = find()?;
@@ -225,6 +235,8 @@ mod real {
             }
             match outcome(code) {
                 Ok(_) => done += 1,
+                // Some installers, Logitech's among them, end with an error although the program is there.
+                Err(_) if code == INSTALLER_ERROR && !upgrade && seen(id) => done += 1,
                 Err(e) => failed.push(format!("{name} {e}.")),
             }
         }

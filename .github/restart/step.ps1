@@ -122,6 +122,8 @@ try {
       # Restarted in the middle of Game Mode, as after a crash.
       Tell "game mode after a restart: $(T 'gameOff()')"
       Compare-Before 'after undo and a restart'
+      Tell "Spotify: $(T "install('Spotify.Spotify')")"
+      Tell "Opera GX: $(T "install('Opera.OperaGX')")"
       Tell "pages: $(T 'pages()')"
       All-On 'true'
       bcdedit /set '{current}' safeboot network | Out-Null
