@@ -113,6 +113,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await button("Look again").waitFor({ timeout: 120000 });
         await sleep(1000);
         await shot(`${file}-found`);
+        // The maker's page must open in the person's browser, and that browser must not run as administrator.
+        await button("Open page").first().click();
+        let seen = "";
+        for (let n = 0; n < 30 && !seen; n++) {
+          await sleep(1000);
+          seen = execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'https://(www|us)\\.?[a-z.]*(amd|nvidia|intel|microsoft)\\.com' -and $_.Name -ne 'powershell.exe' } | ForEach-Object { $_.Name + ' ' + $_.CommandLine }; exit 0"]).toString().trim();
+        }
+        console.log("opened by:", seen.slice(0, 600) || "nothing");
+        if (!seen) throw new Error("The maker's page did not open");
+        await sleep(1500);
+        await shot(`${file}-opened`);
+        execFileSync("powershell", ["-NoProfile", "-Command", "Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0"]);
         await page.getByRole("tab", { name: "Delay test" }).click();
         await button("Start").click();
         await page.getByRole("region", { name: "Result" }).waitFor({ timeout: 60000 });
