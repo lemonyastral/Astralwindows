@@ -289,3 +289,4 @@ Read: WinUtil, Win11Debloat, Atlas, ReviOS, Winhance, optimizerDuck, RemoveWindo
   - Realtek writes 1125.21.903.2024 in Windows and 11.21.0903.2024 on pages. `compare` knows that, and says nothing when the numbers are counted in different ways.
   - `core/examples/draw.rs` is a "game" for CI: it draws and stands still every third second. `screenshots.cjs` measures it through the whole app.
   - Not seen on a real PC: a real game's stutter, and real driver delays.
+  - Bug hunt the same night: `common_parts_are_found` asks for 25 GeForce, 16 Radeon and 30 motherboards on the real pages ([makers]). `rubbish_never_stops_it` feeds the page readers with rubbish, because a panic closes the app. Gigabyte's Z790 UD AX is the only board without a list there; its button opens the maker's search.

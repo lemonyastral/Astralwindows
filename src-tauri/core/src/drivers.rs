@@ -527,15 +527,16 @@ fn kind(title: &str, group: &str) -> Option<(&'static str, &'static str)> {
 }
 
 /// The device in this PC that a driver on the page is for. It must be the same make and the same sort of thing.
-fn device_for<'a>(devices: &'a [Device], title: &str, kind: (&str, &str)) -> Option<&'a Device> {
+fn device_for<'a>(devices: &'a [Device], title: &str, version: &str, kind: (&str, &str)) -> Option<&'a Device> {
     const MAKERS: &[(&str, &[&str])] = &[("realtek", &["realtek"]), ("intel", &["intel"]), ("killer", &["killer"]), ("mediatek", &["mediatek"]), ("qualcomm", &["qualcomm"]), ("marvell", &["marvell", "aquantia"]), ("aquantia", &["marvell", "aquantia"]), ("amd", &["mediatek", "amd", "qualcomm", "realtek"]), ("broadcom", &["broadcom"])];
     let t = title.to_lowercase();
-    let names = MAKERS.iter().find(|m| t.contains(m.0))?.1;
+    let names = MAKERS.iter().find(|m| t.contains(m.0)).map(|m| m.1);
     devices.iter().filter(|d| d.class == kind.1).find(|d| {
         let n = format!("{} {}", d.name, d.maker).to_lowercase();
         let wireless = ["wi-fi", "wifi", "wireless", "wlan", "802.11"].iter().any(|w| n.contains(w));
         let plain = ["virtual", "tap-", "vpn", "usb gbe", "nvidia", "high definition audio device"].iter().all(|w| !n.contains(w));
-        plain && names.iter().any(|m| n.contains(m)) && (kind.1 != "NET" || wireless == (kind.0 == "Wi-Fi"))
+        // Some pages only say "Bluetooth Driver". Then the numbers must be of the same sort.
+        plain && names.map_or_else(|| compare(&d.version, version).is_some(), |l| l.iter().any(|m| n.contains(m))) && (kind.1 != "NET" || wireless == (kind.0 == "Wi-Fi"))
     })
 }
 
@@ -554,7 +555,7 @@ pub fn board_items(pc: &Pc, maker: &str, page: &str, offers: &[Offer]) -> Vec<It
     let mut out: Vec<(bool, Item)> = Vec::new();
     for o in offers.iter().filter(|o| if pc.build >= 22000 { o.eleven } else { o.ten }) {
         let Some(k) = kind(&o.title, &o.group) else { continue };
-        let Some(d) = device_for(&pc.devices, &o.title, k) else { continue };
+        let Some(d) = device_for(&pc.devices, &o.title, &o.version, k) else { continue };
         if k.0 == "Sound" && other_realtek(&d.version, &o.version) {
             continue;
         }
@@ -780,6 +781,12 @@ mod tests {
         let extra = [o("Realtek Audio Driver", "6.4.0.2443", "2026-05-18"), o("Realtek ACX driver for LE Audio", "2.0.11.0", "2026-08-18"), o("Realtek LAN Driver", "11.29.50.0202", "2026-01-01"), o("Realtek LAN Driver", "10.90.1.1", "2026-09-01"), o("Intel I226 LAN NDIS driver", "1.1.4.38", "2026-09-01")];
         let it = board_items(&his_pc(), "x", "https://www.msi.com/x", &extra);
         assert_eq!(it.iter().map(|i| (i.newest.as_deref().unwrap(), i.state.as_str())).collect::<Vec<_>>(), [("6.4.0.2443", "new"), ("11.29.50.0202", "new")]);
+        let mut pc = his_pc();
+        pc.devices = vec![dev("BLUETOOTH", "Intel(R) Wireless Bluetooth(R)", "Intel", "23.60.0.1", "2024-01-01")];
+        let nameless = [o("BlueTooth Driver", "24.40.0.3", "2026-04-15")];
+        assert_eq!(board_items(&pc, "x", "https://www.msi.com/x", &nameless)[0].state, "new");
+        pc.devices[0].version = "1.1146.0.602".into();
+        assert!(board_items(&pc, "x", "https://www.msi.com/x", &nameless).is_empty(), "MediaTek's numbers are of another sort");
         let vague = Offer { group: "On-Board Audio Drivers".into(), ..o("Realtek HD Universal Driver", "6.4.0.2443", "2026-05-18") };
         assert_eq!(board_items(&his_pc(), "x", "https://www.msi.com/x", &[vague]).len(), 1);
     }
