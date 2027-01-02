@@ -512,6 +512,136 @@ pub fn keep_power() {
     }
 }
 
+// ---------- graphics card clocks ----------
+
+use astral_core::gpu_clock::{self, Boost};
+
+fn clock_file() -> PathBuf {
+    journal_path().with_file_name("gpu-clock.json")
+}
+
+#[cfg(windows)]
+use gpu_clock::Clocks;
+#[cfg(not(windows))]
+struct Clocks;
+#[cfg(not(windows))]
+impl gpu_clock::Driver for Clocks {
+    fn cards(&self) -> Vec<gpu_clock::Card> {
+        Vec::new()
+    }
+    fn set(&self, _: u32, _: Boost) -> Result<(), String> {
+        Err(ONLY.into())
+    }
+}
+
+#[derive(Serialize)]
+pub struct CardClock {
+    cards: Vec<gpu_clock::Card>,
+    /// What the user chose, and whether it is kept or only on trial.
+    saved: Option<gpu_clock::Saved>,
+}
+
+#[tauri::command]
+pub async fn gpu_clock() -> Result<CardClock, String> {
+    work(|| {
+        use gpu_clock::Driver;
+        // The sliders end where Astral or the driver ends.
+        let cards = Clocks.cards().into_iter().map(|c| gpu_clock::Card { most: gpu_clock::fit(Boost { core: i32::MAX, memory: i32::MAX }, c.most), ..c }).collect();
+        Ok(CardClock { cards, saved: gpu_clock::load(&clock_file()) })
+    })
+    .await
+}
+
+/// Until the next restart, or until it is kept. No clocks at all puts the normal ones back.
+#[tauri::command]
+pub async fn gpu_clock_try(index: u32, core: i32, memory: i32) -> Result<(), String> {
+    work(move || {
+        log::scope("Change the graphics card's clocks", || {
+            let b = gpu_clock::attempt(&Clocks, &clock_file(), index, Boost { core, memory }, now_secs())?;
+            log::line(Level::Change, format!("Graphics card: core +{} MHz, memory +{} MHz", b.core, b.memory));
+            Ok(())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gpu_clock_keep() -> Result<(), String> {
+    work(|| gpu_clock::keep(&clock_file(), now_secs())).await
+}
+
+/// Part of "Undo all changes".
+pub fn undo_clock() -> Result<bool, String> {
+    gpu_clock::undo(&Clocks, &clock_file())
+}
+
+/// The driver forgets the clocks at a restart. Nothing happens for those who never changed them.
+pub fn keep_clock() {
+    if gpu_clock::load(&clock_file()).is_none() {
+        return;
+    }
+    std::thread::spawn(|| {
+        // When Windows does not answer, it may have crashed: then the clocks stay normal.
+        let crashed = |since: u64| {
+            let after = |r: Result<Vec<u64>, String>| r.map_or(true, |all| all.iter().any(|t| *t > since * 1000));
+            after(astral_core::crashes::graphics(&new_sh())) || after(astral_core::crashes::hard_stops(&new_sh()))
+        };
+        match gpu_clock::again(&Clocks, &clock_file(), &crashed) {
+            Ok(Some(b)) => log::line(Level::Change, format!("The graphics card has your clocks again: core +{} MHz, memory +{} MHz", b.core, b.memory)),
+            Ok(None) => {}
+            Err(e) => log::line(Level::Warn, e),
+        }
+    });
+}
+
+// ---------- servers, BIOS and programs in the way ----------
+
+/// Ping to the places where games have their servers.
+#[tauri::command]
+pub async fn game_servers() -> Result<astral_core::servers::Found, String> {
+    alone(|| log::scope("Ping game servers", || {
+        let f = astral_core::servers::look(&astral_core::drivers::Internet)?;
+        for (what, l) in [("Counter-Strike", &f.cs2), ("Cities", &f.cities)] {
+            if let Some(p) = l.first() {
+                log::line(Level::Info, format!("{what}: {} is nearest, {:.0} ms. {} answered", p.name, p.ping.usual_ms, l.len()));
+            }
+        }
+        Ok(f)
+    })).await
+}
+
+/// Programs that often make games stutter. Changes nothing.
+#[tauri::command]
+pub async fn hogs_list() -> Result<Vec<astral_core::hogs::Hog>, String> {
+    work(|| {
+        let names: Vec<String> = processes().processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect();
+        Ok(astral_core::hogs::find(&names, &listed_names()?))
+    })
+    .await
+}
+
+/// What the BIOS can do for this PC. Only reads.
+#[tauri::command]
+pub async fn bios_guide() -> Result<astral_core::bios::Guide, String> {
+    work(|| {
+        use astral_core::{bios, sensors};
+        let hw = sensors::read_hardware_info(&new_sh()).ok_or("Windows did not tell what is in this PC.")?;
+        Ok(bios::guide(&bios::read(&new_sh())?, &hw, &log::today()))
+    })
+    .await
+}
+
+/// Restarts the PC straight into the BIOS. Only after the user said yes.
+#[tauri::command]
+pub async fn bios_restart() -> Result<(), String> {
+    work(|| log::scope("Restart into the BIOS", || {
+        use astral_core::Shell;
+        let o = new_sh().run("shutdown", &["/r", "/fw", "/t", "5"])?;
+        if o.ok { Ok(()) } else { Err("This PC cannot be told to open its BIOS. Restart it and press the key instead.".into()) }
+    }))
+    .await
+}
+
 // ---------- memory ----------
 
 #[derive(Serialize)]

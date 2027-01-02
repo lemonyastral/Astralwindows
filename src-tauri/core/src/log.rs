@@ -68,6 +68,11 @@ fn stamp(ms: u64) -> String {
     format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60)
 }
 
+/// The date now, as 2026-12-24.
+pub fn today() -> String {
+    stamp(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0))[..10].to_string()
+}
+
 /// Also keeps the lines in a file, so they can be read after a restart. A file that has grown too big starts over.
 pub fn to_file(path: PathBuf) {
     if std::fs::metadata(&path).map(|m| m.len() > MAX_FILE).unwrap_or(false) {

@@ -4826,7 +4826,8 @@
           "default": {
             "dword": 3
           }
-        }
+        },
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters", "name": "EnableSuperfetch", "value": {"dword": 0}, "existing": true}
       ]
     },
     {
@@ -6641,6 +6642,377 @@
       "tags": ["experimental", "nvidia", "services", "memory"],
       "services": [
         {"name": "NVDisplay.ContainerLocalSystem", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "ai-access",
+      "title": "Keep AI away from your apps",
+      "sub": "Apps cannot use Windows' own AI models, and File Explorer shows no AI actions",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "note": "Photo and writing tools that use AI on the PC itself stop working.",
+      "tags": ["ai", "copilot", "right-click menu"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsAccessGenerativeAI", "value": {"dword": 2}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "name": "LetAppsAccessSystemAIModels", "value": {"dword": 2}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "AllowRecallEnablement", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "name": "HideAIActionsMenu", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "edge-ai",
+      "title": "No AI in Edge",
+      "sub": "No Copilot on the new tab page, in the history or reading your pages",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Edge will say that it is managed by your organization. That is only because of this setting.",
+      "tags": ["browser", "copilot", "ai"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "AIGenThemesEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "BuiltInAIAPIsEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "CopilotPageContext", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "CopilotCDPPageContext", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "EdgeHistoryAISearchEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "Microsoft365CopilotChatIconEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "NewTabPageBingChatEnabled", "value": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "edge-rewards",
+      "title": "No Rewards or Collections in Edge",
+      "sub": "Also removes the search bar that Edge can put on the desktop",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "note": "Edge will say that it is managed by your organization. That is only because of this setting. Collections you have saved come back when you turn this off.",
+      "tags": ["browser", "points"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "ShowMicrosoftRewards", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "EdgeCollectionsEnabled", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "SearchbarAllowed", "value": {"dword": 0}}
+      ]
+    },
+    {
+      "id": "account-tips",
+      "title": "No suggestions about your account, phone or websites",
+      "sub": "In Settings, Start and File Explorer",
+      "category": "Privacy",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "tags": ["ads", "microsoft account", "onedrive"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\SystemSettings\\AccountNotifications", "name": "EnableAccountNotifications", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Mobility", "name": "OptedIn", "value": {"dword": 0}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "name": "HideRecommendedPersonalizedSites", "value": {"dword": 1}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer", "name": "DisableGraphRecentItems", "value": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "feature-trial-tasks",
+      "title": "No background jobs that measure new features",
+      "sub": "Five scheduled jobs that report how you use features Microsoft tries out",
+      "category": "Privacy",
+      "kind": "tasks",
+      "advanced": true,
+      "tags": ["tasks", "background", "telemetry"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\BootstrapUsageDataReporting",
+        "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\GovernedFeatureUsageProcessing",
+        "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageDataFlushing",
+        "\\Microsoft\\Windows\\Flighting\\FeatureConfig\\UsageDataReceiver",
+        "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask"
+      ]
+    },
+    {
+      "id": "backup-tasks",
+      "title": "No background jobs for cloud backup",
+      "sub": "Windows no longer saves your list of apps and your settings to your account",
+      "category": "Performance",
+      "kind": "tasks",
+      "advanced": true,
+      "note": "A new PC cannot bring back your apps and settings from this one. Your files in OneDrive are not touched.",
+      "tags": ["tasks", "background", "cloud", "microsoft account"],
+      "tasks": [
+        "\\Microsoft\\Windows\\AppListBackup\\Backup",
+        "\\Microsoft\\Windows\\AppListBackup\\BackupNonMaintenance",
+        "\\Microsoft\\Windows\\CloudRestore\\Backup",
+        "\\Microsoft\\Windows\\AccountHealth\\RecoverabilityToastTask",
+        "\\Microsoft\\Windows\\ConsentUX\\UnifiedConsent\\UnifiedConsentSyncTask",
+        "\\Microsoft\\Windows\\input\\LocalUserSyncDataAvailable",
+        "\\Microsoft\\Windows\\Shell\\ThemesSyncedImageDownload"
+      ]
+    },
+    {
+      "id": "troubleshooting-tasks",
+      "title": "No background jobs that look for problems",
+      "sub": "Troubleshooting, memory tests, power forecasts and speed ratings",
+      "category": "Performance",
+      "kind": "tasks",
+      "advanced": true,
+      "note": "Windows no longer tests the memory by itself after a crash. You can still start the test from the Start menu.",
+      "tags": ["tasks", "background", "memory", "winsat"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Diagnosis\\RecommendedTroubleshootingScanner",
+        "\\Microsoft\\Windows\\Diagnosis\\Scheduled",
+        "\\Microsoft\\Windows\\Diagnosis\\UnexpectedCodepath",
+        "\\Microsoft\\Windows\\WDI\\ResolutionHost",
+        "\\Microsoft\\Windows\\MemoryDiagnostic\\ProcessMemoryDiagnosticEvents",
+        "\\Microsoft\\Windows\\MemoryDiagnostic\\RunFullMemoryDiagnostic",
+        "\\Microsoft\\Windows\\MemoryDiagnostic\\AutomaticOfflineMemoryDiagnostic",
+        "\\Microsoft\\Windows\\Sustainability\\PowerGridForecastTask",
+        "\\Microsoft\\Windows\\Sustainability\\SustainabilityTelemetry",
+        "\\Microsoft\\Windows\\Maintenance\\WinSAT"
+      ]
+    },
+    {
+      "id": "network-wake",
+      "title": "The network cannot wake the PC",
+      "sub": "Other devices can no longer start it from sleep or off",
+      "category": "Network",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "note": "Only changes what your card has. Leave this off if you start the PC from your phone or over the network.",
+      "tags": ["wake on lan", "sleep"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*WakeOnMagicPacket", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*WakeOnPattern", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "S5WakeOnLan", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "WakeOnMagicPacketFromS5", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "WakeOnLink", "value": {"sz": "0"}, "existing": true}
+      ]
+    },
+    {
+      "id": "exp-network-offload",
+      "title": "The processor handles every network packet itself",
+      "sub": "The network card no longer bundles packets, also the kind games use",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "risk": "Downloads cost more processor time and can get slower on a fast line. Game packets are small and rarely bundled, so many will see no difference.",
+      "tags": ["experimental", "ping", "offload", "uro", "udp"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*UdpRsc", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*UsoIPv4", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*UsoIPv6", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*RscIPv4", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*RscIPv6", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*LsoV2IPv4", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*LsoV2IPv6", "value": {"sz": "0"}, "default": {"sz": "1"}, "existing": true}
+      ]
+    },
+    {
+      "id": "exp-network-speed",
+      "title": "Keep the network card at full speed",
+      "sub": "Turns off slower modes that some cards use to save power",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "risk": "The card uses more power, also when the PC sleeps. With a bad cable the connection can drop, because the card no longer goes down to a slower speed.",
+      "tags": ["experimental", "ethernet", "power"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "EEELinkAdvertisement", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "AdvancedEEE", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "GigaLite", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "ReduceSpeedOnPowerDown", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "PowerDownPll", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "AutoDisableGigabit", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "ULPMode", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "UltraLowPowerMode", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "DMACoalescing", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "SipsEnabled", "value": {"sz": "0"}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "WakeUpModeCap", "value": {"sz": "0"}, "existing": true}
+      ]
+    },
+    {
+      "id": "exp-flow-control",
+      "title": "Turn off flow control on the network card",
+      "sub": "The router can no longer ask the card to wait",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "risk": "Packets can get lost when the line is full, and downloads can get slower.",
+      "tags": ["experimental", "ethernet", "ping"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}\\{network}", "name": "*FlowControl", "value": {"sz": "0"}, "default": {"sz": "3"}, "existing": true}
+      ]
+    },
+    {
+      "id": "exp-ipv6-tunnels",
+      "title": "Turn off the old IPv6 tunnels",
+      "sub": "Teredo, ISATAP and 6to4, which carry IPv6 over an older network",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "risk": "Voice chat and inviting friends can stop working in Xbox and Game Pass games. Undo it if Settings, Gaming, Xbox Networking says that Teredo is blocked.",
+      "tags": ["experimental", "teredo", "xbox"],
+      "ops": [
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\TCPIP\\v6Transition", "name": "Teredo_State", "value": {"sz": "Disabled"}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\TCPIP\\v6Transition", "name": "ISATAP_State", "value": {"sz": "Disabled"}},
+        {"hive": "HKLM", "key": "SOFTWARE\\Policies\\Microsoft\\Windows\\TCPIP\\v6Transition", "name": "6to4_State", "value": {"sz": "Disabled"}}
+      ]
+    },
+    {
+      "id": "exp-message-interrupts",
+      "title": "Message interrupts for graphics and network cards",
+      "sub": "Only for a card whose driver has chosen the older way",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "risk": "A card that cannot do it stops working: no network, or only a simple picture, until you undo it and restart. Newer cards already do this, and then nothing changes. Installing a driver puts it back.",
+      "tags": ["experimental", "msi mode", "latency", "dpc"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Enum\\{pci-graphics}\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties", "name": "MSISupported", "value": {"dword": 1}, "default": {"dword": 1}, "existing": true},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Enum\\{pci-network}\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties", "name": "MSISupported", "value": {"dword": 1}, "default": {"dword": 1}, "existing": true}
+      ]
+    },
+    {
+      "id": "exp-interrupt-priority",
+      "title": "Graphics and network cards are answered first",
+      "sub": "Windows handles their interrupts before those of other devices",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "restart",
+      "risk": "Sound can crackle, and the mouse or the disk can have to wait. No gain has been measured. Run the delay test under Drivers before and after.",
+      "tags": ["experimental", "interrupts", "latency", "dpc"],
+      "ops": [
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Enum\\{pci-graphics}\\Device Parameters\\Interrupt Management\\Affinity Policy", "name": "DevicePriority", "value": {"dword": 3}},
+        {"hive": "HKLM", "key": "SYSTEM\\CurrentControlSet\\Enum\\{pci-network}\\Device Parameters\\Interrupt Management\\Affinity Policy", "name": "DevicePriority", "value": {"dword": 3}}
+      ]
+    },
+    {
+      "id": "exp-content-delivery",
+      "title": "Turn off Windows' channel for offers",
+      "sub": "The part of Windows that fetches pictures, tips and offers from Microsoft",
+      "category": "Experimental",
+      "kind": "registry",
+      "advanced": true,
+      "requires": "signout",
+      "risk": "The daily pictures on the lock screen and the desktop (Windows Spotlight) stop. Choose a picture of your own in Settings.",
+      "tags": ["experimental", "ads", "spotlight"],
+      "ops": [
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "ContentDeliveryAllowed", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContentEnabled", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "RotatingLockScreenEnabled", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-314563Enabled", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-338380Enabled", "value": {"dword": 0}, "default": {"dword": 1}},
+        {"hive": "HKCU", "key": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SubscribedContent-353698Enabled", "value": {"dword": 0}, "default": {"dword": 1}}
+      ]
+    },
+    {
+      "id": "exp-vpn-services",
+      "title": "Turn off Windows' own VPN",
+      "sub": "Two services for connections that are dialled up",
+      "risk": "VPN connections made in Windows Settings stop working, and so do some VPN programs for work.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "vpn"],
+      "services": [
+        {"name": "RasMan", "start": "disabled", "default": "manual"},
+        {"name": "SstpSvc", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-hardware-events",
+      "title": "Turn off hardware notices",
+      "sub": "One service that tells programs when a disc or a drive is put in",
+      "risk": "AutoPlay stops, and some backup, scanner and camera programs no longer start when you connect something.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "autoplay", "usb"],
+      "services": [
+        {"name": "ShellHWDetection", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "exp-push-messages",
+      "title": "Turn off push messages from the internet",
+      "sub": "One service that keeps a line open to Microsoft for messages to apps",
+      "risk": "Mail, calendar and chat apps from the Store no longer tell you when something arrives. Some of them can also be slow to update.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "notifications"],
+      "services": [
+        {"name": "WpnService", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "exp-screen-brightness",
+      "title": "Turn off the service for screen brightness",
+      "sub": "One service for brightness and Night light",
+      "risk": "On a laptop you can no longer change the brightness, and Night light can stop.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "brightness", "night light"],
+      "services": [
+        {"name": "DisplayEnhancementService", "start": "disabled", "default": "manual"}
+      ]
+    },
+    {
+      "id": "exp-logitech-lights",
+      "title": "Turn off Logitech's service for lights",
+      "sub": "G HUB's helper for Windows' own control of lights",
+      "risk": "Logitech lights no longer follow Dynamic Lighting in Windows Settings. G HUB itself still controls them.",
+      "category": "Experimental",
+      "kind": "service",
+      "advanced": true,
+      "requires": "restart",
+      "tags": ["experimental", "services", "logitech", "g hub", "rgb"],
+      "services": [
+        {"name": "logi_lamparray_service", "start": "disabled", "default": "automatic"}
+      ]
+    },
+    {
+      "id": "exp-maintenance-tasks",
+      "title": "No automatic checks of disks",
+      "sub": "Six scheduled jobs that check drives, clean up and tidy the search index",
+      "category": "Experimental",
+      "kind": "tasks",
+      "advanced": true,
+      "risk": "Errors on a disk are found later, perhaps when files are already damaged. Storage Sense no longer cleans by itself.",
+      "tags": ["tasks", "background", "experimental", "disk", "storage sense"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Data Integrity Scan\\Data Integrity Scan",
+        "\\Microsoft\\Windows\\Data Integrity Scan\\Data Integrity Check And Scan",
+        "\\Microsoft\\Windows\\Chkdsk\\ProactiveScan",
+        "\\Microsoft\\Windows\\DiskFootprint\\StorageSense",
+        "\\Microsoft\\Windows\\Shell\\IndexerAutomaticMaintenance",
+        "\\Microsoft\\Windows\\ApplicationData\\appuriverifierdaily"
+      ]
+    },
+    {
+      "id": "exp-company-tasks",
+      "title": "No background jobs for work networks",
+      "sub": "Five scheduled jobs for offline files, work folders and work accounts",
+      "category": "Experimental",
+      "kind": "tasks",
+      "advanced": true,
+      "risk": "Do not use it on a PC from work or school: files from there stop syncing, and signing in can fail.",
+      "tags": ["tasks", "background", "experimental", "work"],
+      "tasks": [
+        "\\Microsoft\\Windows\\Offline Files\\Background Synchronization",
+        "\\Microsoft\\Windows\\Offline Files\\Logon Synchronization",
+        "\\Microsoft\\Windows\\Work Folders\\Work Folders Logon Synchronization",
+        "\\Microsoft\\Windows\\Work Folders\\Work Folders Maintenance Work",
+        "\\Microsoft\\Windows\\Workplace Join\\Automatic-Device-Join"
       ]
     }
   ]

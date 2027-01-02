@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import Hogs from "../components/Hogs";
 import Stutter from "../components/Stutter";
 import type { FpsRun, Overlays } from "../lib/types";
 
@@ -144,6 +145,7 @@ export default function Fps({ say, log }: Props) {
           {over.vulkan.length > 0 && <p className="mt-3 text-[0.7812rem] break-words text-dim">Loaded into every Vulkan game: {over.vulkan.join(", ")}</p>}
         </section>
       )}
+      <Hogs say={say} log={log} />
     </>
   );
 }

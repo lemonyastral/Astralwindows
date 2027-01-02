@@ -281,6 +281,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::GRAPHICS)) && self.ops_of(t).is_empty() => Some("No Radeon card with this setting was found.".to_string()),
             Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::NVIDIA)) && self.ops_of(t).is_empty() => Some("No NVIDIA card was found.".to_string()),
             Action::Registry(ops) if ops.iter().any(|o| o.key.contains(crate::tweaks::AMD)) && self.ops_of(t).is_empty() => Some("No Radeon card was found.".to_string()),
+            Action::Registry(ops) if ops.iter().any(|o| crate::tweaks::DEVICES.iter().any(|d| o.key.contains(d.0))) && self.ops_of(t).is_empty() => Some("No card in this PC has this setting.".to_string()),
             Action::Service(_) if self.ops_of(t).is_empty() => Some("This PC does not have the Windows service this tweak changes.".to_string()),
             Action::Registry(_) if self.ops_of(t).is_empty() => Some("The network card in this PC does not have this setting.".to_string()),
             Action::Tasks(list) => match tasks {

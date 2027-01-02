@@ -28,6 +28,12 @@ pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Takes away the file and its spare, so that an old spare is never taken for a newer choice.
+pub fn remove(path: &Path) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(beside(path, ".bak"));
+    std::fs::remove_file(path)
+}
+
 /// `None` when there is no file. A damaged file is replaced by the spare when that one can be read.
 pub fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     let bytes = match std::fs::read(path) {

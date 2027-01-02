@@ -94,7 +94,7 @@ fn key(path: &str) -> Result<(Hive, String), String> {
     if parts.is_empty() {
         return Err(format!("[{path}] saknar en nyckel"));
     }
-    if parts.iter().any(|p| p.contains(['{', '}']) && ["{network}", "{graphics}", "{nvidia}", "{amd}"].contains(&p.to_lowercase().as_str())) {
+    if parts.iter().any(|p| p.contains(['{', '}']) && ["{network}", "{graphics}", "{nvidia}", "{amd}", "{pci-graphics}", "{pci-network}"].contains(&p.to_lowercase().as_str())) {
         return Err(format!("[{path}] innehåller ett namn som Astral använder själv"));
     }
     Ok((hive, parts.join("\\")))

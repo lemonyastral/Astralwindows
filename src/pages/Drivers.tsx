@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import BiosGuide from "../components/BiosGuide";
 import { PageHeader } from "../components/PageHeader";
 import Tabs from "../components/Tabs";
 import { api } from "../lib/api";
@@ -8,16 +9,16 @@ interface Props {
   say: (n: { kind: "ok" | "error" | "info"; text: string }) => void;
   log: (text: string) => void;
 }
-const TABS = [["new", "Newest drivers"], ["delay", "Delay test"]] as const;
+const TABS = [["new", "Newest drivers"], ["delay", "Delay test"], ["bios", "BIOS and memory"]] as const;
 
 export default function Drivers(props: Props) {
-  const [tab, setTab] = useState<"new" | "delay">("new");
+  const [tab, setTab] = useState<"new" | "delay" | "bios">("new");
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
-      <PageHeader title="Drivers" sub={tab === "new" ? "Looks on the makers' own pages for what fits your PC." : "Finds the driver that makes games stutter or the sound crackle."}>
+      <PageHeader title={tab === "bios" ? "BIOS and memory" : "Drivers"} sub={tab === "new" ? "Looks on the makers' own pages for what fits your PC." : tab === "delay" ? "Finds the driver that makes games stutter or the sound crackle." : "The settings that Windows cannot reach, for exactly your parts."}>
         <Tabs label="Drivers" tabs={TABS} tab={tab} onTab={setTab} />
       </PageHeader>
-      {tab === "new" ? <Newest {...props} /> : <Delay {...props} />}
+      {tab === "new" ? <Newest {...props} /> : tab === "delay" ? <Delay {...props} /> : <BiosGuide say={props.say} />}
     </div>
   );
 }

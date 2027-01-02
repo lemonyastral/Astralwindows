@@ -270,6 +270,7 @@ async fn revert_all(state: State<'_, AppState>) -> Result<Vec<String>, String> {
         };
         take("nvidia", apps::undo_nvidia());
         take("gpu-power", system::undo_power().map(usize::from));
+        take("gpu-clock", system::undo_clock().map(usize::from));
         take("game", system::undo_games());
         take("feature", system::undo_features());
         (more, errors)
@@ -675,6 +676,7 @@ fn main() {
             }
             system::watch_cores();
             system::keep_power();
+            system::keep_clock();
             Ok(())
         })
         .manage(AppState { engine: Mutex::new(engine), sys: Mutex::new(sys) })
@@ -712,6 +714,13 @@ fn main() {
             system::graphics_crashes,
             system::gpu_power,
             system::gpu_power_set,
+            system::gpu_clock,
+            system::gpu_clock_try,
+            system::gpu_clock_keep,
+            system::game_servers,
+            system::hogs_list,
+            system::bios_guide,
+            system::bios_restart,
             system::free_memory,
             system::job_status,
             system::job_stop,

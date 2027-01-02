@@ -68,7 +68,10 @@ pub const CATEGORIES: &[Category] = &[
         title: "Graphics shader caches",
         sub: "Only for graphics bugs. Games stutter until they have rebuilt it",
         group: "Gaming",
-        kind: Kind::Folders(&[t("%LOCALAPPDATA%\\D3DSCache"), t("%LOCALAPPDATA%\\NVIDIA\\DXCache"), t("%LOCALAPPDATA%\\NVIDIA\\GLCache"), t("%LOCALAPPDATA%\\AMD\\DxCache")]),
+        kind: Kind::Folders(&[t("%LOCALAPPDATA%\\D3DSCache"), t("%LOCALAPPDATA%\\NVIDIA\\DXCache"), t("%LOCALAPPDATA%\\NVIDIA\\GLCache"), t("%LOCALAPPDATA%\\AMD\\DxCache"),
+            // Where newer drivers keep them.
+            t("%USERPROFILE%\\AppData\\LocalLow\\NVIDIA\\PerDriverVersion\\DXCache"), t("%USERPROFILE%\\AppData\\LocalLow\\NVIDIA\\PerDriverVersion\\GLCache"), t("%USERPROFILE%\\AppData\\LocalLow\\Intel\\ShaderCache"),
+            t("%LOCALAPPDATA%\\AMD\\Dx9Cache"), t("%LOCALAPPDATA%\\AMD\\DxcCache"), t("%LOCALAPPDATA%\\AMD\\GLCache"), t("%LOCALAPPDATA%\\AMD\\VkCache")]),
     },
     Category {
         id: "chrome-cache",

@@ -1,6 +1,6 @@
 # What each tweak really does
 
-Reviewed 2026-12-31, 224 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
+Reviewed 2027-01-02, 246 tweaks. Nothing was removed because it lacks a proven gain: the user wants to decide that after measuring. "Benchmark, In games" in Astral shows the real difference on a PC.
 
 Nothing here has been measured by us on a gaming PC. The verdicts come from Microsoft's documents and public tests.
 
@@ -47,7 +47,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Answer every network packet at once | Documented to lower delay and cost processor time. We found no test in games. |
 | "Run with priority" in the right-click menu | Windows own way to start a program with a priority. See the tweak for esports games for our test. |
 
-## Works, not FPS (61)
+## Works, not FPS (64)
 
 | Tweak | Verdict |
 |---|---|
@@ -112,8 +112,11 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Encrypt website lookups | Does what it says. No lower ping. |
 | Stop asking the local network for names | Does what it says. No lower ping. |
 | Do not hold back copies over the home network | Documented by Microsoft for slow, distant links. Often no difference at home. |
+| No background jobs for cloud backup | Does what it says. No FPS gain is claimed. |
+| No background jobs that look for problems | Does what it says. No FPS gain is claimed. |
+| The network cannot wake the PC | Documented by Microsoft. Nothing to do with ping. |
 
-## Privacy (32)
+## Privacy (37)
 
 | Tweak | Verdict |
 |---|---|
@@ -149,6 +152,11 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Turn off Firefox data collection | Does what it says. |
 | Fetch no tips from the internet | Does what it says. |
 | Send no memory dumps | Does what it says. |
+| Keep AI away from your apps | Windows policies. The one for File Explorer is only described by others, not by Microsoft. |
+| No AI in Edge | Edge policies documented by Microsoft. Some only count for work accounts. |
+| No Rewards or Collections in Edge | Does what it says. |
+| No suggestions about your account, phone or websites | Does what it says. |
+| No background jobs that measure new features | Does what it says. |
 
 ## Look and habit (37)
 
@@ -192,7 +200,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | More pins in Start | Does what it says. |
 | "Restart File Explorer" on the desktop | Does what it says. |
 
-## Experimental, with a warning (61)
+## Experimental, with a warning (75)
 
 | Tweak | Verdict |
 |---|---|
@@ -257,6 +265,20 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 | Turn off crash reports and test versions | Crashes leave no report to search in, troubleshooters fail, and you cannot get test versions of Windows. Microsoft advises against turning two of them off. |
 | Turn off services for companies and mobile data | Mobile hotspot, offline files, web folders and network disks (iSCSI) stop working. Do not use it on a work PC. Most of them sleep until needed, so the gain is small. |
 | Turn off the NVIDIA service | NVIDIA Control Panel does not open, and the NVIDIA app and its overlay stop working. Some display settings may not be set at start. Undo it before you change anything there. |
+| The processor handles every network packet itself | Downloads cost more processor time and can get slower on a fast line. Game packets are small and rarely bundled, so many will see no difference. |
+| Keep the network card at full speed | The card uses more power, also when the PC sleeps. With a bad cable the connection can drop, because the card no longer goes down to a slower speed. |
+| Turn off flow control on the network card | Packets can get lost when the line is full, and downloads can get slower. |
+| Turn off the old IPv6 tunnels | Voice chat and inviting friends can stop working in Xbox and Game Pass games. Undo it if Settings, Gaming, Xbox Networking says that Teredo is blocked. |
+| Message interrupts for graphics and network cards | A card that cannot do it stops working: no network, or only a simple picture, until you undo it and restart. Newer cards already do this, and then nothing changes. Installing a driver puts it back. |
+| Graphics and network cards are answered first | Sound can crackle, and the mouse or the disk can have to wait. No gain has been measured. Run the delay test under Drivers before and after. |
+| Turn off Windows' channel for offers | The daily pictures on the lock screen and the desktop (Windows Spotlight) stop. Choose a picture of your own in Settings. |
+| Turn off Windows' own VPN | VPN connections made in Windows Settings stop working, and so do some VPN programs for work. |
+| Turn off hardware notices | AutoPlay stops, and some backup, scanner and camera programs no longer start when you connect something. |
+| Turn off push messages from the internet | Mail, calendar and chat apps from the Store no longer tell you when something arrives. Some of them can also be slow to update. |
+| Turn off the service for screen brightness | On a laptop you can no longer change the brightness, and Night light can stop. |
+| Turn off Logitech's service for lights | Logitech lights no longer follow Dynamic Lighting in Windows Settings. G HUB itself still controls them. |
+| No automatic checks of disks | Errors on a disk are found later, perhaps when files are already damaged. Storage Sense no longer cleans by itself. |
+| No background jobs for work networks | Do not use it on a PC from work or school: files from there stop syncing, and signing in can fail. |
 
 ## Duplicates removed 2026-12-26
 
@@ -268,5 +290,7 @@ Nothing here has been measured by us on a gaming PC. The verdicts come from Micr
 Looked at for the 17 tweaks added in the evening and left out: process priority through Image File Execution Options (anti-cheat can react, so Game Mode lowers background programs instead), USB selective suspend (Microsoft strongly recommends to keep it), automatic maintenance off (stops TRIM), Xbox services off (they only start when needed), global timer resolution and memory compression (no proof).
 
 Looked for in measured CS2 tests on 2026-12-27 and left out because they gave nothing or made it worse: core parking off (half a percent slower, rigpolice.com), MSI mode for the graphics card (no difference, already on), old CS2 launch options (none helped, -mainthreadpriority 2 was slower), kernel, DPC, NVMe and Direct3D values (no difference or worse, Verified-Tweaks), binding FACEIT to one core (no difference). FACEIT itself costs about 5%.
+
+WindowsHero (MIT) was read on 2027-01-02 for which settings exist, and 22 tweaks came from that. MSI mode is now there with a warning, because the owner wants such tweaks anyway. Left out: Defender exclusions and blocking of drive encryption (security), BBR2 (only for TCP, and known to break programs that talk to each other on the PC), removing the QoS and discovery parts from the network card, 512 network buffers (fewer can lose packets), services that Windows already has off (RemoteRegistry, RemoteAccess, NetTcpPortSharing, AppVClient, UevAgentService, shpamsvc), Edge's updater (security), and its FPS percentages.
 
 Guards against new ones: `tweaks.rs` (registry values, services, tasks, commands, titles), `debloat.rs` (packages, titles), `winget.rs` (ids, titles), `features.rs`.

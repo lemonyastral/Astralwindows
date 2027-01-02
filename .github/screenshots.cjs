@@ -5,7 +5,7 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 
 const [exe, out, drawer] = process.argv.slice(2);
-const PAGES = ["Home", "Tweaks", "Games", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Drivers", "Startup apps", "Windows", "Network", "Settings"];
+const PAGES = ["Home", "Tweaks", "Games", "NVIDIA", "Cleaner", "Benchmark", "Apps", "Drivers and BIOS", "Startup apps", "Windows", "Network", "Settings"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -108,7 +108,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         if ((await on()) !== before) throw new Error(`The test left "${title}" changed`);
         console.log(`the test of "${title}" was stopped and put it back`);
       }
-      if (name === "Drivers") {
+      if (name === "Drivers and BIOS") {
         await button("Look for drivers").click();
         await button("Look again").waitFor({ timeout: 120000 });
         await sleep(1000);
@@ -129,8 +129,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await button("Start").click();
         await page.getByRole("region", { name: "Result" }).waitFor({ timeout: 60000 });
         await shot(`${file}-delay`);
+        await page.getByRole("tab", { name: "BIOS and memory" }).click();
+        await page.getByText("Makers move settings between versions").waitFor({ timeout: 60000 });
+        await shot(`${file}-bios`);
       }
       if (name === "Network") {
+        await button("Ping servers").click();
+        await button("Ping again").waitFor({ timeout: 60000 });
+        const servers = await page.getByRole("region", { name: "Game servers" }).innerText();
+        console.log("game servers:", servers.replaceAll("\n", " ").slice(0, 900));
+        await page.getByRole("region", { name: "Game servers" }).scrollIntoViewIfNeeded();
+        await shot(`${file}-servers`);
         await button("Start").click();
         await button("Test again").waitFor({ timeout: 90000 });
         await page.getByRole("region", { name: "Lag test" }).scrollIntoViewIfNeeded();

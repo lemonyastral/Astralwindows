@@ -10,6 +10,14 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - **Delay test**, on the same page. Times every driver in Windows and shows which one makes games stutter or the sound crackle. Nothing is installed for it.
 - **Lag when the line is full**, under Network. Shows how much your ping grows while somebody downloads or uploads, and whether it is the Wi-Fi or the line.
 - **A profile for each game**, under Games. Choose what Game Mode does for each one, and which programs it closes first.
+- **Ping to game servers**, under Network. Valve's own Counter-Strike servers, and eighteen cities where many games have theirs. Shows which region to pick.
+- **BIOS and memory**, next to Drivers. Reads your motherboard, processor and memory, and tells what is right, what is worth changing and where it usually is in your BIOS. It also tells if a 13th or 14th generation Intel processor lacks Intel's fix. A button restarts the PC straight into the BIOS.
+- **Higher clock speed**, under NVIDIA. Try a little more in small steps, keep it only when it has been stable, and Astral takes it away by itself after a crash. The voltage is never touched.
+- **Programs that can make games stutter**, under Benchmark, In games. Finds lights, sensor programs, recorders and heavy antivirus on your PC, says what they do, and can close them.
+- The lag test gives grades from A+ to F, and tells if the line is good enough for shooters, voice chat and streaming while somebody downloads.
+- 22 new tweaks, 246 in all. Less AI in Windows and Edge, fewer jobs in the background, and a PC that the network cannot wake. Fourteen of them are in Experimental with a warning, such as interrupt priority, message interrupts and packet offloads on the network card.
+- Apps can remove eight more preinstalled apps, and the shader cleaner finds the folders that newer drivers use.
+- Astral Power Plan also keeps the SSD awake.
 
 ## 0.2.6
 

@@ -37,6 +37,7 @@ jobs:
           cargo test -p astral-core --lib -- the_makers_answer --ignored --nocapture
           cargo test -p astral-core --lib -- common_parts_are_found --ignored --nocapture
           cargo test -p astral-core --lib -- the_servers_answer --ignored --nocapture
+          cargo test -p astral-core --lib -- the_places_answer --ignored --nocapture
       - name: The website lists exactly what the app has
         run: python3 site/build.py --check
 

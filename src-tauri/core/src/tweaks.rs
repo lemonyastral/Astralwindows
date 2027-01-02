@@ -41,6 +41,18 @@ pub const GRAPHICS: &str = "{graphics}";
 pub const NVIDIA: &str = "{nvidia}";
 pub const AMD: &str = "{amd}";
 
+/// Every graphics or network card's own place in Windows' list of devices.
+pub const DEVICES: &[(&str, &str)] = &[("{pci-graphics}", "{4d36e968-e325-11ce-bfc1-08002be10318}"), ("{pci-network}", "{4d36e972-e325-11ce-bfc1-08002be10318}")];
+
+/// `PCI\VEN_10DE&DEV_2702\4&1` and so on, for devices of one class.
+fn pci_devices<R: crate::types::Registry>(reg: &R, class: &str) -> Vec<String> {
+    const PCI: &str = "SYSTEM\\CurrentControlSet\\Enum\\PCI";
+    let below = |key: &str| reg.list_subkeys(Hive::Hklm, key).unwrap_or_default();
+    below(PCI).iter().flat_map(|d| below(&format!("{PCI}\\{d}")).into_iter().map(move |i| format!("{d}\\{i}")))
+        .filter(|d| matches!(reg.read(Hive::Hklm, &format!("{PCI}\\{d}"), "ClassGUID"), Ok(Some(RawVal::Str(c))) if c.eq_ignore_ascii_case(class)))
+        .map(|d| format!("PCI\\{d}")).collect()
+}
+
 /// Stands for the program of every game Windows has noticed, where a value is named after a program.
 pub const GAMES: &str = "{games}";
 /// Windows' own list of games that have run on the PC.
@@ -66,6 +78,10 @@ pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegO
             out.extend(noticed_games(reg).into_iter().map(|name| RegOp { name, ..op.clone() }));
             continue;
         }
+        if let Some((what, class)) = DEVICES.iter().find(|(w, _)| op.key.contains(w)) {
+            out.extend(pci_devices(reg, class).into_iter().map(|d| RegOp { key: op.key.replace(what, &d), ..op.clone() }).filter(|o| !o.existing || matches!(reg.read(o.hive, &o.key, &o.name), Ok(Some(v)) if std::mem::discriminant(&v) == std::mem::discriminant(&o.value))));
+            continue;
+        }
         let split = |what: &str| op.key.split_once(what).map(|(a, b)| (a.to_string(), b.to_string()));
         let (class, below, network, maker) = match (op.key.strip_suffix(NETWORK), split(GRAPHICS), split(NVIDIA), split(AMD)) {
             (Some(class), ..) => (class.to_string(), String::new(), true, None),
@@ -73,7 +89,8 @@ pub fn on_this_pc<R: crate::types::Registry>(reg: &R, ops: &[RegOp]) -> Vec<RegO
             (_, _, Some((c, b)), _) => (c, b, false, Some("10de")),
             (.., Some((c, b))) => (c, b, false, Some("1002")),
             _ => {
-                if !op.keep || !matches!(reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if v != op.value) {
+                let there = !op.existing || matches!(reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if std::mem::discriminant(&v) == std::mem::discriminant(&op.value));
+                if there && (!op.keep || !matches!(reg.read(op.hive, &op.key, &op.name), Ok(Some(v)) if v != op.value)) {
                     out.push(op.clone());
                 }
                 continue;
@@ -476,7 +493,7 @@ impl Catalogue {
                 if op.key.trim().is_empty() || op.key.starts_with('\\') {
                     errors.push(format!("{label}: registry key \"{}\" is empty or starts with a backslash.", op.key));
                 }
-                if (op.key.contains(NVIDIA) || op.key.contains(AMD)) && !warned {
+                if (op.key.contains(NVIDIA) || op.key.contains(AMD) || DEVICES.iter().any(|d| op.key.contains(d.0))) && !warned {
                     errors.push(format!("{label}: {} is a driver value and needs a \"risk\".", op.name));
                 }
                 if op.key.contains(GRAPHICS) && !op.existing {
@@ -788,6 +805,24 @@ mod tests {
         assert!(on_this_pc(&r, &ops("network-interrupts")).is_empty());
         // Other tweaks are untouched by this.
         assert_eq!(on_this_pc(&r, &ops("telemetry")).len(), ops("telemetry").len());
+    }
+
+    #[test]
+    fn devices_are_found_by_their_class() {
+        let mut r = crate::testutil::MemReg::default();
+        let cat = Catalogue::embedded().unwrap();
+        let ops = |id: &str| match &cat.find(id).unwrap().action { Action::Registry(o) => o.clone(), _ => panic!() };
+        assert!(on_this_pc(&r, &ops("exp-message-interrupts")).is_empty() && on_this_pc(&r, &ops("exp-interrupt-priority")).is_empty());
+        let pci = "SYSTEM\\CurrentControlSet\\Enum\\PCI";
+        for (d, class, msi) in [("VEN_10DE\\1", "{4D36E968-E325-11CE-BFC1-08002BE10318}", Some(0)), ("VEN_8086\\2", "{4d36e972-e325-11ce-bfc1-08002be10318}", None), ("VEN_8086\\3", "{36fc9e60-c465-11cf-8056-444553540000}", Some(0))] {
+            r.put(Hive::Hklm, &format!("{pci}\\{d}"), "ClassGUID", RawVal::Str(class.into()));
+            if let Some(m) = msi {
+                r.put(Hive::Hklm, &format!("{pci}\\{d}\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties"), "MSISupported", RawVal::Dword(m));
+            }
+        }
+        let keys = |id: &str| on_this_pc(&r, &ops(id)).iter().map(|o| o.key[pci.len() + 1..].to_uppercase().split("\\DEVICE P").next().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(keys("exp-message-interrupts"), ["VEN_10DE\\1"], "only where the value is, and never a USB controller");
+        assert_eq!(keys("exp-interrupt-priority"), ["VEN_10DE\\1", "VEN_8086\\2"]);
     }
 
     #[test]

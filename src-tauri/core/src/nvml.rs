@@ -19,6 +19,9 @@ struct Nvml {
     power: unsafe extern "C" fn(Card, *mut u32) -> i32,
     fan: unsafe extern "C" fn(Card, *mut u32) -> i32,
     place: unsafe extern "C" fn(Card, *mut [u32; 17]) -> i32,
+    /// Only in drivers from 2024 and newer.
+    get_offset: Option<unsafe extern "C" fn(Card, *mut [i32; 6]) -> i32>,
+    set_offset: Option<unsafe extern "C" fn(Card, *mut [i32; 6]) -> i32>,
 }
 
 fn load() -> Option<Nvml> {
@@ -46,15 +49,21 @@ fn load() -> Option<Nvml> {
             power: get!("nvmlDeviceGetPowerUsage"),
             fan: get!("nvmlDeviceGetFanSpeed"),
             place: get!("nvmlDeviceGetPciInfo_v3"),
+            get_offset: GetProcAddress(dll, c"nvmlDeviceGetClockOffsets".as_ptr().cast()).map(|f| std::mem::transmute(f)),
+            set_offset: GetProcAddress(dll, c"nvmlDeviceSetClockOffsets".as_ptr().cast()).map(|f| std::mem::transmute(f)),
         };
         (init() == 0).then_some(n)
     }
 }
 
+fn lib() -> Option<&'static Nvml> {
+    static LIB: OnceLock<Option<Nvml>> = OnceLock::new();
+    LIB.get_or_init(load).as_ref()
+}
+
 /// `None` when the PC has no NVIDIA driver.
 pub fn read() -> Option<Vec<GpuReading>> {
-    static LIB: OnceLock<Option<Nvml>> = OnceLock::new();
-    let n = LIB.get_or_init(load).as_ref()?;
+    let n = lib()?;
     // SAFETY: every pointer is to a local of the type the library writes, and 0 means that it was written.
     unsafe {
         let mut count = 0;
@@ -91,5 +100,70 @@ pub fn read() -> Option<Vec<GpuReading>> {
             })
         });
         Some(list.collect())
+    }
+}
+
+/// The clocks above or below normal, at full speed (P0). Kind 0 is the core and 2 the memory, which the driver counts twice.
+pub struct Clocks;
+
+/// Version, kind, state, offset, lowest and highest offset. The version holds the size in bytes.
+fn question(kind: i32) -> [i32; 6] {
+    [24 | 1 << 24, kind, 0, 0, 0, 0]
+}
+
+impl crate::gpu_clock::Driver for Clocks {
+    fn cards(&self) -> Vec<crate::gpu_clock::Card> {
+        use crate::gpu_clock::{Boost, Card as One};
+        let Some(n) = lib() else { return Vec::new() };
+        let (Some(get), Some(_)) = (n.get_offset, n.set_offset) else { return Vec::new() };
+        // SAFETY: every pointer is to a local of the type the library writes, and 0 means that it was written.
+        unsafe {
+            let mut count = 0;
+            if (n.count)(&mut count) != 0 {
+                return Vec::new();
+            }
+            (0..count.min(16)).filter_map(|i| {
+                let mut c: Card = null_mut();
+                let mut name = [0 as c_char; 96];
+                if (n.card)(i, &mut c) != 0 || (n.name)(c, name.as_mut_ptr(), 95) != 0 {
+                    return None;
+                }
+                let (mut core, mut memory) = (question(0), question(2));
+                if get(c, &mut core) != 0 || get(c, &mut memory) != 0 || core[5] <= 0 {
+                    return None;
+                }
+                Some(One { index: i, name: CStr::from_ptr(name.as_ptr()).to_string_lossy().trim().to_string(), now: Boost { core: core[3], memory: memory[3] / 2 }, most: Boost { core: core[5], memory: memory[5] / 2 } })
+            }).collect()
+        }
+    }
+
+    fn set(&self, index: u32, b: crate::gpu_clock::Boost) -> Result<(), String> {
+        let n = lib().ok_or("There is no NVIDIA driver here.")?;
+        let (Some(get), Some(set)) = (n.get_offset, n.set_offset) else { return Err("This driver is too old to change the clocks.".into()) };
+        // SAFETY: as above.
+        unsafe {
+            let mut c: Card = null_mut();
+            if (n.card)(index, &mut c) != 0 {
+                return Err("The card did not answer.".into());
+            }
+            for (kind, mhz) in [(0, b.core), (2, b.memory * 2)] {
+                let mut q = question(kind);
+                q[3] = mhz;
+                let code = set(c, &mut q);
+                if code != 0 {
+                    return Err(match code {
+                        3 => "This card does not let the driver change its clocks.".into(),
+                        4 => "Astral must run as administrator for this.".into(),
+                        _ => format!("The driver would not change the clocks (code {code})."),
+                    });
+                }
+                // What it says it did is not always what it did.
+                let mut now = question(kind);
+                if get(c, &mut now) == 0 && (now[3] - mhz).abs() > 15 {
+                    return Err(format!("The driver took {} MHz instead of {mhz}.", now[3]));
+                }
+            }
+        }
+        Ok(())
     }
 }

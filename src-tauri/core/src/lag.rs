@@ -55,7 +55,7 @@ pub fn sum_up(all: &[Option<f64>]) -> Option<Pings> {
 }
 
 /// Asks to open a connection. Also a "no" is an answer, and takes just as long.
-fn knock(to: Ipv4Addr, port: u16, wait: Duration) -> Option<f64> {
+pub fn knock(to: Ipv4Addr, port: u16, wait: Duration) -> Option<f64> {
     let t = Instant::now();
     match TcpStream::connect_timeout(&SocketAddr::from((to, port)), wait) {
         Ok(_) => Some(t.elapsed().as_secs_f64() * 1000.0),

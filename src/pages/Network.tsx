@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import GameServers from "../components/GameServers";
 import LagTest from "../components/LagTest";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
@@ -80,6 +81,7 @@ export default function Network({ say, log }: Props) {
         </div>
         <div><button className="btn-primary px-6 py-3 text-sm" disabled={busy !== null || !info || same} onClick={apply}>{busy === "dns" ? "Applying" : "Apply DNS"}</button></div>
       </section>
+      <GameServers say={say} log={log} />
       <LagTest say={say} log={log} />
       <section className="flex flex-col gap-3">
         <h2 className="font-display text-[1.0625rem] font-semibold">Repair</h2>

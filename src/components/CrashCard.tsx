@@ -25,17 +25,19 @@ interface Props {
 export default function CrashCard({ tweaks, onUndo, onDone, onError }: Props) {
   const [at, setAt] = useState(0);
   const [power, setPower] = useState(false);
+  const [clock, setClock] = useState<number | null>(null);
   const [profiles, setProfiles] = useState<{ id: string; title: string }[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.graphicsCrashes().then((all) => setAt(all[all.length - 1] ?? 0)).catch(() => {});
     api.gpuPower().then((p) => setPower(p.on)).catch(() => {});
+    api.gpuClock().then((c) => setClock(c.saved?.index ?? null)).catch(() => {});
     api.nvidiaPage().then((p) => setProfiles(p.items.filter((i) => i.on))).catch(() => {});
   }, []);
 
   const mine = tweaks.filter((t) => t.origin === "astral" && GRAPHICS.includes(t.id));
-  const names = [...mine.map((t) => t.title), ...(power ? ["Highest power limit"] : []), ...profiles.map((p) => p.title)];
+  const names = [...mine.map((t) => t.title), ...(power ? ["Highest power limit"] : []), ...(clock !== null ? ["Higher clock speed"] : []), ...profiles.map((p) => p.title)];
   if (at <= seen() || names.length === 0) return null;
 
   function hide() {
@@ -50,6 +52,7 @@ export default function CrashCard({ tweaks, onUndo, onDone, onError }: Props) {
     setBusy(true);
     try {
       if (power) await api.gpuPowerSet(false);
+      if (clock !== null) await api.gpuClockTry(clock, 0, 0);
       for (const p of profiles) await api.nvidiaSet(p.id, false);
       if (mine.length) {
         await onUndo(mine.map((t) => t.id));

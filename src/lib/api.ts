@@ -1,4 +1,4 @@
-import type { DelayReport, DriversFound, LagPart, StutterReport, CardPower, Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package, Busy, Game } from "./types";
+import type { BiosGuide, CardClock, GameServers, Hog, DelayReport, DriversFound, LagPart, StutterReport, CardPower, Display, Finding, LogLevel, LogLine, AppInfo, BenchResult, AppItem, NetworkInfo, RemoveReport, StartupItem, BackupInfo, CleanReport, HardwareInfo, JunkItem, Listing, LiveHardware, OptionInfo, RegCleanReport, RegIssue, Requires, RestoreOutcome, Stats, TweakInfo, Update, EdgeStatus, Leftover, NvidiaPage, Program, Feature, FpsRun, Job, Newer, OneDriveStatus, Overlays, Package, Busy, Game } from "./types";
 import { version } from "../../package.json";
 import catalogue from "../../src-tauri/core/catalogue/tweaks.json";
 import nvidiaProfiles from "../../src-tauri/core/catalogue/nvidia_profiles.json";
@@ -148,6 +148,17 @@ let demoBusy: Busy[] = [
   { name: "wallpaper64.exe", cpu: 3.1, bytes: 310_000_000, waits: true },
 ];
 let demoPower = false;
+let demoClock: CardClock["saved"] = null;
+const demoBios: BiosGuide = {
+  board: "Example Z790 Gaming", version: "1.80", date: "2024-10-01", microcode: "0x12B", keys: "Press Del when the PC starts, then F7 for all settings. F10 saves.", page: "https://www.msi.com/",
+  steps: [
+    { id: "microcode", title: "Update the BIOS: your processor needs Intel's fix", state: "do", text: "It runs microcode 0x12B, and Intel asks for 0x12F or newer. Older ones can give this processor too much voltage, which wears it out until games crash. Nothing in Windows can fix it.", path: null, warning: "Use the exact file for your board, and never turn the PC off while it updates." },
+    { id: "memory", title: "Turn on XMP", state: "do", text: "Your memory is sold as 6400 MT/s but runs at 4800.", path: "OC, Extreme Memory Profile (XMP)", warning: "If the PC crashes or does not start, turn the profile off again." },
+    { id: "power", title: "Use Intel's own power limits", state: "look", text: "Some boards come with higher limits than Intel's, which give heat but hardly any FPS.", path: "OC, CPU Cooler Tuning or Performance Preset: Intel Default Settings", warning: null },
+    { id: "timings", title: "Tighter memory timings", state: "free", text: "tREFI gives the most: the memory pauses less often. Change one value at a time.", path: "OC, Advanced DRAM Configuration", warning: "Only for those who like to tinker. Wrong values can damage files without any warning." },
+    { id: "bar", title: "Resizable BAR is on", state: "ok", text: "The processor sees all of the graphics card's memory at once.", path: null, warning: null },
+  ],
+};
 let demoGames: Game[] = [
   { id: "cs2", title: "Counter-Strike 2", on: false, changes: [{ name: "Global shadow quality", now: "3", low: "0", cpu: true }, { name: "Particle detail", now: "2", low: "0", cpu: true }, { name: "Shader detail", now: "1", low: "0", cpu: false }], most: [] },
   { id: "fn", title: "Fortnite", on: false, changes: [{ name: "View distance", now: "3", low: "1", cpu: true }, { name: "Shadows", now: "3", low: "0", cpu: true }, { name: "Post-processing", now: "3", low: "0", cpu: false }], most: [{ name: "Render scale: 70%", now: "100.000000", low: "70.000000", cpu: false }, { name: "FPS limit: none", now: "144.000000", low: "0.000000", cpu: false }] },
@@ -378,6 +389,42 @@ export const api = {
   async gpuPowerSet(on: boolean): Promise<void> {
     if (inTauri) return call("gpu_power_set", { on });
     demoPower = on;
+  },
+  async gpuClock(): Promise<CardClock> {
+    if (inTauri) return call("gpu_clock");
+    return { cards: [{ index: 0, name: "Example GeForce RTX", now: demoClock?.boost ?? { core: 0, memory: 0 }, most: { core: 200, memory: 1200 } }], saved: demoClock };
+  },
+  /** Until the next restart, or until it is kept. Zero for both is normal. */
+  async gpuClockTry(index: number, core: number, memory: number): Promise<void> {
+    if (inTauri) return call("gpu_clock_try", { index, core, memory });
+    demoClock = core || memory ? { index: 0, boost: { core, memory }, kept: false, at: 0 } : null;
+  },
+  async gpuClockKeep(): Promise<void> {
+    if (inTauri) return call("gpu_clock_keep");
+    if (demoClock) demoClock = { ...demoClock, kept: true };
+  },
+  async gameServers(): Promise<GameServers> {
+    if (inTauri) return call("game_servers");
+    await wait(1200);
+    const p = (name: string, usual_ms: number) => ({ name, ping: { usual_ms, worst_ms: usual_ms + 3, jitter_ms: 1, sent: 6, lost: 0 } });
+    return { cs2: [p("Stockholm - Kista (Sweden)", 4), p("Datapacket Helsinki (Finland)", 11), p("Warsaw (Poland)", 21), p("Frankfurt (Germany)", 26), p("Amsterdam (Netherlands)", 28), p("London (England)", 34), p("Vienna (Austria)", 36), p("Madrid (Spain)", 52)], cities: [p("Stockholm", 5), p("Frankfurt", 27), p("Paris", 33), p("London", 35), p("Dublin", 44), p("Madrid", 54), p("Bahrain", 118)], note: null };
+  },
+  async hogsList(): Promise<Hog[]> {
+    if (inTauri) return call("hogs_list");
+    return [
+      { title: "Corsair iCUE", running: true, why: "Talks to fans, lights and sensors all the time", tip: "Save the lights in the devices themselves, and close iCUE while you play.", exes: ["iCUE.exe"] },
+      { title: "Wallpaper Engine", running: false, why: "Draws the background with the graphics card", tip: "Settings, Performance: set Other application fullscreen and maximized to Stop.", exes: [] },
+    ];
+  },
+  async biosGuide(): Promise<BiosGuide> {
+    if (inTauri) return call("bios_guide");
+    await wait(600);
+    return demoBios;
+  },
+  /** Restarts the PC straight into the BIOS. */
+  async biosRestart(): Promise<void> {
+    if (inTauri) return call("bios_restart");
+    throw new Error("The preview does not restart anything.");
   },
   async freeMemory(): Promise<{ before: number; after: number; programs: number }> {
     if (inTauri) return call("free_memory");

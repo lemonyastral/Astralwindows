@@ -84,7 +84,7 @@ pub fn undo(sh: &dyn Shell, mark: &Path) -> Result<bool, String> {
             set(sh, &c, before)?;
         }
     }
-    std::fs::remove_file(mark).map_err(|e| e.to_string())?;
+    crate::kept::remove(mark).map_err(|e| e.to_string())?;
     Ok(true)
 }
 

@@ -4,6 +4,7 @@
 //! ([`Registry`] and [`Shell`]) so the logic can be tested on any OS.
 
 pub mod bench;
+pub mod bios;
 pub mod cores;
 pub mod debloat;
 pub mod drivers;
@@ -13,8 +14,10 @@ pub mod features;
 pub mod fps;
 pub mod crashes;
 pub mod games;
+pub mod gpu_clock;
 pub mod gpu_heat;
 pub mod gpu_power;
+pub mod hogs;
 pub mod job;
 pub mod journal;
 pub mod junk;
@@ -31,6 +34,7 @@ pub mod regclean;
 pub mod regfiles;
 pub mod repair;
 pub mod restore;
+pub mod servers;
 pub mod startup;
 pub mod stutter;
 #[cfg(test)]

@@ -10,8 +10,26 @@ const PARTS = [["idle", "Resting", "The line with nothing going on"], ["down", "
 type Id = (typeof PARTS)[number][0];
 const SECONDS = 8;
 
-/** Same steps as most tests of this use: up to 30 ms more is not felt, over 100 is. */
-const grade = (more: number) => (more < 15 ? { word: "Good", color: "#8fe3b4" } : more < 50 ? { word: "Fair", color: "var(--color-amber)" } : { word: "Bad", color: "#ff9d8a" });
+/** Same steps as most tests of this use, from how many ms the ping grows. */
+const grade = (more: number) => {
+  const word = more < 5 ? "A+" : more < 30 ? "A" : more < 60 ? "B" : more < 200 ? "C" : more < 400 ? "D" : "F";
+  return { word, color: more < 30 ? "#8fe3b4" : more < 60 ? "var(--color-amber)" : "#ff9d8a" };
+};
+
+/** What the line is good enough for while somebody else uses it. */
+function verdicts(r: Record<Id, LagPart | undefined>) {
+  const full = [r.down, r.up].filter((p): p is LagPart => !!p);
+  if (!r.idle || !full.length) return [];
+  const ping = Math.max(...full.map((p) => p.internet.usual_ms)), jitter = Math.max(...full.map((p) => p.internet.jitter_ms));
+  const lost = Math.max(...full.map((p) => p.internet.lost / Math.max(1, p.internet.sent)));
+  const say = (good: boolean, fair: boolean) => (good ? { word: "Good", color: "#8fe3b4" } : fair ? { word: "Fair", color: "var(--color-amber)" } : { word: "Bad", color: "#ff9d8a" });
+  const up = r.up?.mbps ?? null;
+  return [
+    { what: "Shooters online", ...say(ping < 50 && jitter < 10 && lost < 0.01, ping < 100 && jitter < 30 && lost < 0.03) },
+    { what: "Voice chat", ...say(ping < 150 && jitter < 30 && lost < 0.02, ping < 300 && lost < 0.05) },
+    ...(up === null ? [] : [{ what: "Streaming your game", ...say(up >= 12 && lost < 0.02, up >= 6 && lost < 0.05) }]),
+  ];
+}
 
 function advice(r: Record<Id, LagPart | undefined>): string[] {
   const { idle, down, up } = r;
@@ -93,6 +111,11 @@ export default function LagTest({ say, log }: Props) {
             );
           })}
         </div>
+      )}
+      {!at && verdicts(r).length > 0 && (
+        <dl aria-label="While the line is full" className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-[0.875rem]">
+          {verdicts(r).map((v) => <div key={v.what} className="flex gap-2"><dt className="text-mute">{v.what}</dt><dd className="font-semibold" style={{ color: v.color }}>{v.word}</dd></div>)}
+        </dl>
       )}
       {tips.length > 0 && <ul className="mt-4 space-y-2 text-[0.875rem] leading-relaxed">{tips.map((t) => <li key={t}>{t}</li>)}</ul>}
     </section>

@@ -922,6 +922,54 @@ fn the_parts_of_this_pc_and_their_drivers_are_read() {
     println!("{:#?}", drivers::look(&drivers::Internet, &pc));
 }
 
+#[test]
+fn the_bios_and_the_programs_in_the_way_are_read() {
+    use astral_core::{bios, hogs, programs, sensors};
+    let raw = bios::read(&WinShell).unwrap();
+    println!("{raw:#?}");
+    assert!(raw.microcode.is_some() && !raw.cpu_id.is_empty() && raw.date.len() == 10);
+    println!("{:#?}", bios::guide(&raw, &sensors::read_hardware_info(&WinShell).unwrap(), &log::today()));
+    let names: Vec<String> = programs::scan(&WinRegistry, &real_env).unwrap().into_iter().map(|p| p.name).collect();
+    println!("{:#?}", hogs::find(&["explorer.exe".into()], &names));
+    println!("PC stops {:?}", astral_core::crashes::hard_stops(&WinShell).unwrap());
+}
+
+#[test]
+fn game_servers_answer() {
+    let f = astral_core::servers::look(&astral_core::drivers::Internet).unwrap();
+    println!("note {:?}", f.note);
+    for p in f.cs2.iter().chain(&f.cities) {
+        println!("{:<40} {:>7.1} ms, lost {} of {}", p.name, p.ping.usual_ms, p.ping.lost, p.ping.sent);
+    }
+    assert!(f.cities.len() >= 12 && f.cities.windows(2).all(|w| w[0].ping.usual_ms <= w[1].ping.usual_ms));
+}
+
+#[test]
+fn without_an_nvidia_card_no_clocks_are_offered() {
+    use astral_core::gpu_clock::{attempt, load, Boost, Clocks, Driver};
+    let f = journal("clock");
+    assert!(Clocks.cards().is_empty());
+    assert!(attempt(&Clocks, &f, 0, Boost { core: 50, memory: 0 }, 1).is_err() && load(&f).is_none());
+}
+
+/// The interrupt tweaks reach real cards, and undo leaves nothing behind.
+#[test]
+fn pci_cards_are_found_and_put_back() {
+    let (mut e, j) = (engine("pci"), journal("pci"));
+    let cat = Catalogue::embedded().unwrap();
+    let Action::Registry(ops) = &cat.find("exp-interrupt-priority").unwrap().action else { panic!() };
+    let real = astral_core::tweaks::on_this_pc(&WinRegistry, ops);
+    println!("{} cards: {:?}", real.len(), real.iter().map(|o| &o.key).collect::<Vec<_>>());
+    if real.is_empty() { return }
+    let read = || real.iter().map(|o| WinRegistry.read(o.hive, &o.key, &o.name).unwrap()).collect::<Vec<_>>();
+    let before = read();
+    e.set("exp-interrupt-priority", true).unwrap();
+    assert!(read().iter().all(|v| *v == Some(RawVal::Dword(3))));
+    e.set("exp-interrupt-priority", false).unwrap();
+    assert_eq!(read(), before);
+    let _ = std::fs::remove_file(j);
+}
+
 /// What people do: an old Opera GX is found and updated.
 #[cfg(windows)]
 #[test]

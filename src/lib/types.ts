@@ -431,3 +431,48 @@ export interface Game {
   /** Only when the player asks for the most FPS: a softer picture and no limit. */
   most: { name: string; now: string; low: string; cpu: boolean }[];
 }
+
+export interface Boost {
+  core: number;
+  memory: number;
+}
+export interface CardClock {
+  cards: { index: number; name: string; now: Boost; most: Boost }[];
+  saved: { index: number; boost: Boost; kept: boolean; at: number } | null;
+}
+
+export interface ServerPlace {
+  name: string;
+  ping: Pings;
+}
+export interface GameServers {
+  cs2: ServerPlace[];
+  cities: ServerPlace[];
+  note: string | null;
+}
+
+export interface Hog {
+  title: string;
+  running: boolean;
+  why: string;
+  tip: string;
+  exes: string[];
+}
+
+export interface BiosStep {
+  id: string;
+  title: string;
+  state: "ok" | "do" | "look" | "free";
+  text: string;
+  path: string | null;
+  warning: string | null;
+}
+export interface BiosGuide {
+  board: string;
+  version: string;
+  date: string;
+  microcode: string | null;
+  keys: string;
+  steps: BiosStep[];
+  page: string | null;
+}

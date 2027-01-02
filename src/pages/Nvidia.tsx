@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CardClock from "../components/CardClock";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
 import type { NvidiaPage } from "../lib/types";
@@ -37,7 +38,7 @@ export default function Nvidia({ say, log }: Props) {
   const blocked = busy || !page || page.problem !== null;
   return (
     <div className="flex min-h-full flex-col gap-5 px-8 pb-12">
-      <PageHeader title="NVIDIA profiles" sub="Driver settings for one game at a time, the same ones NVIDIA Profile Inspector shows. The old values are saved first. Tests of profiles like these show little or no extra FPS, so compare before and after.">
+      <PageHeader title="NVIDIA" sub="Driver settings for one game at a time, the same ones NVIDIA Profile Inspector shows. The old values are saved first. Tests of profiles like these show little or no extra FPS, so compare before and after.">
         <input ref={file} type="file" accept=".nip" aria-label="Profile file" className="hidden" onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
@@ -50,6 +51,8 @@ export default function Nvidia({ say, log }: Props) {
       </PageHeader>
 
       {page?.problem && <div role="alert" className="card !rounded-[1.125rem] px-6 py-4 text-sm text-[#ffc27a]">{page.problem}</div>}
+
+      <CardClock say={say} log={log} />
 
       {page?.items.map((i) => (
         <section key={i.id} aria-label={i.title} className="card !rounded-[1.125rem] px-6 py-5">
@@ -68,8 +71,8 @@ export default function Nvidia({ say, log }: Props) {
           {i.id === "cs2-astral" && <p className="mt-3 text-[0.8125rem] text-[#ffc27a]">Turns G-SYNC and V-Sync off in Counter-Strike 2, for the lowest delay. Skip it if you play with G-SYNC.</p>}
           {open === i.id && (
             <dl className="mt-4 grid gap-x-8 border-t border-white/[.06] pt-3 text-[0.8125rem] lg:grid-cols-2">
-              {i.settings.map((s) => (
-                <div key={s.name} className="flex justify-between gap-4 py-1.5">
+              {i.settings.map((s, n) => (
+                <div key={`${n} ${s.name}`} className="flex justify-between gap-4 py-1.5">
                   <dt className="min-w-0 break-words text-mute">{s.name}</dt>
                   <dd className="shrink-0 font-mono text-[0.75rem]">{s.value}</dd>
                 </div>
