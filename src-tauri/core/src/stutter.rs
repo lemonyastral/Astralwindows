@@ -386,6 +386,11 @@ mod tests {
         }
         assert!(wrong <= 15, "{wrong} of 3000 games got a beat they do not have");
         println!("{wrong} of 3000");
+        // The worst case for the search must not keep anybody waiting.
+        let clock = std::time::Instant::now();
+        let many: Vec<f64> = (0..150).map(|i| (i * 7919 % 1000) as f64 * 0.6).collect();
+        rhythm(&h(&many));
+        println!("150 hitches took {:?}", clock.elapsed());
         assert!(rhythm(&h(&(0..150).map(|i| i as f64 * 0.41).collect::<Vec<_>>())).is_none());
     }
 

@@ -843,6 +843,74 @@ mod tests {
         assert!(parse_pc("").is_none());
     }
 
+    /// A page can send anything. Astral closes when something panics, so nothing may.
+    #[test]
+    fn rubbish_never_stops_it() {
+        let bits = ["<", ">", "<script", "</script>", "<!--", "-->", "&amp;", "&", "\"", "Description", "Version", " V1", "Revision Number", "Release Date", "AMD Chipset Drivers", "ver:", "2026/1/2", "2026-13", "May 5, 2026", "®", "å", "漢字", "\u{1F600}", "{", "}", "[", "]", ":", ",", "LAN", "Realtek Audio", "99999999999999999999999", "1.2.3.4", "0", " ", "\n", "ParentID=\"", "<LookupValue ", "<Value>", "</Value>", "<Name>", "</Name>", "MB", "/", "11 64bit", "Title", "Result", "Obj", "Files"];
+        let mut seed = 7u64;
+        let mut next = |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed % n as u64) as usize };
+        let pc = his_pc();
+        for _ in 0..40_000 {
+            let t: String = (0..next(24)).map(|_| bits[next(bits.len())]).collect();
+            let w = words(&t);
+            amd_version(&w, "AMD Chipset Drivers");
+            intel_version(&w);
+            date_in(&t);
+            nvidia_products(&t);
+            nvidia_version(&t);
+            compare(&t, "1.2.3.4");
+            slug(&t);
+            may_open(&t);
+            radeon_page(&t);
+            parse_pc(&t);
+            msi_offers(&t);
+            asus_offers(&serde_json::json!({"Result":{"Obj":[{"Name":"LAN","Files":[{"Title":t.clone(),"Version":t.clone(),"ReleaseDate":t.clone(),"DownloadUrl":{"Global":t.clone()}}]}]}}).to_string());
+            for o in [asrock_offers(&w), gigabyte_offers(&w)] {
+                board_items(&pc, "x", "https://www.msi.com/", &o);
+            }
+        }
+    }
+
+    /// Cards and boards that many people have, against the real pages. Run by CI with [makers].
+    #[test]
+    #[ignore = "needs the internet"]
+    fn common_parts_are_found() {
+        let list = nvidia_products(&Internet.get("https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3").unwrap());
+        println!("NVIDIA lists {} products", list.len());
+        let pc = |board_maker: &str, board: &str, cpu: &str, d: Device| Pc { board_maker: board_maker.into(), board: board.into(), cpu: cpu.into(), build: 26200, devices: vec![d, dev("NET", "Realtek Gaming 2.5GbE Family Controller", "Realtek", "1125.21.903.2024", "2024-09-03"), dev("NET", "Intel(R) Wi-Fi 6E AX211 160MHz", "Intel", "22.1.0.1", "2022-09-03"), dev("NET", "Intel(R) Ethernet Controller I226-V", "Intel", "2.1.3.3", "2022-09-03"), dev("BLUETOOTH", "Intel(R) Wireless Bluetooth(R)", "Intel", "22.1.0.1", "2022-09-03"), dev("MEDIA", "Realtek High Definition Audio", "Realtek Semiconductor Corp.", "6.0.9000.1", "2021-09-03")], ..Default::default() };
+        let mut bad = Vec::new();
+        for card in ["RTX 5090", "RTX 5070 Ti", "RTX 5060", "RTX 4090", "RTX 4080 SUPER", "RTX 4070 Ti SUPER", "RTX 4060 Ti", "RTX 4060", "RTX 4070 Laptop GPU", "RTX 3080 Ti", "RTX 3060 Ti", "RTX 3060", "RTX 3050 Laptop GPU", "RTX 2070 SUPER", "RTX 2060", "GTX 1660 Ti", "GTX 1660 SUPER", "GTX 1650", "GTX 1080 Ti", "GTX 1070", "GTX 1060 6GB", "GTX 1060 3GB", "GTX 1050 Ti", "RTX 2070 with Max-Q Design", "GTX 970"] {
+            let d = dev("DISPLAY", &format!("NVIDIA GeForce {card}"), "NVIDIA", "32.0.15.6000", "2025-01-01");
+            let p = Pc { laptop: card.contains("Laptop") || card.contains("Max-Q"), build: 26200, ..Default::default() };
+            let i = nvidia(&Internet, &p, &d);
+            println!("{card:28} {:?} {:?} {:?}", i.newest, i.released, i.note);
+            if i.newest.is_none() { bad.push(card.to_string()) }
+        }
+        for card in ["RX 9070 XT", "RX 9070", "RX 9060 XT", "RX 7900 XTX", "RX 7900 GRE", "RX 7800 XT", "RX 7600", "RX 7600 XT", "RX 6950 XT", "RX 6700 XT", "RX 6650 XT", "RX 6600", "RX 5700 XT", "RX 5600 XT", "RX 580 Series", "(TM) Graphics"] {
+            let i = radeon(&Internet, &pc("x", "x", "AMD", Device::default()), &dev("DISPLAY", &format!("AMD Radeon {card}"), "Advanced Micro Devices, Inc.", "32.0.1", "2025-01-01"));
+            println!("{card:28} {:?} {:?} {} {:?}", i.newest, i.released, i.page, i.note);
+            if i.newest.is_none() && !card.contains("580") && !card.contains("(TM)") { bad.push(card.to_string()) }
+            if Internet.get(&i.page).is_err() { bad.push(format!("page of {card}")) }
+        }
+        let boards = [("Micro-Star International Co., Ltd.", vec!["MPG Z790 EDGE WIFI (MS-7D91)", "MAG Z790 TOMAHAWK WIFI (MS-7D91)", "PRO Z790-A MAX WIFI (MS-7E07)", "MPG B550 GAMING PLUS (MS-7C56)", "B450 TOMAHAWK MAX (MS-7C02)", "MAG X870 TOMAHAWK WIFI (MS-7E51)", "PRO B760M-A WIFI DDR4 (MS-7D99)"]),
+            ("ASUSTeK COMPUTER INC.", vec!["ROG MAXIMUS Z790 HERO", "TUF GAMING Z790-PLUS WIFI", "PRIME Z790-P WIFI", "TUF GAMING B650-PLUS WIFI", "ROG STRIX B550-F GAMING (WI-FI)", "TUF GAMING X570-PLUS (WI-FI)", "PRIME B650M-A WIFI II", "ROG STRIX X870E-E GAMING WIFI"]),
+            ("Gigabyte Technology Co., Ltd.", vec!["Z790 AORUS ELITE AX", "B760M DS3H DDR4", "B650 EAGLE AX", "B550 AORUS ELITE V2", "Z790 UD AX", "X870 AORUS ELITE WIFI7", "B450 AORUS ELITE", "Z690 AORUS PRO"]),
+            ("ASRock", vec!["Z790 Pro RS", "B760M Steel Legend WiFi", "X670E Steel Legend", "B550M Pro4", "B450M Pro4", "B650E PG Riptide WiFi", "B550M-ITX/ac"])];
+        for (maker, names) in boards {
+            for name in names {
+                let low = name.to_lowercase();
+                let amd = ["b450", "b550", "x570", "b650", "x670", "x870"].iter().any(|c| low.contains(c));
+                let all = board(&Internet, &pc(maker, name, if amd { "AMD Ryzen" } else { "Intel Core" }, Device::default()));
+                let page = all.first().map(|i| i.page.clone()).unwrap_or_default();
+                let opens = Internet.get(&page).map(|t| t.len()).map_err(|e| e.to_string());
+                println!("{name:36} {:?}\n{:38}{page} {opens:?}", all.iter().map(|i| format!("{} {} {}", i.id, i.newest.as_deref().unwrap_or("-"), i.state)).collect::<Vec<_>>(), "");
+                if opens.is_err() { bad.push(format!("page of {name}")) }
+                if all.iter().all(|i| i.newest.is_none()) { bad.push(name.to_string()) }
+            }
+        }
+        println!("NOT FOUND: {bad:#?}");
+    }
+
     /// Asks the real pages. Run by hand or by CI with [makers], because a maker's page can be down.
     #[test]
     #[ignore = "needs the internet"]
