@@ -155,8 +155,10 @@ pub fn task_query_script(tasks: &[String]) -> String {
 /// PowerShell that turns tasks on or off, one by one. It prints `LOCKED|<path>|<why>` for a task Windows does not let go of.
 pub fn task_set_script(tasks: &[String], enable: bool) -> String {
     let verb = if enable { "Enable" } else { "Disable" };
+    // Windows removes some of its tasks by itself. There is nothing to turn on again then, and it must not stop the undo.
+    let gone = if enable { "if ((Get-Service Schedule).Status -eq 'Running' -and -not (Get-ScheduledTask -TaskPath $d -TaskName $n -ErrorAction SilentlyContinue)) { continue }; " } else { "" };
     format!(
-        "$ErrorActionPreference='Stop'; foreach ($p in @({})) {{ $d, $n = $p -split '\\|', 2; try {{ {verb}-ScheduledTask -TaskPath $d -TaskName $n | Out-Null }} catch {{ 'LOCKED|' + $d + $n + '|' + $_.Exception.Message.Trim() }} }}; exit 0",
+        "$ErrorActionPreference='Stop'; foreach ($p in @({})) {{ $d, $n = $p -split '\\|', 2; {gone}try {{ {verb}-ScheduledTask -TaskPath $d -TaskName $n | Out-Null }} catch {{ 'LOCKED|' + $d + $n + '|' + $_.Exception.Message.Trim() }} }}; exit 0",
         task_list(tasks)
     )
 }
@@ -181,6 +183,9 @@ pub fn parse_locked_tasks(text: &str) -> BTreeMap<String, String> {
         })
         .collect()
 }
+
+/// They cannot stop Windows from starting, so they can wait.
+pub const NO_TASKS_IN_SAFE_MODE: &str = "Scheduled jobs can only be changed when Windows has started normally. Restart the PC and undo once more.";
 
 /// Finds the first GUID in text. Works in any Windows language because it ignores the words around it.
 pub fn find_guid(text: &str) -> Option<String> {
@@ -813,8 +818,16 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         *self.task_cache.borrow_mut() = None;
     }
 
+    /// Windows makes this key only while it runs in Safe Mode. Its scheduler does not run then.
+    fn safe_mode(&self) -> bool {
+        matches!(self.reg.read(Hive::Hklm, "SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Option", "OptionValue"), Ok(Some(_)))
+    }
+
     /// Gives back the tasks Windows would not change.
     fn run_task_script(&self, tasks: &[String], enable: bool) -> Result<BTreeMap<String, String>, String> {
+        if self.safe_mode() {
+            return Err(NO_TASKS_IN_SAFE_MODE.to_string());
+        }
         let out = self.sh.run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &task_set_script(tasks, enable)])?;
         self.forget_tasks();
         if out.ok {
@@ -1221,7 +1234,11 @@ impl<R: Registry, S: Shell> Engine<R, S> {
             undone.push(id);
         }
         let task_ids: Vec<String> = j.tasks.keys().cloned().collect();
-        for id in task_ids {
+        let wait = !task_ids.is_empty() && self.safe_mode();
+        if wait {
+            failed.push(NO_TASKS_IN_SAFE_MODE.to_string());
+        }
+        for id in task_ids.into_iter().filter(|_| !wait) {
             let enable: Vec<String> = j.tasks[&id].iter().filter(|s| s.was_enabled).map(|s| s.task.clone()).collect();
             if let Err(e) = self.enable_tasks(&enable) {
                 failed.push(format!("{}: {e}", self.title(&id)));
@@ -1670,7 +1687,7 @@ mod tests {
                             script.contains(&format!("'{d}|{n}'"))
                         })
                         .collect();
-                    if script.contains("Get-ScheduledTask") {
+                    if script.contains("'TASK|'") {
                         let out: Vec<String> = mentioned.iter().map(|p| format!("TASK|{p}|{}", if tasks[p] { "Ready" } else { "Disabled" })).collect();
                         ok(out.join("\n"))
                     } else {
@@ -1905,6 +1922,19 @@ mod tests {
         e.eng.set("tk", false).unwrap();
         assert!(e.tasks.borrow()[T1] && e.tasks.borrow()[T2]);
         assert!(!e.eng.list().unwrap().tweaks[0].applied);
+
+        // In Safe Mode everything else is undone, and the jobs wait for a normal start.
+        let mut e = ext("tasks-safe-mode", TASKS, None, &[]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        e.eng.set("tk", true).unwrap();
+        let safe = "SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Option";
+        e.eng.reg.write(Hive::Hklm, safe, "OptionValue", &RawVal::Dword(2)).unwrap();
+        let (undone, failed) = e.eng.revert_all_told().unwrap();
+        assert!(undone.is_empty() && failed == [NO_TASKS_IN_SAFE_MODE] && !e.tasks.borrow()[T1]);
+        assert_eq!(e.eng.set("tk", false).unwrap_err(), NO_TASKS_IN_SAFE_MODE);
+        e.eng.reg.delete(Hive::Hklm, safe, "OptionValue").unwrap();
+        assert_eq!(e.eng.revert_all().unwrap(), ["tk"]);
+        assert!(e.tasks.borrow()[T1]);
 
         // The same when Windows says yes and does nothing.
         let mut e = ext("tasks-stubborn", TASKS, None, &[&format!("stubborn:{T2}")]);

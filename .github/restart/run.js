@@ -59,7 +59,9 @@ window.__t = {
   },
   async undo() {
     const r = await this.call("revert_all", {}, 420);
-    return r.e ? { error: r.e } : { undone: r.v.length };
+    // In Safe Mode the scheduled jobs wait for a normal start. Nothing else may.
+    const late = r.e?.match(/^(\d+) undone, but not this: Scheduled jobs can only be changed when Windows has started normally\. Restart the PC and undo once more\.$/);
+    return late ? { undone: Number(late[1]), "jobs wait": true } : r.e ? { error: r.e } : { undone: r.v.length };
   },
 };
 "ready";

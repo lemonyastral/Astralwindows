@@ -6742,7 +6742,6 @@
         "\\Microsoft\\Windows\\CloudRestore\\Backup",
         "\\Microsoft\\Windows\\AccountHealth\\RecoverabilityToastTask",
         "\\Microsoft\\Windows\\ConsentUX\\UnifiedConsent\\UnifiedConsentSyncTask",
-        "\\Microsoft\\Windows\\input\\LocalUserSyncDataAvailable",
         "\\Microsoft\\Windows\\Shell\\ThemesSyncedImageDownload"
       ]
     },

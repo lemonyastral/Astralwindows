@@ -18,6 +18,7 @@ The text under each version is shown on GitHub, on the website and in Astral's "
 - 22 new tweaks, 246 in all. Less AI in Windows and Edge, fewer jobs in the background, and a PC that the network cannot wake. Fourteen of them are in Experimental with a warning, such as interrupt priority, message interrupts and packet offloads on the network card.
 - Apps can remove eight more preinstalled apps, and the shader cleaner finds the folders that newer drivers use.
 - Astral Power Plan also keeps the SSD awake.
+- **Fixed:** in Safe Mode, "Undo all changes" now says that scheduled jobs have to wait for a normal start. A job that Windows has removed by itself no longer stops the undo.
 
 ## 0.2.6
 

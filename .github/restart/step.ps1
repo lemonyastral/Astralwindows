@@ -145,6 +145,7 @@ try {
       Restart-To 4
     }
     4 {
+      Tell "undo the jobs: $(T 'undo()')"
       Compare-Before 'after safe mode and a restart'
       Tell "Spotify: $(T "install('Spotify.Spotify')")"
       Tell "Opera GX: $(T "install('Opera.OperaGX')")"
