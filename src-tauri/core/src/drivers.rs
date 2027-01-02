@@ -18,6 +18,8 @@ pub struct Device {
     pub version: String,
     /// 2026-09-18
     pub date: String,
+    /// Windows' id, with the number of the chip's maker.
+    pub id: String,
 }
 
 /// What the search needs to know about the PC.
@@ -52,7 +54,7 @@ pub struct Item {
     pub installed_date: Option<String>,
     pub newest: Option<String>,
     pub released: Option<String>,
-    /// "new" there is a newer one, "ok" this is the newest, "compare" the numbers cannot be compared, "page" only the maker's page knows.
+    /// "new" there is a newer one, "ok" this is the newest, "compare" the numbers cannot be compared, "page" only the maker's page knows, "missing" the maker's driver is not installed.
     pub state: String,
     /// The maker's page for exactly this.
     pub page: String,
@@ -71,8 +73,8 @@ pub struct Found {
 
 pub const PC_SCRIPT: &str = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; \
 $b=Get-CimInstance Win32_BaseBoard | Select-Object -First 1; $c=Get-CimInstance Win32_ComputerSystem; \
-$d=@(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceClass -in 'DISPLAY','NET','MEDIA','BLUETOOTH' -and $_.DriverProviderName -and $_.DriverProviderName -ne 'Microsoft' } | ForEach-Object { \
-@{ name=[string]$_.DeviceName; maker=[string]$_.DriverProviderName; class=[string]$_.DeviceClass; version=[string]$_.DriverVersion; date=$(if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture) } else { '' }) } }); \
+$d=@(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceClass -in 'DISPLAY','NET','MEDIA','BLUETOOTH' -and $_.DriverProviderName -and ($_.DriverProviderName -ne 'Microsoft' -or $_.DeviceID -like 'PCI\\*' -or $_.DeviceID -like 'HDAUDIO\\*') } | ForEach-Object { \
+@{ name=[string]$_.DeviceName; maker=[string]$_.DriverProviderName; class=[string]$_.DeviceClass; version=[string]$_.DriverVersion; id=[string]$_.DeviceID; date=$(if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture) } else { '' }) } }); \
 $r=Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' | Where-Object { $_.RadeonSoftwareVersion } | Select-Object -First 1; \
 $o=@{ board_maker=[string]$b.Manufacturer; board=[string]$b.Product; board_version=[string]$b.Version; system_maker=[string]$c.Manufacturer; model=[string]$c.Model; laptop=($c.PCSystemType -eq 2); \
 cpu=[string](Get-CimInstance Win32_Processor | Select-Object -First 1).Name; build=[int](Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').CurrentBuildNumber; radeon=[string]$r.RadeonSoftwareVersion; devices=$d }; \
@@ -86,7 +88,7 @@ pub fn parse_pc(text: &str) -> Option<Pc> {
         Value::Null => Vec::new(),
         one => vec![one.clone()],
     };
-    let devices = list.iter().map(|d| Device { name: s(&d["name"]), maker: s(&d["maker"]), class: s(&d["class"]).to_uppercase(), version: s(&d["version"]), date: s(&d["date"]) }).filter(|d| !d.name.is_empty()).collect();
+    let devices = list.iter().map(|d| Device { name: s(&d["name"]), maker: s(&d["maker"]), class: s(&d["class"]).to_uppercase(), version: s(&d["version"]), date: s(&d["date"]), id: s(&d["id"]).to_uppercase() }).filter(|d| !d.name.is_empty()).collect();
     Some(Pc { board_maker: s(&v["board_maker"]), board: s(&v["board"]), board_version: s(&v["board_version"]), system_maker: s(&v["system_maker"]), model: s(&v["model"]), laptop: v["laptop"] == true, cpu: s(&v["cpu"]), build: v["build"].as_u64().unwrap_or(0) as u32, devices, radeon: Some(s(&v["radeon"])).filter(|r| !r.is_empty()), ..Default::default() })
 }
 
@@ -239,8 +241,14 @@ pub fn nvidia_products(xml: &str) -> Vec<(u32, u32, String)> {
 
 /// The numbers NVIDIA uses for this card. A few names exist both for desktops and laptops.
 pub fn nvidia_numbers(products: &[(u32, u32, String)], notebooks: &[u32], card: &str, laptop: bool) -> Option<(u32, u32)> {
-    let want = plain_name(card);
-    let mut same: Vec<_> = products.iter().filter(|p| plain_name(&p.2) == want).collect();
+    // Windows also tells how much memory the card has, or that it is a cooler version. NVIDIA's list does not.
+    let whole = plain_name(card);
+    let short = whole.split(" with max-q").next().unwrap_or(&whole).split_whitespace().filter(|w| !w.strip_suffix("gb").is_some_and(|n| n.parse::<u32>().is_ok())).collect::<Vec<_>>().join(" ");
+    let named = |want: &str| products.iter().filter(|p| plain_name(&p.2) == want).collect::<Vec<_>>();
+    let mut same = named(&whole);
+    if same.is_empty() {
+        same = named(&short);
+    }
     same.sort_by_key(|p| notebooks.contains(&p.0) != laptop);
     same.first().map(|p| (p.0, p.1))
 }
@@ -320,7 +328,8 @@ fn radeon(web: &dyn Web, pc: &Pc, d: &Device) -> Item {
             it.released = date;
         }
         Ok(None) => it.note = Some("Open AMD's page to see the newest one.".into()),
-        Err(e) => it.note = Some(format!("AMD's page could not be read ({e}). Open it to see the newest one.")),
+        // The guess of the address can be wrong for an odd card, so the button goes to the page that always exists.
+        Err(e) => it.page = { it.note = Some(format!("AMD's page could not be read ({e}). Open it to see the newest one.")); AMD.into() },
     }
     it
 }
@@ -406,6 +415,8 @@ fn intel_graphics_page(name: &str) -> &'static str {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Offer {
     pub title: String,
+    /// The heading it stands under, when the page has any.
+    pub group: String,
     pub version: String,
     pub date: Option<String>,
     pub file: Option<String>,
@@ -426,7 +437,7 @@ pub fn msi_offers(json: &str) -> Vec<Offer> {
     groups.values().filter_map(Value::as_array).flatten().filter_map(|d| {
         let s = |k: &str| d[k].as_str().unwrap_or("").trim().to_string();
         let os = s("os").to_lowercase();
-        (!s("download_title").is_empty() && !s("download_version").is_empty()).then(|| Offer { title: s("download_title"), version: s("download_version"), date: date_in(&s("download_release")), file: Some(s("download_url")).filter(|u| may_open(u)), eleven: os.contains("win11"), ten: os.contains("win10") })
+        (!s("download_title").is_empty() && !s("download_version").is_empty()).then(|| Offer { title: s("download_title"), group: s("type_title"), version: s("download_version"), date: date_in(&s("download_release")), file: Some(s("download_url")).filter(|u| may_open(u)), eleven: os.contains("win11"), ten: os.contains("win10") })
     }).collect()
 }
 
@@ -446,7 +457,7 @@ pub fn gigabyte_offers(page: &[String]) -> Vec<Offer> {
             continue;
         }
         let os = part.join(" ");
-        out.push(Offer { title, version, date: Some(date), file: None, eleven: os.contains("Windows 11"), ten: os.contains("Windows 10") });
+        out.push(Offer { title, group: String::new(), version, date: Some(date), file: None, eleven: os.contains("Windows 11"), ten: os.contains("Windows 10") });
     }
     out
 }
@@ -466,15 +477,11 @@ pub fn asus_offers(json: &str) -> Vec<Offer> {
         // "Realtek Audio Driver V6.0.9 for Windows 11" without what is shown elsewhere.
         let b = first.as_bytes();
         let cut = (1..b.len().saturating_sub(1)).find(|&i| b[i - 1] == b' ' && matches!(b[i], b'V' | b'v') && (b[i + 1].is_ascii_digit() || b[i + 1] == b' ' || b.get(i + 2).is_some_and(u8::is_ascii_digit))).unwrap_or(first.len());
-        let mut title = first.get(..cut).unwrap_or(&first).split_whitespace().collect::<Vec<_>>().join(" ");
-        // Some only say "Audio driver". Their group tells the rest.
-        if kind(&title).is_none() && matches!(group, "LAN" | "Audio" | "Bluetooth" | "Wireless") && !title.to_lowercase().contains("ndis") {
-            title = format!("{title} ({group})");
-        }
+        let title = first.get(..cut).unwrap_or(&first).split_whitespace().collect::<Vec<_>>().join(" ");
         let low = whole.to_lowercase();
         let (ten, eleven) = (low.contains("windows 10"), ["windows 11", "10/11", "10 & 11", "10 and 11", "10 / 11"].iter().any(|w| low.contains(w)));
         let file = f["DownloadUrl"]["Global"].as_str().map(|u| if u.starts_with("/pub/") { format!("https://dlcdnets.asus.com{}", u.replace(' ', "%20")) } else { u.to_string() }).filter(|u| may_open(u));
-        Some(Offer { title, version, date: date_in(&s("ReleaseDate").replace('/', "-")), file, eleven: eleven || !ten, ten: ten || !eleven })
+        Some(Offer { title, group: group.into(), version, date: date_in(&s("ReleaseDate").replace('/', "-")), file, eleven: eleven || !ten, ten: ten || !eleven })
     })).collect()
 }
 
@@ -494,16 +501,17 @@ pub fn asrock_offers(page: &[String]) -> Vec<Offer> {
                 _ => None,
             }
         });
-        Some(Offer { title: title.trim().into(), version, date, file: None, eleven: part.contains("11 64bit"), ten: part.contains("10 64bit") })
+        Some(Offer { title: title.trim().into(), group: String::new(), version, date, file: None, eleven: part.contains("11 64bit"), ten: part.contains("10 64bit") })
     }).collect()
 }
 
 /// What a driver on the page is for, and in which group Windows has such devices.
-fn kind(title: &str) -> Option<(&'static str, &'static str)> {
+fn kind(title: &str, group: &str) -> Option<(&'static str, &'static str)> {
     let t = title.to_lowercase();
+    let group = group.to_lowercase();
     let has = |l: &[&str]| l.iter().any(|w| t.contains(w));
     // Parts of a Windows setup, tools, and what the chip's own maker has newer.
-    if has(&["tool", "utility", "raid", "preinstall", "pre-install", "chipset", "graphics", "vga", "apu", "firmware", "fw update", "console", "nahimic", "sonic", "dts"]) {
+    if has(&["tool", "utility", "raid", "preinstall", "pre-install", "chipset", "graphics", "vga", "apu", "firmware", "fw update", "console", "nahimic", "sonic", "dts", "ndis", "acx", "le audio"]) {
         return None;
     }
     if has(&["bluetooth"]) || t.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "bt") {
@@ -512,10 +520,10 @@ fn kind(title: &str) -> Option<(&'static str, &'static str)> {
     if has(&["wi-fi", "wifi", "wlan", "wireless"]) {
         return Some(("Wi-Fi", "NET"));
     }
-    if has(&["lan", "ethernet"]) {
+    if has(&["lan", "ethernet", "network", "i225", "i226", "i219"]) {
         return Some(("Network", "NET"));
     }
-    has(&["audio"]).then_some(("Sound", "MEDIA"))
+    (has(&["audio"]) || group.contains("audio")).then_some(("Sound", "MEDIA")).or_else(|| group.contains("bluetooth").then_some(("Bluetooth", "BLUETOOTH"))).or_else(|| (group == "lan").then_some(("Network", "NET")))
 }
 
 /// The device in this PC that a driver on the page is for. It must be the same make and the same sort of thing.
@@ -543,9 +551,9 @@ fn other_realtek(installed: &str, page: &str) -> bool {
 
 /// Keeps the drivers that are for something in this PC, the newest of each.
 pub fn board_items(pc: &Pc, maker: &str, page: &str, offers: &[Offer]) -> Vec<Item> {
-    let mut out: Vec<Item> = Vec::new();
+    let mut out: Vec<(bool, Item)> = Vec::new();
     for o in offers.iter().filter(|o| if pc.build >= 22000 { o.eleven } else { o.ten }) {
-        let Some(k) = kind(&o.title) else { continue };
+        let Some(k) = kind(&o.title, &o.group) else { continue };
         let Some(d) = device_for(&pc.devices, &o.title, k) else { continue };
         if k.0 == "Sound" && other_realtek(&d.version, &o.version) {
             continue;
@@ -557,13 +565,15 @@ pub fn board_items(pc: &Pc, maker: &str, page: &str, offers: &[Offer]) -> Vec<It
         };
         let id = format!("board-{}", k.0);
         let it = Item { id: id.clone(), group: "Motherboard".into(), title: o.title.clone(), part: d.name.clone(), maker: maker.into(), installed: Some(d.version.clone()), installed_date: Some(d.date.clone()).filter(|d| !d.is_empty()), newest: Some(o.version.clone()), released: o.date.clone(), state: s.into(), page: page.into(), file: o.file.clone(), note: (s == "compare").then(|| "The maker counts its versions in another way than Windows does, so go by the dates.".into()) };
-        match out.iter_mut().find(|x| x.id == id) {
-            Some(x) if x.released < it.released => *x = it,
+        let alike = compare(&d.version, &o.version).is_some();
+        match out.iter_mut().find(|x| x.1.id == id) {
+            // The newest, but one that can be compared goes before one that cannot.
+            Some(x) if (x.0, &x.1.released) < (alike, &it.released) => *x = (alike, it),
             Some(_) => {}
-            None => out.push(it),
+            None => out.push((alike, it)),
         }
     }
-    out
+    out.into_iter().map(|x| x.1).collect()
 }
 
 fn first_page(web: &dyn Web, pages: &[String], read: &dyn Fn(&str) -> Vec<Offer>) -> (String, Vec<Offer>) {
@@ -617,7 +627,10 @@ fn board(web: &dyn Web, pc: &Pc) -> Vec<Item> {
     } else if maker.contains("asrock") {
         let amd = pc.cpu.to_lowercase().contains("amd");
         let page = format!("https://www.asrock.com/mb/{}/{}/download.html", if amd { "AMD" } else { "Intel" }, name.replace(' ', "%20").replace('/', ""));
-        let (_, offers) = first_page(web, &[page.clone()], &|h| asrock_offers(&words(h)));
+        let (found, offers) = first_page(web, &[page.clone()], &|h| asrock_offers(&words(h)));
+        // Some boards have another name on the web. The list of all boards always exists.
+        let own = page.replace("download.html", "index.asp");
+        let page = if !found.is_empty() { found } else if web.get(&own).is_ok_and(|t| t.len() > 5000) { own } else { "https://www.asrock.com/support/index.asp?cat=Drivers".to_string() };
         (board_items(pc, "ASRock", &page, &offers), "ASRock", page)
     } else if maker.contains("biostar") {
         (Vec::new(), "Biostar", "https://www.biostar.com.tw/app/en/support/download.php".to_string())
@@ -641,7 +654,11 @@ pub fn look(web: &dyn Web, pc: &Pc) -> Found {
         let mut work: Vec<std::thread::ScopedJoinHandle<Vec<Item>>> = Vec::new();
         for d in cards {
             let n = format!("{} {}", d.name, d.maker).to_lowercase();
-            if n.contains("nvidia") {
+            // A new PC without its driver: Windows only knows who made the chip.
+            if d.maker == "Microsoft" {
+                let (maker, page) = if d.id.contains("VEN_10DE") { ("NVIDIA", NVIDIA_PAGE) } else if d.id.contains("VEN_1002") { ("AMD", AMD) } else if d.id.contains("VEN_8086") { ("Intel", "https://www.intel.com/content/www/us/en/support/detect.html") } else { continue };
+                work.push(s.spawn(move || vec![Item { id: format!("none-{maker}"), group: "Graphics card".into(), title: "Graphics driver".into(), part: format!("{maker} graphics without its own driver"), maker: maker.into(), page: page.into(), state: "missing".into(), note: Some("Windows uses its simple driver, so games run very slowly. Install the maker's driver first of all.".into()), ..Default::default() }]));
+            } else if n.contains("nvidia") {
                 work.push(s.spawn(move || vec![nvidia(web, pc, d)]));
             } else if n.contains("radeon") || n.contains("advanced micro") {
                 work.push(s.spawn(move || vec![radeon(web, pc, d)]));
@@ -673,7 +690,7 @@ mod tests {
     use std::cmp::Ordering::*;
 
     fn dev(class: &str, name: &str, maker: &str, version: &str, date: &str) -> Device {
-        Device { name: name.into(), maker: maker.into(), class: class.into(), version: version.into(), date: date.into() }
+        Device { name: name.into(), maker: maker.into(), class: class.into(), version: version.into(), date: date.into(), id: String::new() }
     }
     fn his_pc() -> Pc {
         Pc {
@@ -719,6 +736,8 @@ mod tests {
         assert_eq!(nvidia_numbers(&p, &[102], "NVIDIA GeForce GTX 1050", true), Some((102, 813)));
         assert_eq!(nvidia_numbers(&p, &[102], "NVIDIA GeForce GTX 1050", false), Some((101, 811)));
         assert_eq!(nvidia_numbers(&p, &[], "NVIDIA GeForce RTX 9999", false), None);
+        assert_eq!(nvidia_numbers(&p, &[102], "NVIDIA GeForce GTX 1050 3GB", false), Some((101, 811)));
+        assert_eq!(nvidia_numbers(&p, &[102], "NVIDIA GeForce GTX 1050 with Max-Q Design", true), Some((102, 813)));
     }
 
     #[test]
@@ -752,11 +771,17 @@ mod tests {
 
     #[test]
     fn only_drivers_for_what_is_in_the_pc_are_shown() {
-        let o = |title: &str, version: &str, date: &str| Offer { title: title.into(), version: version.into(), date: Some(date.into()), file: None, eleven: true, ten: true };
+        let o = |title: &str, version: &str, date: &str| Offer { title: title.into(), group: String::new(), version: version.into(), date: Some(date.into()), file: None, eleven: true, ten: true };
         let offers = [o("AMD Chipset Driver", "8.03.25.247", "2026-09-18"), o("AMD WIFI Drivers", "3.05", "2026-09-18"), o("Realtek PCI-E Ethernet Drivers", "10.79.50.1003", "2025-12-10"), o("Realtek PCI-E Ethernet Drivers", "10.50.1", "2023-01-01"), o("Realtek HD Universal Driver", "6.4.0.2443", "2026-05-18"), o("Realtek Audio Driver", "6.4.0.2443", "2026-05-18"), o("MSI USB Audio FW Update Tool", "1.0", "2024-09-26")];
         let it = board_items(&his_pc(), "MSI", "https://www.msi.com/x", &offers);
         let short: Vec<_> = it.iter().map(|i| (i.id.as_str(), i.newest.as_deref().unwrap(), i.state.as_str(), i.part.as_str())).collect();
         assert_eq!(short, [("board-Network", "10.79.50.1003", "compare", "Realtek Gaming 2.5GbE Family Controller"), ("board-Sound", "6.4.0.2443", "new", "Realtek USB Audio")]);
+        // A small extra package that is newer must not take the real driver's place, and a heading can tell what a vague title does not.
+        let extra = [o("Realtek Audio Driver", "6.4.0.2443", "2026-05-18"), o("Realtek ACX driver for LE Audio", "2.0.11.0", "2026-08-18"), o("Realtek LAN Driver", "11.29.50.0202", "2026-01-01"), o("Realtek LAN Driver", "10.90.1.1", "2026-09-01"), o("Intel I226 LAN NDIS driver", "1.1.4.38", "2026-09-01")];
+        let it = board_items(&his_pc(), "x", "https://www.msi.com/x", &extra);
+        assert_eq!(it.iter().map(|i| (i.newest.as_deref().unwrap(), i.state.as_str())).collect::<Vec<_>>(), [("6.4.0.2443", "new"), ("11.29.50.0202", "new")]);
+        let vague = Offer { group: "On-Board Audio Drivers".into(), ..o("Realtek HD Universal Driver", "6.4.0.2443", "2026-05-18") };
+        assert_eq!(board_items(&his_pc(), "x", "https://www.msi.com/x", &[vague]).len(), 1);
     }
 
     #[test]
@@ -768,18 +793,18 @@ mod tests {
     #[test]
     fn gigabyte_and_asrock_lists_are_read() {
         let p = words("<b>Description</b><i>Realtek LAN Driver</i><b>Version</b><i>11.29.50.0202</i><b>OS</b><i>Windows 11 64bit</i><b>Size</b><i>12 MB</i><b>Date</b><i>Jun 24, 2026</i><b>Description</b><b>Version</b><b>OS</b><b>Size</b><b>Date</b>");
-        assert_eq!(gigabyte_offers(&p), [Offer { title: "Realtek LAN Driver".into(), version: "11.29.50.0202".into(), date: Some("2026-06-24".into()), file: None, eleven: true, ten: false }]);
+        assert_eq!(gigabyte_offers(&p), [Offer { title: "Realtek LAN Driver".into(), group: String::new(), version: "11.29.50.0202".into(), date: Some("2026-06-24".into()), file: None, eleven: true, ten: false }]);
         let p = words("<td>Intel Wireless Lan driver ver:22.2</td><td>Windows® 10 64bit</td><td>5.39MB2026/9/29</td><td>Realtek Lan driver ver:11.21.903.2024_WHQL</td><td>SHA256: ab</td><td>Windows<sup>®</sup> 11 64bit</td><td>5MB</td><td>2024/11/5</td>");
-        assert_eq!(asrock_offers(&p), [Offer { title: "Intel Wireless Lan driver".into(), version: "22.2".into(), date: Some("2026-09-29".into()), file: None, eleven: false, ten: true }, Offer { title: "Realtek Lan driver".into(), version: "11.21.903.2024".into(), date: Some("2024-11-05".into()), file: None, eleven: true, ten: false }]);
+        assert_eq!(asrock_offers(&p), [Offer { title: "Intel Wireless Lan driver".into(), group: String::new(), version: "22.2".into(), date: Some("2026-09-29".into()), file: None, eleven: false, ten: true }, Offer { title: "Realtek Lan driver".into(), group: String::new(), version: "11.21.903.2024".into(), date: Some("2024-11-05".into()), file: None, eleven: true, ten: false }]);
     }
 
     #[test]
     fn the_answer_from_asus_is_read() {
         let o = asus_offers(r#"{"Result":{"Obj":[{"Name":"LAN","Files":[{"Title":"Intel I226 LAN driver V2.1.5.10 for Windows 11 64-bit.","Version":"2.1.5.10","ReleaseDate":"2026/03/31","DownloadUrl":{"Global":"/pub/ASUS/mb/a b.zip"}},{"Title":"Intel I225 LAN Driver V1.1.4.38 For Windows 10 64-bit.<br/>NDIS","Version":"V1.1.4.38","ReleaseDate":"2023/11/06","DownloadUrl":{"Global":"https://evil.example/x"}},{"Title":"Realtek USB Audio Driver VB6.3.9600.2342 For Windows 10/11 64-bit.","Version":"VB6.3.9600.2342","ReleaseDate":"2023/03/31"},{"Title":"Tool","Version":"","ReleaseDate":""}]}]}}"#);
         assert_eq!(o, [
-            Offer { title: "Intel I226 LAN driver".into(), version: "2.1.5.10".into(), date: Some("2026-03-31".into()), file: Some("https://dlcdnets.asus.com/pub/ASUS/mb/a%20b.zip".into()), eleven: true, ten: false },
-            Offer { title: "Intel I225 LAN Driver".into(), version: "1.1.4.38".into(), date: Some("2023-11-06".into()), file: None, eleven: false, ten: true },
-            Offer { title: "Realtek USB Audio Driver".into(), version: "6.3.9600.2342".into(), date: Some("2023-03-31".into()), file: None, eleven: true, ten: true },
+            Offer { title: "Intel I226 LAN driver".into(), group: "LAN".into(), version: "2.1.5.10".into(), date: Some("2026-03-31".into()), file: Some("https://dlcdnets.asus.com/pub/ASUS/mb/a%20b.zip".into()), eleven: true, ten: false },
+            Offer { title: "Intel I225 LAN Driver".into(), group: "LAN".into(), version: "1.1.4.38".into(), date: Some("2023-11-06".into()), file: None, eleven: false, ten: true },
+            Offer { title: "Realtek USB Audio Driver".into(), group: "LAN".into(), version: "6.3.9600.2342".into(), date: Some("2023-03-31".into()), file: None, eleven: true, ten: true },
         ]);
         assert!(asus_offers(r#"{"Result":null,"Status":"FAIL"}"#).is_empty() && asus_offers("").is_empty());
     }
@@ -834,6 +859,16 @@ mod tests {
             let f = look(&Offline, &Pc { board_maker: m.into(), board: "PRIME B650M-A WIFI II".into(), build: 26200, ..Default::default() });
             assert!(f.items.len() == 1 && may_open(&f.items[0].page), "{m}: {f:?}");
         }
+    }
+
+    #[test]
+    fn a_new_pc_without_a_graphics_driver_is_told_where_to_go() {
+        let mut pc = his_pc();
+        pc.devices = vec![Device { id: "PCI\\VEN_10DE&DEV_2702".into(), ..dev("DISPLAY", "Microsoft Basic Display Adapter", "Microsoft", "10.0.1", "2006-06-21") }];
+        let f = look(&Offline, &pc);
+        assert_eq!((f.items[0].maker.as_str(), f.items[0].state.as_str()), ("NVIDIA", "missing"));
+        pc.devices[0].id = "ROOT\\BASICDISPLAY".into();
+        assert!(look(&Offline, &pc).items.iter().all(|i| i.group != "Graphics card"));
     }
 
     #[test]
@@ -928,7 +963,7 @@ mod tests {
             }
         }
         if let Ok(j) = Internet.get("https://www.asus.com/support/webapi/ProductV2/GetPDDrivers?website=global&model=ROG%20STRIX%20Z790-F%20GAMING%20WIFI&osid=52&systemCode=asus") {
-            asus_offers(&j).iter().filter(|o| kind(&o.title).is_some() || o.title.to_lowercase().contains("audio")).for_each(|o| println!("{o:?}"));
+            asus_offers(&j).iter().filter(|o| kind(&o.title, &o.group).is_some() || o.title.to_lowercase().contains("audio")).for_each(|o| println!("{o:?}"));
         }
         // What the ones that are hard to read really send.
         for u in ["https://www.asrock.com/mb/AMD/B650M%20Pro%20RS%20WiFi/download.html", "https://www.intel.com/content/www/us/en/download/19347/chipset-inf-utility.html"] {

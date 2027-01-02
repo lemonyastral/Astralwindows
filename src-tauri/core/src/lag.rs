@@ -209,7 +209,7 @@ pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stag
         _ => return Err("Unknown part of the test.".into()),
     };
     let far = way_to(FAR, &[443]).ok_or("The internet does not answer. Check the connection and try again.")?;
-    let from = if which == "down" { source(go_on)? } else { "" };
+    let from = if which == "down" { source(go_on).map_err(|e| if go_on() { e } else { "Stopped.".into() })? } else { "" };
     let home = router().and_then(|r| Some((r, way_to(r, &[80, 443, 53])?)));
     let (stop, bytes) = (AtomicBool::new(false), AtomicU64::new(0));
     let (mut internet, mut near) = (Vec::new(), Vec::new());

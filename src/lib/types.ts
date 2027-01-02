@@ -382,7 +382,7 @@ export interface DriverItem {
   installed_date: string | null;
   newest: string | null;
   released: string | null;
-  state: "new" | "ok" | "compare" | "page";
+  state: "new" | "ok" | "compare" | "page" | "missing";
   page: string;
   file: string | null;
   note: string | null;

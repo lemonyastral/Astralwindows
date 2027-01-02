@@ -287,7 +287,7 @@ mod real {
         let seconds = clock.elapsed().as_secs_f64();
         let held = seen.held.into_inner().map_err(|_| "The measurement failed.")?;
         if held.is_empty() {
-            return Err("Windows told nothing about its drivers. Restart the PC and try again.".into());
+            return Err(if seconds < 3.0 { "Stopped before Windows had told anything.".into() } else { "Windows told nothing about its drivers. Restart the PC and try again.".into() });
         }
         let modules = modules();
         let r = report(&held, &modules, seconds, &describe);

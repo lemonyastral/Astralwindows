@@ -79,6 +79,8 @@ pub fn load(path: &Path) -> Vec<Run> {
 /// Newest first.
 pub fn save(path: &Path, run: Run) -> Result<Vec<Run>, String> {
     let mut all = load(path);
+    // The readings of each second are only shown for the newest run, and would make the file grow to megabytes.
+    all.iter_mut().filter_map(|r| r.report.as_mut()).for_each(|r| r.moments.clear());
     all.insert(0, run);
     all.truncate(40);
     if let Some(d) = path.parent() {

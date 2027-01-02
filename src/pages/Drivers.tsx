@@ -26,6 +26,7 @@ const STATE: Record<DriverItem["state"], { text: string; color: string }> = {
   new: { text: "Newer one available", color: "var(--color-accent)" },
   ok: { text: "You have the newest", color: "#8fe3b4" },
   compare: { text: "Compare yourself", color: "var(--color-amber)" },
+  missing: { text: "Driver missing", color: "#ff9d8a" },
   page: { text: "See the maker's page", color: "var(--color-mute)" },
 };
 /** The last answer, so that changing page does not ask every maker again. */
@@ -40,7 +41,7 @@ function Newest({ say, log }: Props) {
     try {
       last = await api.driversLook();
       setFound(last);
-      const n = last.items.filter((i) => i.state === "new").length;
+      const n = last.items.filter((i) => i.state === "new" || i.state === "missing").length;
       log(n ? `${n} newer ${n === 1 ? "driver" : "drivers"} found` : "Looked for newer drivers");
     } catch (e) {
       say({ kind: "error", text: (e as Error).message });
@@ -74,7 +75,7 @@ function Newest({ say, log }: Props) {
                   </div>
                   <div className="flex gap-2">
                     {i.file && i.state !== "ok" && <button className={`${i.state === "new" ? "btn-primary" : "btn"} px-5 py-2.5 text-[0.8125rem]`} onClick={() => void open(i.file!, "Your browser downloads it from the maker. Open the file when it is ready.")}>Download</button>}
-                    <button className={`${i.state === "new" && !i.file ? "btn-primary" : "btn"} px-5 py-2.5 text-[0.8125rem]`} onClick={() => void open(i.page)}>Open page</button>
+                    <button className={`${(i.state === "new" && !i.file) || i.state === "missing" ? "btn-primary" : "btn"} px-5 py-2.5 text-[0.8125rem]`} onClick={() => void open(i.page)}>Open page</button>
                   </div>
                 </div>
                 {(i.installed || i.newest) && (

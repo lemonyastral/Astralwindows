@@ -38,8 +38,26 @@ export default function TweakTest({ tweaks, onListing, say, log }: Props) {
   const was = useRef<{ id: string; on: boolean } | null>(null);
   const t = list.find((x) => x.id === id) ?? list[0];
 
+  /** What the test has set. If it is something else, "Undo all" or another page has changed it. */
+  const expected = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!going || expected.current === null || t.applied === expected.current) return;
+    // Putting it back now would go against what the user just did.
+    was.current = null;
+    expected.current = null;
+    round.current++;
+    void api.fpsStop().catch(() => undefined);
+    setRuns([]);
+    setFrom(null);
+    setBusy(false);
+    setGoing(false);
+    say({ kind: "info", text: `${t.title} was changed somewhere else, so the test ended.` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t?.applied]);
+
   useEffect(() => () => {
     const w = was.current;
+    round.current++;
     if (!w) return;
     void api.fpsStop().catch(() => undefined);
     void api.setTweak(w.id, w.on).then(onListing).catch(() => undefined);
@@ -55,6 +73,7 @@ export default function TweakTest({ tweaks, onListing, say, log }: Props) {
   const done = runs.length === ORDER.length;
 
   async function put(on: boolean) {
+    expected.current = on;
     onListing(await api.setTweak(t.id, on));
   }
   async function next() {
@@ -66,6 +85,7 @@ export default function TweakTest({ tweaks, onListing, say, log }: Props) {
         setGoing(true);
       }
       await put(ORDER[runs.length]);
+      if (mine !== round.current) return;
       setFrom(Date.now());
       setNow(Date.now());
       const [r] = await api.fpsMeasure(WAIT, LENGTH, false);
@@ -95,6 +115,7 @@ export default function TweakTest({ tweaks, onListing, say, log }: Props) {
     try {
       if (from !== null) await api.fpsStop();
       setFrom(null);
+      expected.current = null;
       if (w) onListing(await api.setTweak(w.id, on ?? w.on));
       was.current = null;
       setRuns([]);
