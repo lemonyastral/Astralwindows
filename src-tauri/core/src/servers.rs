@@ -35,7 +35,7 @@ pub fn valve_places(json: &str) -> Vec<(String, Vec<Ipv4Addr>)> {
         let at: Vec<Ipv4Addr> = p["relays"].as_array()?.iter().filter_map(|r| r["ipv4"].as_str()?.parse().ok()).filter(|a: &Ipv4Addr| !a.is_private() && !a.is_loopback() && !a.is_unspecified()).take(3).collect();
         // "Datapacket Frankfurt (Germany)" and "Frankfurt (Germany)" are both shown, because the game can use either.
         (!at.is_empty()).then(|| (p["desc"].as_str().unwrap_or("").trim().to_string(), at)).filter(|p| !p.0.is_empty())
-    }).collect()
+    }).take(100).collect()
 }
 
 const TIMES: usize = 6;

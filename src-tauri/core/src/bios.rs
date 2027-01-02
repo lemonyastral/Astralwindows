@@ -60,7 +60,7 @@ pub fn parse(text: &str) -> Option<Raw> {
     let s = |k: &str| v[k].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let bytes: Vec<u8> = v["microcode"].as_array().map(|a| a.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect()).unwrap_or_default();
     // Eight bytes with the number in the last four. Older Windows had it in the first four.
-    let four = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).filter(|n| *n != 0);
+    let four = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).filter(|n| !matches!(*n, 0 | u32::MAX));
     let slots = match &v["slots"] { Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(), Value::String(t) => vec![t.clone()], _ => Vec::new() };
     Some(Raw { maker: s("maker"), board: s("board"), version: s("version"), date: s("date"), microcode: four(4).or_else(|| four(0)), cpu_id: s("cpu_id"), laptop: v["laptop"] == true, system_maker: s("system_maker"), slots })
 }
@@ -119,6 +119,11 @@ pub fn guide(r: &Raw, hw: &HardwareInfo, today: &str) -> Guide {
     let amd = hw.cpu.name.to_lowercase().contains("amd");
     let whole = ["dell", "alienware", "hewlett", "hp", "lenovo", "acer"].iter().any(|w| r.system_maker.to_lowercase().starts_with(w));
     let locked = r.laptop || whole;
+    let what = format!("{} {} {}", r.maker, r.board, r.system_maker).to_lowercase();
+    if ["virtual", "vmware", "qemu", "innotek", "xen", "parallels"].iter().any(|v| what.contains(v)) {
+        let step = Step { id: "virtual".into(), title: "This is a virtual PC".into(), state: "ok".into(), text: "It has no BIOS of its own to change. Look at the real PC that it runs on.".into(), path: None, warning: None };
+        return Guide { board: format!("{} {}", r.maker, r.board).trim().to_string(), version: r.version.clone(), date: r.date.clone(), steps: vec![step], ..Default::default() };
+    }
     let mut steps = Vec::new();
     let mut add = |id: &str, title: &str, state: &str, text: String, path: Option<&str>, warning: Option<&str>| steps.push(Step { id: id.into(), title: title.into(), state: state.into(), text, path: path.map(Into::into), warning: warning.map(Into::into) });
     const UPDATE: &str = "Use the exact file for your board, and never turn the PC off while it updates. The BIOS forgets its settings, so turn on the memory profile again afterwards. With BitLocker, save the recovery key first.";
@@ -184,7 +189,7 @@ pub fn guide(r: &Raw, hw: &HardwareInfo, today: &str) -> Guide {
         Maker::Msi => Some(format!("https://www.msi.com/{}/{s}/support#bios", if r.laptop { "Laptop" } else { "Motherboard" })),
         Maker::Asus => Some(format!("https://www.asus.com/supportonly/{}/helpdesk_bios/", r.board.to_lowercase().replace(' ', "%20"))),
         Maker::Gigabyte => Some(format!("https://www.gigabyte.com/Search?kw={}", s.replace('-', "%20"))),
-        Maker::Asrock => Some(format!("https://www.asrock.com/mb/{}/{}/bios.html", if amd { "AMD" } else { "Intel" }, r.board.replace(' ', "%20").replace('/', ""))),
+        Maker::Asrock => Some(format!("https://www.asrock.com/mb/{}/{}/index.asp#BIOS", if amd { "AMD" } else { "Intel" }, r.board.replace(' ', "%20").replace('/', ""))),
         Maker::Other => None,
     };
     let order = |s: &str| match s { "do" => 0, "look" => 1, "free" => 2, _ => 3 };
@@ -241,11 +246,33 @@ mod tests {
     }
 
     #[test]
+    fn a_virtual_pc_gets_no_advice() {
+        let g = guide(&raw("Microsoft Corporation", "Virtual Machine", None, "x", "2026-04-22"), &hw("AMD EPYC 7763", "DDR4", 2400, None, None), "2027-01-02");
+        assert_eq!(states(&g), [("virtual", "ok")]);
+        assert!(g.keys.is_empty() && g.page.is_none());
+    }
+
+    #[test]
     fn a_laptop_gets_no_overclocking() {
         let mut r = raw("LENOVO", "LNVNB161216", None, "x", "2025-01-01");
         (r.laptop, r.system_maker) = (true, "LENOVO".into());
         let g = guide(&r, &hw("AMD Ryzen 7 7840HS", "LPDDR5", 6400, None, None), "2027-01-02");
         assert!(g.steps.iter().all(|s| s.state != "free") && g.page.is_none());
+    }
+
+    /// Nothing a board or a processor calls itself may stop Astral, which closes at a panic.
+    #[test]
+    fn rubbish_never_stops_it() {
+        let bits = ["Intel", "i7-", "13900", "14700KF", "Ryzen", "å世", " ", "", "(", ")", "/", "-", "0", "99999999", "\0", "CHANNEL", "A", "ASUS", "Micro-Star", "2026-01-02", "é-é-é", "DDR5", "Model 183", "X3D", "\"", "%"];
+        let mut n = 7u32;
+        let mut next = |most: u32| { n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (n >> 16) % most };
+        for _ in 0..20_000 {
+            let mut t = || (0..next(6)).map(|_| bits[next(bits.len() as u32) as usize]).collect::<String>();
+            let r = Raw { maker: t(), board: t(), version: t(), date: t(), microcode: Some(1), cpu_id: t(), laptop: false, system_maker: t(), slots: vec![t(), t()] };
+            let g = guide(&r, &hw(&t(), &t(), 1, Some(u32::MAX), Some(&t())), &t());
+            assert!(g.page.is_none_or(|p| !p.contains(' ')));
+            let _ = parse(&t());
+        }
     }
 
     #[test]
@@ -254,6 +281,7 @@ mod tests {
         assert_eq!((r.microcode, r.slots.len()), (Some(0x12F), 1));
         assert_eq!(parse(r#"{"microcode":[43,1,0,0,0,0,0,0]}"#).unwrap().microcode, Some(0x12B));
         assert_eq!(parse(r#"{"microcode":null}"#).unwrap().microcode, None);
+        assert_eq!(parse(r#"{"microcode":[255,255,255,255,255,255,255,255]}"#).unwrap().microcode, None, "a virtual PC");
         assert!(parse("").is_none());
         let s = |a: &str, b: &str| one_channel(&[a.into(), b.into()]);
         assert!(s("DIMM 0 P0 CHANNEL A", "DIMM 1 P0 CHANNEL A") && !s("DIMM 1 P0 CHANNEL A", "DIMM 1 P0 CHANNEL B") && !s("DIMM_A2 BANK 1", "DIMM_B2 BANK 3") && !s("", "") && !s("ChannelA-DIMM1 ", "ChannelB-DIMM1 "));

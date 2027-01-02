@@ -5,6 +5,7 @@ use serde::Serialize;
 use std::io::Read;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Cloudflare's name server, close to almost everybody.
@@ -131,13 +132,13 @@ fn ask(to: Ipv4Addr, way: &Way) -> Option<f64> {
     }
 }
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().https_only(true).timeout_connect(Some(Duration::from_secs(6))).timeout_global(Some(Duration::from_secs(40))).user_agent("Astral-Windows-Tool").build().into()
+fn agent(most: u64) -> ureq::Agent {
+    ureq::Agent::config_builder().https_only(true).timeout_connect(Some(Duration::from_secs(5))).timeout_recv_response(Some(Duration::from_secs(8))).timeout_global(Some(Duration::from_secs(most))).user_agent("Astral-Windows-Tool").build().into()
 }
 
 /// The first address that gives something, and why the others did not.
 pub fn source(go_on: &dyn Fn() -> bool) -> Result<&'static str, String> {
-    let agent = agent();
+    let agent = agent(10);
     let mut why = Vec::new();
     for u in DOWN.iter().take_while(|_| go_on()) {
         let mut b = [0u8; 4096];
@@ -152,7 +153,7 @@ pub fn source(go_on: &dyn Fn() -> bool) -> Result<&'static str, String> {
 
 /// Downloads nothing but noise until told to stop.
 fn fill_down(from: &str, stop: &AtomicBool, bytes: &AtomicU64) {
-    let agent = agent();
+    let agent = agent(40);
     let mut buf = vec![0u8; 64 * 1024];
     let mut misses = 0;
     while !stop.load(Ordering::Relaxed) && misses < 3 {
@@ -190,7 +191,7 @@ impl Read for Zeros<'_> {
     }
 }
 fn fill_up(_: &str, stop: &AtomicBool, bytes: &AtomicU64) {
-    let agent = agent();
+    let agent = agent(40);
     let mut misses = 0;
     while !stop.load(Ordering::Relaxed) && misses < 3 {
         let mut body = Zeros { left: 10_000_000, stop, bytes };
@@ -211,18 +212,18 @@ pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stag
     let far = way_to(FAR, &[443]).ok_or("The internet does not answer. Check the connection and try again.")?;
     let from = if which == "down" { source(go_on).map_err(|e| if go_on() { e } else { "Stopped.".into() })? } else { "" };
     let home = router().and_then(|r| Some((r, way_to(r, &[80, 443, 53])?)));
-    let (stop, bytes) = (AtomicBool::new(false), AtomicU64::new(0));
+    let (stop, bytes) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
     let (mut internet, mut near) = (Vec::new(), Vec::new());
-    let mut speed = None;
-    std::thread::scope(|s| {
+    let speed = {
         if let Some(f) = fill {
-            let (stop, bytes) = (&stop, &bytes);
             for _ in 0..AT_ONCE {
-                s.spawn(move || f(from, stop, bytes));
+                // Nobody waits for these: a server that has gone silent must not hold the answer back.
+                let (stop, bytes) = (stop.clone(), bytes.clone());
+                std::thread::spawn(move || f(from, &stop, &bytes));
             }
             // The line needs a moment to fill. A very fast one is quick about it.
             let filling = Instant::now();
-            while filling.elapsed() < Duration::from_secs(2) && bytes.load(Ordering::Relaxed) < MOST_BYTES / 4 {
+            while filling.elapsed() < Duration::from_secs(2) && bytes.load(Ordering::Relaxed) < MOST_BYTES / 4 && go_on() {
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
@@ -236,9 +237,9 @@ pub fn stage(which: &str, seconds: u32, go_on: &dyn Fn() -> bool) -> Result<Stag
             std::thread::sleep(Duration::from_millis(if bytes.load(Ordering::Relaxed) > MOST_BYTES / 2 { 40 } else { 120 }).saturating_sub(t.elapsed()));
         }
         let moved = bytes.load(Ordering::Relaxed) - already;
-        speed = fill.map(|_| moved as f64 * 8.0 / 1e6 / start.elapsed().as_secs_f64().max(0.1));
         stop.store(true, Ordering::Relaxed);
-    });
+        fill.map(|_| moved as f64 * 8.0 / 1e6 / start.elapsed().as_secs_f64().max(0.1))
+    };
     if !go_on() {
         return Err("Stopped.".into());
     }
@@ -277,7 +278,7 @@ mod tests {
     #[test]
     #[ignore = "needs the internet"]
     fn the_servers_answer() {
-        let agent = agent();
+        let agent = agent(20);
         for u in DOWN {
             let r = agent.get(*u).call().map(|r| (r.status().as_u16(), r.headers().get("content-length").cloned())).map_err(|e| e.to_string());
             println!("{u}: {r:?}");

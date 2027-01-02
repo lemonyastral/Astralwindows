@@ -48,6 +48,9 @@ pub struct GameModeSaved {
 pub struct SavedTask {
     pub task: String,
     pub was_enabled: bool,
+    /// Windows said yes but left it on. Undo still turns it on, in case it went off later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stayed_on: bool,
 }
 
 /// What Astral remembers about a command tweak it ran.

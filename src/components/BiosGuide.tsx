@@ -31,11 +31,11 @@ export default function BiosGuide({ say }: Props) {
           <div className="min-w-0 flex-1 basis-72">
             <h2 className="font-display text-[1.0625rem] font-semibold break-words">{g.board || "Your motherboard"}</h2>
             <p className="mt-1 text-[0.8438rem] text-mute">{[g.version && `BIOS ${g.version}`, g.date && `from ${g.date}`, g.microcode && `microcode ${g.microcode}`].filter(Boolean).join(", ")}</p>
-            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-mute">{g.keys} Astral reads and explains, and never changes the BIOS. Take a photo of each page before you change it.</p>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-mute">{g.keys ? `${g.keys} Astral reads and explains, and never changes the BIOS. Take a photo of each page before you change it.` : "Astral reads and explains, and never changes the BIOS."}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {g.page && <button className="btn px-5 py-2.5 text-[0.8125rem]" onClick={() => void api.openMaker(g.page!).catch(fail)}>BIOS files from the maker</button>}
-            {!sure && <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" onClick={() => setSure(true)}>Restart into the BIOS</button>}
+            {!sure && g.keys && <button className="btn-primary px-5 py-2.5 text-[0.8125rem]" onClick={() => setSure(true)}>Restart into the BIOS</button>}
           </div>
         </div>
         {sure && (
@@ -57,7 +57,7 @@ export default function BiosGuide({ say }: Props) {
           {s.warning && <p className="mt-2 max-w-4xl text-[0.8125rem] leading-relaxed text-amber">{s.warning}</p>}
         </section>
       ))}
-      <p className="text-[0.7812rem] leading-relaxed text-dim">Makers move settings between versions, so the names can differ a little on your board.</p>
+      {g.keys && <p className="text-[0.7812rem] leading-relaxed text-dim">Makers move settings between versions, so the names can differ a little on your board.</p>}
     </>
   );
 }

@@ -398,7 +398,7 @@ impl<R: Registry, S: Shell> Engine<R, S> {
                 info.applied = tasks.map(|states| {
                     // A task Windows keeps for itself is not in the journal, and must not make the switch jump back.
                     let mine: Vec<&String> = match j.tasks.get(&t.id) {
-                        Some(saved) => saved.iter().map(|s| &s.task).collect(),
+                        Some(saved) => saved.iter().filter(|s| !s.stayed_on).map(|s| &s.task).collect(),
                         None => list.iter().collect(),
                     };
                     let present: Vec<_> = mine.into_iter().filter_map(|p| states.get(p)).collect();
@@ -843,25 +843,32 @@ impl<R: Registry, S: Shell> Engine<R, S> {
         }
         let mut j = self.load()?;
         if !j.tasks.contains_key(&t.id) {
-            j.tasks.insert(t.id.clone(), present.iter().map(|p| SavedTask { task: p.clone(), was_enabled: states[p] }).collect());
+            j.tasks.insert(t.id.clone(), present.iter().map(|p| SavedTask { task: p.clone(), was_enabled: states[p], stayed_on: false }).collect());
             self.save(&j)?;
         }
         let result = self.run_task_script(&present, false).and_then(|locked| {
-            if locked.len() < present.len() {
-                Ok(locked)
+            // Windows can say yes and leave a task on anyway. Only what it says afterwards counts.
+            let now = self.task_states().unwrap_or_default();
+            let stayed: Vec<String> = present.iter().filter(|p| now.get(*p) == Some(&true) && !locked.contains_key(*p)).cloned().collect();
+            if locked.len() + stayed.len() < present.len() {
+                Ok((locked, stayed))
             } else {
-                Err(format!("Windows would not disable the scheduled tasks: {}", locked.values().next().map_or("", |w| w)))
+                Err(format!("Windows would not disable the scheduled tasks: {}", locked.values().next().map_or("they were still on afterwards.", |w| w)))
             }
         });
         let mut j = self.load()?;
         match result {
-            Ok(locked) => {
-                if !locked.is_empty() {
+            Ok((locked, stayed)) => {
+                if !locked.is_empty() || !stayed.is_empty() {
+                    for task in &stayed {
+                        crate::log::line(crate::log::Level::Warn, format!("Windows left the task {task} on."));
+                    }
                     for (task, why) in &locked {
                         crate::log::line(crate::log::Level::Warn, format!("Windows keeps the task {task} for itself: {why}"));
                     }
                     if let Some(saved) = j.tasks.get_mut(&t.id) {
                         saved.retain(|s| !locked.contains_key(&s.task));
+                        saved.iter_mut().for_each(|s| s.stayed_on = stayed.contains(&s.task));
                     }
                     self.save(&j)?;
                 }
@@ -1670,6 +1677,9 @@ mod tests {
                         let enable = script.contains("Enable-ScheduledTask");
                         let mut said = String::new();
                         for p in mentioned {
+                            if self.fail_programs.contains(&format!("stubborn:{p}")) {
+                                continue;
+                            }
                             if self.fail_programs.contains(&format!("locked:{p}")) {
                                 said += &format!("LOCKED|{p}|Access is denied.\n");
                             } else {
@@ -1895,6 +1905,19 @@ mod tests {
         e.eng.set("tk", false).unwrap();
         assert!(e.tasks.borrow()[T1] && e.tasks.borrow()[T2]);
         assert!(!e.eng.list().unwrap().tweaks[0].applied);
+
+        // The same when Windows says yes and does nothing.
+        let mut e = ext("tasks-stubborn", TASKS, None, &[&format!("stubborn:{T2}")]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        e.tasks.borrow_mut().insert(T2.into(), true);
+        e.eng.set("tk", true).unwrap();
+        assert!(e.eng.list().unwrap().tweaks[0].applied && !e.tasks.borrow()[T1]);
+        e.eng.set("tk", false).unwrap();
+        assert!(e.tasks.borrow()[T1] && !e.eng.list().unwrap().tweaks[0].applied);
+        let mut e = ext("tasks-all-stubborn", TASKS, None, &[&format!("stubborn:{T1}")]);
+        e.tasks.borrow_mut().insert(T1.into(), true);
+        assert!(e.eng.set("tk", true).unwrap_err().contains("still on"));
+        assert!(e.eng.revert_all().unwrap().is_empty());
 
         // Nothing changed at all is an error, and leaves nothing to undo.
         let mut e = ext("tasks-all-locked", TASKS, None, &[&format!("locked:{T1}")]);

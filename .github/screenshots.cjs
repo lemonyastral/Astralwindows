@@ -130,7 +130,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await page.getByRole("region", { name: "Result" }).waitFor({ timeout: 60000 });
         await shot(`${file}-delay`);
         await page.getByRole("tab", { name: "BIOS and memory" }).click();
-        await page.getByText("Makers move settings between versions").waitFor({ timeout: 60000 });
+        await page.getByText("never changes the BIOS").waitFor({ timeout: 60000 });
         await shot(`${file}-bios`);
       }
       if (name === "Network") {
@@ -141,7 +141,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await page.getByRole("region", { name: "Game servers" }).scrollIntoViewIfNeeded();
         await shot(`${file}-servers`);
         await button("Start").click();
-        await button("Test again").waitFor({ timeout: 90000 });
+        await button("Stop").waitFor({ timeout: 10000 });
+        await button("Stop").waitFor({ state: "detached", timeout: 120000 });
+        const told = await page.getByRole("status").allInnerTexts();
+        await shot(`${file}-lag-done`);
+        if (!(await button("Test again").isVisible())) throw new Error(`The lag test gave no answer: ${told.join(" | ")}`);
         await page.getByRole("region", { name: "Lag test" }).scrollIntoViewIfNeeded();
         await sleep(1000);
         await shot(`${file}-lag`);
