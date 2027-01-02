@@ -33,12 +33,12 @@ function Ask($code) {
   }
 }
 function T($what) { Ask "window.__t.$what.then(JSON.stringify)" }
-# A few at a time, named first, so the report shows where it stopped if Windows freezes.
+# One at a time, named first, so the report shows which one it was if Windows freezes.
 function All-On($only) {
   $ids = @(T "todo($only)" | ConvertFrom-Json | ForEach-Object { $_ })
   if (-not $ids) { Tell 'ERROR no tweaks to turn on' }
-  for ($i = 0; $i -lt $ids.Count; $i += 10) {
-    $some = $ids[$i..([Math]::Min($i + 9, $ids.Count - 1))]
+  for ($i = 0; $i -lt $ids.Count; $i++) {
+    $some = @($ids[$i])
     Tell "turning on $($some -join ', ')"
     Tell "on: $(T "allOn($only, '$($some -join ',')'.split(','))")"
   }

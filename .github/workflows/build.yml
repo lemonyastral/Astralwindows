@@ -192,10 +192,15 @@ jobs:
   restart:
     name: Restart with everything on
     # An hour long, so only when the commit asks for it. Windows 11 Enterprise is Microsoft's own evaluation version.
-    if: contains(github.event.head_commit.message, '[restart]')
+    # [restart3] does it on three PCs at once, for something that only goes wrong now and then.
+    if: contains(github.event.head_commit.message, '[restart')
     needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        pc: ${{ fromJSON(contains(github.event.head_commit.message, '[restart3]') && '[1,2,3]' || '[1]') }}
     permissions:
       contents: write
     steps:
@@ -224,7 +229,7 @@ jobs:
         run: |
           cd pictures && git init -q -b ci-restart && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures from the virtual PC"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-restart
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-restart:ci-restart${{ matrix.pc != 1 && format('-{0}', matrix.pc) || '' }}
 
   update-public:
     name: Update a public Astral
